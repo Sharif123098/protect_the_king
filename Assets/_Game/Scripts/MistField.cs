@@ -17,6 +17,9 @@ public class MistField : MonoBehaviour
     [SerializeField] Mesh quad;
     [SerializeField] float range = 70, secondsToFade = 3;
 
+    /// How many of the patches are drawn, 0 to 1. A phone has trouble with many layers of fog, so it gets fewer, each a little thicker.
+    public static float Share { get; set; } = 1;
+
     readonly Matrix4x4[] matrices = new Matrix4x4[Capacity];
     readonly int[] nearest = new int[Shown];
     readonly float[] distances = new float[Shown];
@@ -203,6 +206,7 @@ public class MistField : MonoBehaviour
         checking = (checking + 1) % Roamers;
         for (int i = 0; i < Roamers; i++)
         {
+            if (i >= Roamers * Share) break;
             var at = Roam(i, eye, out float edge);
             if (i == checking) hollows[i] = Mathf.Lerp(hollows[i], Hollow(at), 0.5f);
             float thick = FogWeather.Bank(at.x, at.y) * 0.78f + 0.22f, width = 8 + 19 * Own(i, 2) * Own(i, 2) + 5 * thick;
@@ -242,7 +246,7 @@ public class MistField : MonoBehaviour
         var matrix = Matrix4x4.zero;
         matrix.m00 = width;
         matrix.m10 = seed;
-        matrix.m11 = opacity * Thick;
+        matrix.m11 = opacity * Thick * (1.35f - 0.35f * Share);
         matrix.m02 = light.r;
         matrix.m12 = light.g;
         matrix.m22 = 1 + light.b;
@@ -270,13 +274,13 @@ public class MistField : MonoBehaviour
     /// Marks the nearest banks within range. A short sorted list is enough, no garbage.
     void FindNearest(Vector3 eye)
     {
-        int found = 0;
+        int found = 0, shown = Mathf.Max(6, Mathf.RoundToInt(Shown * Share));
         for (int i = 0; i < banks.Length; i++)
         {
             wanted[i] = false;
             float dx = banks[i].x - eye.x, dy = banks[i].y - eye.y, dz = banks[i].z - eye.z, d = dx * dx + dy * dy + dz * dz;
-            if (d > range * range || found == Shown && d >= distances[Shown - 1]) continue;
-            int at = found < Shown ? found++ : Shown - 1;
+            if (d > range * range || found == shown && d >= distances[shown - 1]) continue;
+            int at = found < shown ? found++ : shown - 1;
             for (; at > 0 && distances[at - 1] > d; at--)
             {
                 distances[at] = distances[at - 1];

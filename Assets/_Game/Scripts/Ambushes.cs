@@ -37,7 +37,7 @@ namespace ProtectTheKing
         public static float Mercy { get; private set; } = 1;
 
         const float Beat = 0.2f;
-        const int Quiet = 45, MostAwake = 15, Spacing = 62, Ahead = 45; // points of the path (2 m each) without anything at the beginning; creatures at once; points for one lair; how far before the king they take their places
+        const int Quiet = 45, MostAwake = 15, Spacing = 56, Ahead = 45; // points of the path (2 m each) without anything at the beginning; creatures at once; points for one lair; how far before the king they take their places
 
         /// A sign without anything behind it. Astray: from the wrong side.
         enum Omen { Twig, Astray, Flutter, Eyes, Whisper, Groan, Figure }
@@ -176,6 +176,7 @@ namespace ProtectTheKing
         void Start()
         {
             sight = 40;
+            Regalia.Prepare();
             Fury = Toughness = Thickness = 1;
             if (RoyalPath.Instance != null) DrawUp(RoyalPath.Instance.Count, Journey.Began);
             movedAt = overAt = Time.time;
@@ -187,7 +188,7 @@ namespace ProtectTheKing
         void DrawUp(int count, int from)
         {
             lairs.Clear();
-            first = Mathf.Max(from > 0 ? from + 22 : 0, Quiet, Mathf.RoundToInt(count * Mathf.Max(wild.x, 0.05f)));
+            first = Mathf.Max(from > 0 ? from + 22 : 0, Quiet, Mathf.RoundToInt(count * Mathf.Max(wild.x, 0.035f)));
             int last = Mathf.RoundToInt(count * (wild.y - Random.Range(0.012f, 0.035f)));
             if (last <= first) return;
             var used = new int[Sorts];
@@ -340,7 +341,9 @@ namespace ProtectTheKing
                 case 2: Fill(it, Sort.Horde, 0.8f); it.fiends = 2; break;
                 default: Fill(it, Sort.Mourner, 0.9f); it.crawlers = 3; break;
             }
-            it.waves = Random.Range(2, 4);
+            // The castle is in sight: a last fight, not a wall.
+            Trim(it, Mathf.Max(3, Mathf.CeilToInt(it.Size * 0.72f)));
+            it.waves = Random.Range(1, 3);
         }
 
         /// Some set out against the king right now, from out of his sight. False while others attack.
@@ -357,6 +360,35 @@ namespace ProtectTheKing
                 default: it.wraiths = 1; it.Sort = Sort.Wraith; break;
             }
             return Come(King.Instance, it, behind);
+        }
+
+        /// One of the great ones, with a name. It stands there and rises when somebody comes near, is struck, or when Creature.Challenge is called. See Creature.Slain, ChampionFell and ChampionRose. Null when there is none of that kind.
+        public Creature Champion(Kind kind, Vector3 place, string name)
+        {
+            var creature = Take(kind, true);
+            if (creature == null) return null;
+            foreach (var other in lairs) other.dwellers.Remove(creature);
+            Creature.OnGround(place, 4, out place);
+            Vector3 way = King.Instance != null ? King.Instance.Position - place : Vector3.forward;
+            creature.Lurk(place, way, new Band(), kind == Kind.Rootfiend ? Hiding.Usual : Hiding.Fog);
+            creature.Crown(name);
+            return creature;
+        }
+
+        /// Friends of a champion, from out of sight.
+        internal void Help(Creature who)
+        {
+            var king = King.Instance;
+            if (king == null || RoyalPath.Instance == null) return;
+            bool dead = who.Kind == Kind.Zombie || who.Kind == Kind.Wraith;
+            int at = RoyalPath.Instance.Nearest(who.Position), many = Random.Range(2, 4);
+            for (int i = 0; i < many; i++)
+            {
+                if (!Place(at + Random.Range(-6, 7), 5, 10, 28, 0, out var place) || Take(dead ? Kind.Zombie : Kind.Crawler) is not Creature one) continue;
+                foreach (var other in lairs) other.dwellers.Remove(one);
+                one.Lurk(place, who.Position - place, new Band { sprung = true, runners = 0.3f }, Hiding.Fog);
+                one.SetOut();
+            }
         }
 
         /// The same with one of the sorts, as strong as it would be at a part of the way (0 to 1).
@@ -456,7 +488,7 @@ namespace ProtectTheKing
         }
 
         /// A sleeping one. Bodies that nobody looks at are used again.
-        Creature Take(Kind kind)
+        Creature Take(Kind kind, bool always = false)
         {
             int awake = 0, spare = 0;
             Creature found = null;
@@ -471,7 +503,8 @@ namespace ProtectTheKing
                     else if (asleep && Random.Range(0, ++spare) == 0) found = c;
                 }
             }
-            return awake < MostAwake ? found : null;
+            if (found == null && always) foreach (var c in pool) if (c.Kind == kind && !c.IsChampion && !c.Met && c.State == CreatureState.Hidden && Life.Nearest(c.Position, 30) == null) found = c; // one that sleeps in a lair far off
+            return awake < MostAwake || always ? found : null;
         }
 
         // ---- On the way
@@ -488,9 +521,9 @@ namespace ProtectTheKing
             if (king == null || path == null || path.Count < 2) return;
             // Later on the way they are stronger, and against a full escort more so than against its remains.
             float escort = Mathf.InverseLerp(6, 19, Guard.All.Count);
-            Fury = Mathf.Lerp(0.7f, 1.25f, king.Progress) * Mathf.Lerp(0.95f, 1.5f, escort);
+            Fury = Mathf.Lerp(0.7f, 1.04f, king.Progress) * Mathf.Lerp(0.95f, 1.5f, escort) * Boons.Wrath;
             Mercy = 0.9f / Mathf.Lerp(0.95f, 1.5f, escort);
-            Toughness = Mathf.Lerp(0.85f, 1.35f, king.Progress);
+            Toughness = Mathf.Lerp(0.85f, 1.2f, king.Progress) * Boons.Wrath;
             Thickness = 1 / Mathf.Lerp(1, 1.75f, escort);
             if (king.PathIndex != kingWas) { kingWas = king.PathIndex; movedAt = now; }
 
@@ -647,10 +680,16 @@ namespace ProtectTheKing
             Over?.Invoke();
         }
 
+        /// Something great happens there: the ordinary ones stay away, as long as nobody has woken them yet.
+        internal void MakeRoom(int from, int to)
+        {
+            foreach (var it in lairs) if (!it.last && !it.peopled && it.At >= from && it.At <= to) it.Passed = true;
+        }
+
         /// Whoever dawdles, leaves the king alone or lets his men scatter is not left in peace.
         void Hurry(King king, float now)
         {
-            if (Fighting || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
+            if (Fighting || Adventures.Busy || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
             bool dawdles = now > Mathf.Max(movedAt, overAt) + restless, open = Open(king) && Random.value < 0.012f;
             if (!dawdles && !open) return;
             restless = Random.Range(70f, 140f);

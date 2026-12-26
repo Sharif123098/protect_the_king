@@ -29,6 +29,7 @@ public class PlayerMovement : MonoBehaviour
     {
         body = GetComponent<CharacterController>();
         eyeHome = playerCamera.transform.localPosition;
+        if (Controls.Touch) return;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
@@ -46,10 +47,10 @@ public class PlayerMovement : MonoBehaviour
             return; // OnDeck does the rest once the carriage has moved him
         }
 
-        var wish = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")) + TestPush;
+        var wish = Controls.Move + TestPush;
         if (wish.sqrMagnitude > 1) wish.Normalize();
-        Crouch(Input.GetKey(KeyCode.R) || Input.GetKey(KeyCode.LeftControl), dt);
-        Running = (Input.GetKey(KeyCode.LeftShift) || TestRun) && wish.y > 0.3f && !Crouching && !winded;
+        Crouch(Controls.Held(Act.Sneak), dt);
+        Running = (Controls.Held(Act.Run) || TestRun) && wish.y > 0.3f && !Crouching && !winded;
         // Long running takes his breath; he gets it back while he walks.
         breath = Mathf.Clamp01(breath + (Running ? -dt / 14 : dt / 7));
         if (breath <= 0 && !winded) { winded = true; Sounds.Play(Noise.Breath, 0.8f); }
@@ -59,12 +60,13 @@ public class PlayerMovement : MonoBehaviour
         Vector3 wanted = way * (Speed(way, dt) * (wish.y < -0.1f ? 0.72f : Mathf.Abs(wish.x) > 0.8f ? 0.86f : 1));
         // Weight: it takes a step to get going and to stop, and in the air there is little to push against.
         if (Time.time < landedAt + 0.22f) wanted *= 0.55f;
+        wanted *= Creature.Drag; // something holds him
         going = Vector3.MoveTowards(going, wanted, dt * (!grounded ? 1.5f : wanted.sqrMagnitude > going.sqrMagnitude ? 8 : 11));
 
         if (grounded)
         {
             up = -2.5f; // keeps him on the ground downhill
-            if ((Input.GetButtonDown("Jump") || TestJump) && !Crouching && Time.time > landedAt + 0.35f) { up = Mathf.Sqrt(2 * Gravity * JumpHeight); dipSpeed = -0.5f; }
+            if ((Controls.Down(Act.Jump) || TestJump) && !Crouching && Time.time > landedAt + 0.35f) { up = Mathf.Sqrt(2 * Gravity * JumpHeight); dipSpeed = -0.5f; }
         }
         else up -= Gravity * dt;
 
@@ -98,7 +100,7 @@ public class PlayerMovement : MonoBehaviour
     {
         if (way.sqrMagnitude < 0.01f) return 0;
         float ground = Pace.At(transform.position + Vector3.down, way);
-        if (Running) return Pace.Run * ground;
+        if (Running) return Pace.Run * ground * ProtectTheKing.Boons.Swift;
         if (Crouching) return Creep * ground;
         var king = King.Instance;
         float with = 1;
@@ -135,9 +137,9 @@ public class PlayerMovement : MonoBehaviour
 
     void Look(float dt)
     {
-        look = Mathf.Clamp(look - Input.GetAxis("Mouse Y") * lookSpeed, -LookUp, LookDown);
+        look = Mathf.Clamp(look - Controls.Look.y * lookSpeed, -LookUp, LookDown);
         float roll = swing * Mathf.Sin(Steps * Mathf.PI) * 0.22f;
         playerCamera.transform.localRotation = Quaternion.Euler(look, 0, roll) * Feel.Turn();
-        transform.rotation *= Quaternion.Euler(0, Input.GetAxis("Mouse X") * lookSpeed, 0);
+        transform.rotation *= Quaternion.Euler(0, Controls.Look.x * lookSpeed, 0);
     }
 }

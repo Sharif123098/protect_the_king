@@ -198,7 +198,7 @@ namespace ProtectTheKing
             Spy(king);
             walker.Strafes = false;
 
-            if (!Spying() && !Tend() && (opponent != null || rides || !StepAside()))
+            if (!Covering() && !Spying() && !Tend() && (opponent != null || rides || !StepAside()))
                 switch (Order)
                 {
                     case Order.ProtectKing: Protect(king); break;
@@ -222,7 +222,8 @@ namespace ProtectTheKing
                 }
 
             bool danger = opponent != null || Aware || Time.time < stopUntil || Time.time < waryUntil || (king != null && king.State == KingState.Afraid);
-            Stand(crouched && opponent == null ? Stance.Crouched : danger ? Stance.Wary : Stance.Easy);
+            float now = Time.time;
+            Stand((crouched || now >= lowFrom && now < lowUntil) && opponent == null ? Stance.Crouched : danger ? Stance.Wary : Stance.Easy);
             Glance(king);
         }
 
@@ -402,6 +403,7 @@ namespace ProtectTheKing
                 else if (from.sqrMagnitude < 0.9f) step = from.sqrMagnitude > 0.01f ? from.normalized : transform.right;
             }
             if (step == Vector3.zero || aboard) return false;
+            if (player != null && Time.time >= greetAt) Greet(Time.time, 0.12f); // makes way, and shows him that he has seen him
             walker.GoTo(Cart.Outside(here + step, 0.6f), step.sqrMagnitude > 1 ? Pace.Hurry : Pace.Walk, 0.1f);
             asideUntil = Time.time + 0.55f;
             resting = false;
@@ -480,6 +482,8 @@ namespace ProtectTheKing
                 return;
             }
             Vector3 step = Walker.Flat(player.position - playerWas);
+            float rise = player.position.y - playerWas.y;
+            if (passed > 0 && passed < 1 && !aboard && rise > 1.5f * passed && rise > step.magnitude * 0.8f && now > jumpedAt + 0.5f) { jumpedAt = now; if (jumps++ == 0) jumpsFrom = now; }
             playerWas = player.position;
             playerVelocity = passed > 0 && passed < 1 ? Vector3.ClampMagnitude(Vector3.Lerp(playerVelocity, step / passed, 0.6f), 13) : Vector3.zero;
             if (playerVelocity.sqrMagnitude > 1) playerWay = Walker.Turn(playerWay, playerVelocity, 0.5f);
@@ -699,6 +703,7 @@ namespace ProtectTheKing
 
         void OnWinding(Threat threat, Life victim, float landsIn)
         {
+            if (victim != null && victim.Who == Who.Commander && All.Count > 0 && All[0] == this) Shelter(threat, landsIn);
             if (down || Life == null || Time.time < upAt) return;
             bool mine = victim == Life, kings = !mine && duty == Duty.Shield && victim != null && victim.Who == Who.King && Walker.Flat(victim.Position - Position).sqrMagnitude < 12;
             // A sweep may hit whoever fights beside the victim.

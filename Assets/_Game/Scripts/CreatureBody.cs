@@ -6,8 +6,8 @@ namespace ProtectTheKing
 {
     /// Crawler: a fast thing on all fours, comes in packs. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die. Zombie: the buried, slow and many.
     public enum Kind { Crawler, Stalker, Rootfiend, Wraith, Zombie }
-    /// Return: gets up again after it has died. Down: thrown off its feet, and up again.
-    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return, Down }
+    /// Return: gets up again after it has died. Down: thrown off its feet, and up again. Low: a sweep at the legs. Long: a lunge from further off. Hold: a grip. Hurl: throws something. Great and Doom: only champions. Daze: off its balance, open to every blow.
+    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return, Down, Low, Long, Hold, Hurl, Great, Doom, Daze }
     /// What it does while it believes itself alone.
     public enum Manner { None, Stand, Sit, Sleep, Feed, Dig, Lean, Squat, Scratch, Weep }
     /// Lurk: slow and watchful. Hunt: goes for someone.
@@ -58,6 +58,10 @@ namespace ProtectTheKing
         public virtual float Size(int variant) => 1;
         /// How much bigger or smaller one may be than another, as a part of its size.
         public virtual float Varies => 0;
+        /// It has lost the use of its legs.
+        public virtual bool Crippled { get => false; set { } }
+        /// How small it makes itself, 0 to 1.
+        public float duck;
         /// It wakes as somebody else: draws lots for all that is its own.
         public virtual void Fate(uint dice) { }
         /// Uses the ghost material instead of the solid one.
@@ -216,9 +220,12 @@ namespace ProtectTheKing
             return maimed = true;
         }
 
-        public void Play(CreatureMove move)
+        /// slow: seconds that the end of the wind-up is drawn out.
+        public void Play(CreatureMove move, float slow = 0)
         {
             if (dead) return;
+            drawn = slow;
+            flare = 0;
             now.move = move;
             moveTime = 0;
             settled = false;
@@ -227,12 +234,62 @@ namespace ProtectTheKing
             if (move == CreatureMove.Emerge) Hide(false, Length(move));
         }
 
+        /// Breaks off what it is doing.
+        public void Break() { if (!dead) { moveTime = -1; flare = 0; } }
+
+        /// The eyes blaze up: a blow comes that nobody can hold up.
+        public void Flare(float seconds) { flare = 1; flareUntil = Time.time + seconds; }
+        float drawn, flare, flareUntil;
+
+        /// How fast the move goes on: before it strikes it may wait.
+        float Haste()
+        {
+            if (drawn <= 0) return 1;
+            float hit = Rig.Impact(now.move), a = hit * 0.4f, b = hit * 0.72f;
+            return moveTime < a || moveTime > b ? 1 : (b - a) / (b - a + drawn);
+        }
+
+        public float Duck { get; set; }
+        public bool Crippled { get => Rig.Crippled; set => Rig.Crippled = value; }
+        /// The bone of the hand it throws with.
+        public Transform Hand => bones[kind == Kind.Rootfiend || kind == Kind.Wraith ? BoneIndex(BodyPart.ArmR) + 1 : 13];
+        int BoneIndex(BodyPart part) { for (int i = 0; i < bones.Length; i++) if (Rig.Target(i, out var one, out _) && one == part) return i; return 0; }
+
         /// It was dead, and gets up again.
         public void Return()
         {
             dead = false;
             Play(CreatureMove.Return);
             SetEyes(true);
+        }
+
+        // ---- A great one
+
+        Regalia regalia;
+        bool great;
+        float open;
+        /// 0: its heart is only a glimmer, 1: it lies open.
+        public float Heart { get; set; }
+
+        static readonly float[] hearts = { 0.1f, 0.15f, 0.42f, 0.15f, 0.13f }, fronts = { 0.09f, 0.13f, 0.34f, 0.1f, 0.11f }; // how big it is, how far before the bone it sits
+
+        Transform BoneOf(BodyPart part)
+        {
+            for (int i = 0; i < bones.Length; i++) if (Rig.Target(i, out var one, out _) && one == part) return bones[i];
+            return head;
+        }
+
+        /// Bigger, with horns and thorns. heart: where one has to strike it.
+        public void Crown(float size, BodyPart heart)
+        {
+            great = true;
+            frame.localScale = Vector3.one * (Rig.Size(variant) * size);
+            var reach = Rig.Reach; reach.Expand(1.2f); skin.localBounds = reach;
+            regalia ??= new Regalia(kind, head, BoneOf(BodyPart.Chest), Ambushes.Stuff);
+            regalia.Show(true);
+            regalia.Seat(BoneOf(heart), new Vector3(0, heart == BodyPart.Chest ? 0.06f : heart == BodyPart.Head ? 0.13f : 0, fronts[(int)kind]) );
+            open = Heart = 0;
+            regalia.Beat(0, hearts[(int)kind], null);
         }
 
         /// As new, for one that is used again.
@@ -248,9 +305,11 @@ namespace ProtectTheKing
             if (maimed) foreach (var bone in bones) bone.localScale = Vector3.one;
             maimed = beyond = false;
             Rig.reel.Forget();
-            Rig.buried = false;
+            Rig.buried = Rig.Crippled = false;
+            Duck = Rig.duck = drawn = flare = 0;
             Rig.Fate((uint)Random.Range(1, int.MaxValue));
-            if (Rig.Varies > 0) frame.localScale = Vector3.one * (Rig.Size(variant) * Random.Range(1 - Rig.Varies, 1 + Rig.Varies));
+            if (great) { great = false; regalia.Show(false); skin.localBounds = Rig.Reach; }
+            frame.localScale = Vector3.one * (Rig.Size(variant) * Random.Range(1 - Rig.Varies, 1 + Rig.Varies));
             Vanish(false);
             SetEyes(true);
         }
@@ -272,9 +331,10 @@ namespace ProtectTheKing
             if (frame == null) return;
             if (((Time.frameCount + turn) & 7) == 0) Fog();
             if (eyes.Length > 0 && eyes[0].enabled && ((Time.frameCount + turn) & 3) == 0) Widen();
+            if (great && skin.isVisible) { open = Mathf.MoveTowards(open, dead ? 0 : Heart, Time.deltaTime * 4); regalia.Beat(open, hearts[(int)kind], eye != null ? eye.transform : null); }
             if (settled) { if (((Time.frameCount + turn) & 7) == 0) Detail(Away()); return; }
             float dt = Time.deltaTime;
-            if (moveTime >= 0 && (moveTime += dt) > Length(now.move) && !dead) moveTime = -1;
+            if (moveTime >= 0 && (moveTime += dt * Haste()) > Length(now.move) && !dead) moveTime = -1;
             hidden = Mathf.MoveTowards(hidden, wantsHidden, hideSpeed * dt);
             if (kind == Kind.Wraith)
             {
@@ -315,6 +375,7 @@ namespace ProtectTheKing
             now.dead = dead ? Mathf.Clamp01(moveTime / Length(CreatureMove.Die)) : 0;
             now.near = away < Rough;
             now.mannered = mannered * mannered * (3 - 2 * mannered);
+            Rig.duck = Mathf.MoveTowards(Rig.duck, dead ? 0 : Duck, waited * 6);
             Rig.Step(Mathf.Min(waited, 0.1f), now);
             waited = 0;
             settled = (dead && now.dead >= 1 && !Rig.reel.Busy) || (hidden >= 1 && wantsHidden >= 1 && moveTime < 0 && (kind == Kind.Rootfiend || kind == Kind.Zombie));
@@ -348,7 +409,8 @@ namespace ProtectTheKing
         {
             if (eye == null) eye = Camera.main;
             if (eye == null) return;
-            var size = Vector3.one * Mathf.Clamp(Vector3.Distance(eye.transform.position, transform.position) * 0.002f / eyeSize, 1, 3.5f);
+            var size = Vector3.one * Mathf.Clamp(Vector3.Distance(eye.transform.position, transform.position) * 0.002f / eyeSize, 1, 3.5f) * (1 + 1.3f * flare);
+            if (Time.time > flareUntil) flare = 0;
             foreach (var one in eyes) one.transform.localScale = size;
         }
 

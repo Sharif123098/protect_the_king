@@ -1,0 +1,21 @@
+using UnityEditor;
+
+/// Lives only in the small copy of the project that PhoneBuild makes: pictures that suit a phone's memory.
+class PhoneImport : AssetPostprocessor
+{
+    public override uint GetVersion() => 3;
+
+    void OnPreprocessTexture()
+    {
+        var importer = (TextureImporter)assetImporter;
+        bool sky = importer.textureShape == TextureImporterShape.TextureCube, bump = importer.textureType == TextureImporterType.NormalMap;
+        var own = importer.GetPlatformTextureSettings("Android");
+        int now = own.overridden ? own.maxTextureSize : importer.maxTextureSize;
+        own.overridden = true;
+        own.maxTextureSize = System.Math.Min(now, sky ? 1024 : bump ? 512 : 1024);
+        own.format = bump ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6;
+        own.compressionQuality = 50;
+        importer.SetPlatformTextureSettings(own);
+        importer.isReadable = false;
+    }
+}

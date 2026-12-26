@@ -5,7 +5,7 @@ namespace ProtectTheKing
 {
     /// What the beasts with arms and legs share: feet and hands that stay where they are put, limbs of four parts, a bending spine, a gaze, smooth changes.
     /// Works in the space of the body (feet at the origin, z ahead, in the size it was drawn). In the rest pose it stands upright with its arms and claws hanging.
-    abstract class BeastRig : CreatureRig
+    abstract partial class BeastRig : CreatureRig
     {
         protected const int Hips = 0, Waist = 1, Chest = 2, Neck = 3, Nape = 4, Head = 5, Jaw = 6, Hair = 23, Rag = 24;
         protected const int ArmL = 0, ArmR = 1, LegL = 2, LegR = 3; // limbs; each has four bones: upper, lower, palm, claws
@@ -88,6 +88,7 @@ namespace ProtectTheKing
 
         Pose shown, before;
         float mix;
+        protected bool softly; // the next change of pose takes its time
         CreatureMove playing;
         float played = -1;
 
@@ -346,8 +347,9 @@ namespace ProtectTheKing
         /// Puts all bones into the pose. Follows: how much the trunk lies along the slope.
         protected void Show(float dt, ref Pose p, float follows, float solePitch, float palmPitch)
         {
-            if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / 0.17f; }
+            if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / (softly ? 0.5f : 0.17f); if (mix <= 0) softly = false; }
             shown = p;
+            if (duck > 0) { p.hips.y *= 1 - 0.24f * duck; p.chestTurn.x += 13 * duck; p.head.x -= 12 * duck; }
             reel.Step(dt);
             bool struck = reel.Busy;
             if (struck) GiveWay(ref p);

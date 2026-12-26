@@ -29,6 +29,10 @@ public class NightLights : MonoBehaviour
     static readonly List<Gust> gusts = new List<Gust>();
 
     public static NightLights Instance { get; private set; }
+    /// The most lamps that shine at once; a phone manages fewer. The far ones fade out first, their glow in the fog stays.
+    public static int Most { get; set; } = 64;
+    readonly float[] nearest = new float[65];
+    float cut = 999;
     /// The mood of the night makes all lamps a little stronger or weaker.
     public static float Mood { get; set; } = 1;
 
@@ -53,6 +57,9 @@ public class NightLights : MonoBehaviour
         }
         return left;
     }
+
+    /// A lamp stands so near to a place, seen from above.
+    public static bool Beside(Vector3 place, float within) { if (Instance != null && Instance.places != null) foreach (var one in Instance.places) if (Mathf.Abs(one.y - place.y) < 6 && new Vector2(one.x - place.x, one.z - place.z).sqrMagnitude < within * within) return true; return false; }
 
     readonly Matrix4x4[] matrices = new Matrix4x4[MostGlows];
     readonly List<int> near = new List<int>(128);
@@ -138,7 +145,7 @@ public class NightLights : MonoBehaviour
     }
 
     /// Lamps the fog hides anyway need not shine.
-    float LightRange => Mathf.Min(range, FogWeather.VisibleDistance + 16);
+    float LightRange => Mathf.Min(Mathf.Min(range, FogWeather.VisibleDistance + 16), cut);
 
     /// Finds the lamps around the camera, a few times a second.
     void Look()
@@ -151,6 +158,7 @@ public class NightLights : MonoBehaviour
         nextLook = Time.time + 0.2f;
         near.Clear();
         var eye = view.position;
+        Cut(eye);
         float on = LightRange + 2;
         for (int i = 0; i < lights.Length; i++)
         {
@@ -164,6 +172,23 @@ public class NightLights : MonoBehaviour
             }
             if (away < glowRange * glowRange) near.Add(i);
         }
+    }
+
+    /// How far lamps may shine so that no more than Most of them do. Changes slowly, so that none goes out suddenly.
+    void Cut(Vector3 eye)
+    {
+        int found = 0, most = Mathf.Min(Most, 64);
+        float widest = range * range;
+        for (int i = 0; i < places.Length; i++)
+        {
+            float away = (places[i] - eye).sqrMagnitude;
+            if (away > widest || found > most && away >= nearest[most]) continue;
+            int at = found <= most ? found++ : most;
+            for (; at > 0 && nearest[at - 1] > away; at--) nearest[at] = nearest[at - 1];
+            nearest[at] = away;
+        }
+        float to = found > most ? Mathf.Sqrt(nearest[most]) - 2 : range;
+        cut = cut > 900 ? to : Mathf.MoveTowards(cut, to, to < cut ? 2.5f : 1);
     }
 
     static float Wave(float a, float b) => Mathf.PerlinNoise(a, b);

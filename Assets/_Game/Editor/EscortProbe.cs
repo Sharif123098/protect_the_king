@@ -14,6 +14,12 @@ namespace ProtectTheKing.EditorTools
         static bool measures;
         static float nextSample, lead, askew, metres;
         static bool leads, crouches;
+        static Vector3Int cared;
+        static Guard faced;
+        static bool hears;
+        static int heardLines;
+        static readonly StringBuilder lines = new StringBuilder();
+        static float caredAt;
         static int samples, manPairs, manClose, horsePairs, inCart;
         static float leastMen, leastHorse, deepest, paces, slowestMan, fastestMan;
         static int paceCount, runs;
@@ -23,12 +29,14 @@ namespace ProtectTheKing.EditorTools
         public static void Frame()
         {
             if (leads) Lead();
+            if (faced != null) { var me = GameObject.FindWithTag("Player").transform; me.rotation = Quaternion.LookRotation(Walker.Flat(faced.Position - me.position)); }
+            if (hears && Speech.Lines != heardLines) { heardLines = Speech.Lines; Debug.Log("SAID " + (Speech.Speaker != null ? Speech.Speaker.Title + " (" + Speech.Speaker.Temper + ", " + (Speech.Speaker.Position - GameObject.FindWithTag("Player").transform.position).magnitude.ToString("0") + " m)" : "") + ": " + Speech.Last); lines.AppendLine("    " + Time.time.ToString("0.0", CultureInfo.InvariantCulture) + " " + (Speech.Speaker != null ? Speech.Speaker.Title + " (" + Speech.Speaker.Temper + ", " + Speech.Speaker.Doing + ")" : "") + ": " + Speech.Last); }
             if (!measures || Time.time < nextSample) return;
             nextSample = Time.time + 0.1f;
             Sample();
         }
 
-        public static void Reset() { measures = leads = crouches = false; }
+        public static void Reset() { measures = leads = crouches = hears = false; faced = null; lines.Clear(); }
 
         /// Answers what is written into the log, or null if it does not know the word.
         public static string Do(string what, string with)
@@ -46,6 +54,11 @@ namespace ProtectTheKing.EditorTools
                     leastMen = leastHorse = 99; deepest = paces = fastestMan = 0; slowestMan = 99;
                     who.Clear();
                     return "measure " + with + " " + found;
+                case "care": // care on ... care off: how often the guards cared for him meanwhile
+                    string cares = "looks " + (Guard.Looks - cared.x) + ", signs " + (Guard.Signs - cared.y) + ", lines " + (Speech.Lines - cared.z) + ", caught " + Guard.Caught + ", warned " + Guard.Warned + ", bound " + Guard.Bound + " in " + (Time.time - caredAt).ToString("0") + " s";
+                    cared = new Vector3Int(Guard.Looks, Guard.Signs, Speech.Lines); caredAt = Time.time;
+                    if (lines.Length > 0) cares += "\n" + lines; lines.Clear();
+                    return "CARE " + cares;
                 case "map": return Map(with);
                 case "place": Put(player, path[king.PathIndex + Mathf.RoundToInt(number / 2)] + Vector3.up * 1.1f, king.Heading); return "commander placed " + with + " m ahead";
                 case "lead": leads = with != "off"; lead = number; metres = -1; Hold(player, leads); return "commander walks " + with + " m ahead";
@@ -66,6 +79,9 @@ namespace ProtectTheKing.EditorTools
                     Guard.All.First(g => g.Title == with).GetComponent<UnityEngine.AI.NavMeshAgent>().Warp(Cart.Instance.transform.position);
                     return "trap " + with;
                 case "earn": Renown.Earn(20, "Test"); return "earned";
+                case "face": // face Bram: the commander looks at him all the time from now on
+                    faced = with == "off" ? null : Guard.All.FirstOrDefault(g => g.Title == with); return "faces " + with;
+                case "says": hears = with == "on"; return "listening " + with;
                 case "hurt": player.GetComponent<Life>().TakeHit(number, player.position + player.forward); return "commander hurt";
                 default: return null;
             }

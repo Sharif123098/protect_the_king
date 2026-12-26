@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight, Shoot, Reload }
+    public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight, Shoot, Reload, Nod, Halt, Wave, Hush, Bandage }
     public enum Stance { Easy, Wary, Crouched }
     public enum Role { King, Guard, Enemy, Dummy, Coachman }
 
@@ -143,6 +143,11 @@ namespace ProtectTheKing
                 case Gesture.Kneel: return 3.1f;
                 case Gesture.Beckon: return 2.1f;
                 case Gesture.Shoot: return 1.7f;
+                case Gesture.Nod: return 1.15f;
+                case Gesture.Halt: return 2.4f;
+                case Gesture.Wave: return 2.9f;
+                case Gesture.Hush: return 2.1f;
+                case Gesture.Bandage: return 3.3f;
                 default: return 3; // RaiseLight
             }
         }

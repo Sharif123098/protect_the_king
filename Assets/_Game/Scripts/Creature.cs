@@ -141,6 +141,10 @@ namespace ProtectTheKing
             goal = was = place;
             seed = Random.value * 100;
             nextThink = Time.time + Random.value * Beat;
+            Uncrown();
+            Letgo();
+            openUntil = feignAt = shyUntil = dodgeAt = startledAt = commitAt = spun = 0;
+            committed = maimed = warned = false;
             Settle();
         }
 
@@ -168,6 +172,7 @@ namespace ProtectTheKing
         public void Flee()
         {
             if (!Lives || State == CreatureState.Fleeing) return;
+            if (IsChampion && !Journey.Over) { throne = Position; Await(false); return; } // it does not run, it waits for the next chance
             Threat.Open = Kind != Kind.Wraith;
             if (Kind == Kind.Zombie) { Crumble(); return; }
             goneAt = Time.time + (State == CreatureState.Hidden ? 0 : Random.Range(5f, 9f));
@@ -195,13 +200,15 @@ namespace ProtectTheKing
         void OnStaggered(Vector3 from)
         {
             if (State != CreatureState.Attacking) return;
-            Flinch(1.3f);
+            if (Commander.Instance != null && Walker.Flat(from - Commander.Instance.transform.position).sqrMagnitude < 1) { Parried(); return; }
+            Flinch(IsChampion ? 0.8f : 1.3f);
         }
 
         /// Loses its blow and reels for a part of the Hit move.
         void Flinch(float part)
         {
-            pain = landsAt = 0;
+            pain = landsAt = feignAt = 0;
+            Letgo();
             body.Play(CreatureMove.Hit);
             busyUntil = Time.time + body.Length(CreatureMove.Hit) * part;
         }
@@ -210,24 +217,28 @@ namespace ProtectTheKing
         {
             if (body.Buried && State == CreatureState.Hidden) { Sleep(); return; } // never came out
             bool silent = Threat.Hidden && State == CreatureState.Hidden;
+            Letgo();
             State = CreatureState.Dead;
             Threat.Hidden = false;
             Death(silent);
             riseAt = !maimed && Rises() ? Time.time + body.Length(CreatureMove.Die) + Random.Range(1.5f, 5f) : 0;
             if (band != null && riseAt == 0) { band.lost++; band.sprung |= !silent; }
-            landsAt = 0;
+            landsAt = feignAt = 0;
             body.LookAhead();
             body.Play(CreatureMove.Die);
             Cry(deaths, silent ? 0.5f : 1);
             if (walker != null) walker.Lie(true);
+            Mourn(this);
+            if (IsChampion) { glowUntil = 0; if (hit.mine) Renown.Earn(40, ChampionName + " is dead"); ChampionFell?.Invoke(this); }
             goneAt = Time.time + (Kind == Kind.Wraith ? body.Length(CreatureMove.Die) : Random.Range(25f, 50f));
         }
 
         void Update()
         {
             float now = Time.time;
-            if (State == CreatureState.Dead) { if (slide != Vector3.zero) Slide(Time.deltaTime); Perish(now); return; }
-            if (landsAt > 0 && now >= landsAt) { landsAt = 0; Land(); }
+            if (State == CreatureState.Dead) { if (slide != Vector3.zero || spun != 0) Slide(Time.deltaTime); Perish(now); return; }
+            if (landsAt > 0) Swinging(now);
+            if (Holder == this) Holding(now);
             if (walker == null) Glide(Time.deltaTime);
             if (now < nextThink) return;
             nextThink = now + Beat;
@@ -250,7 +261,13 @@ namespace ProtectTheKing
             if (king == null) { Sleep(); return; }
             float away = Walker.Flat(king.Position - Position).magnitude;
             bool dwells = home != null && State == CreatureState.Hidden;
-            if (!dwells && away > LostAt && refuge == null && Life.Nearest(Position, Alone) == null && !Ambushes.InView(Position, 1))
+            if (IsChampion && State != CreatureState.Fleeing)
+            {
+                if (Journey.Over) { Flee(); return; }
+                if (State == CreatureState.Hidden) { if (now >= busyUntil) Reign(now); return; }
+                if (away > LostAt && Life.Nearest(Position, Alone) == null) { Flee(); return; }
+            }
+            else if (!dwells && away > LostAt && refuge == null && Life.Nearest(Position, Alone) == null && !Ambushes.InView(Position, 1))
             {
                 if (home != null && !home.Passed && State == CreatureState.Attacking) GoHome(); else Sleep();
                 return;
@@ -266,7 +283,8 @@ namespace ProtectTheKing
             }
             if (Threat.Hidden && State == CreatureState.Attacking && Noticed()) Reveal();
             if (now < downUntil) { if (walker != null) walker.Stop(); return; }
-            if (now < busyUntil) { StayAt(); return; }
+            if (now < busyUntil) { if (IsChampion) body.Heart = Exposed ? 1 : 0; StayAt(); return; }
+            if (IsChampion ? Tower(now) : Wits(now)) return;
             if (dwells && hiding == Hiding.Camp) { Dwell(king, now); return; }
             switch (Kind)
             {
@@ -426,59 +444,6 @@ namespace ProtectTheKing
                 if (other.landsAt > 0) busy++;
             }
             return busy < 2;
-        }
-
-        // ---- Striking
-
-        void Strike(CreatureMove move)
-        {
-            float now = Time.time, lands = body.ImpactTime(move);
-            blow = move;
-            struckAt = now;
-            blows++;
-            landsAt = now + lands;
-            busyUntil = now + body.Length(move);
-            Reveal();
-            body.Play(move);
-            Cry(attacks);
-            Threat.WindUp(prey, lands);
-            Begin(Act.Strike, 0);
-            StayAt();
-        }
-
-        /// Stays on its victim while a move is under way.
-        void StayAt()
-        {
-            if (walker == null) return;
-            if (prey == null) { walker.Stop(); return; }
-            Vector3 to = Walker.Flat(prey.Position - Position);
-            walker.Face(to);
-            if (landsAt > 0 && Kind != Kind.Rootfiend && Gap(prey, to.magnitude) > Self.reach * 0.7f) walker.GoTo(Before(prey, to, to.magnitude, Self.reach * 0.5f), lunge > 0 ? lunge : Rush * 1.05f, 0.2f);
-            else walker.Stop();
-        }
-
-        /// The blow lands on whoever is still there. A rootfiend sweeps through all of them.
-        void Land()
-        {
-            bool heavy = blow == CreatureMove.Heavy, sweeps = Kind == Kind.Rootfiend;
-            lunge = 0;
-            float damage = (heavy ? Self.heavy : Self.damage) * Ambushes.Fury;
-            for (int i = Life.All.Count - 1; i >= 0; i--)
-            {
-                var life = Life.All[i];
-                if (!life.Standing || (!sweeps && life != prey)) continue;
-                Vector3 to = life.Position - Position;
-                if (Mathf.Abs(to.y) > 3) continue; // up in the cart too
-                to.y = 0;
-                float away = to.magnitude;
-                if (Gap(life, away) > Self.reach + 0.4f || Vector3.Dot(transform.forward, to) < (sweeps && heavy ? 0.6f : 0) * away) continue;
-                bool walled = Walled(life);
-                if (walled) Cart.Instance.Struck(Position, heavy ? 1 : 0.65f);
-                if (life.Who == Who.Commander && !Company(life)) damage *= Ambushes.Mercy;
-                life.TakeHit(damage * (walled ? 0.6f : 1), Position);
-                if (walled) continue;
-                if (life.Standing && life.TryGetComponent<Walker>(out var victim)) victim.Shove(to.normalized * Self.shove);
-            }
         }
 
         // ---- The ground

@@ -291,7 +291,7 @@ namespace ProtectTheKing
 
         // ---------------------------------------------------------------- Movement
 
-        public override float Impact(CreatureMove move) => move == CreatureMove.Attack ? 0.55f : move == CreatureMove.Heavy ? 1.02f : move == CreatureMove.Emerge ? 1.2f : 0.45f;
+        public override float Impact(CreatureMove move) => move == CreatureMove.Low ? 0.78f : move == CreatureMove.Scream ? 0.62f : move == CreatureMove.Great ? 1.2f : move == CreatureMove.Doom ? 1.6f : move == CreatureMove.Attack ? 0.55f : move == CreatureMove.Heavy ? 1.02f : move == CreatureMove.Emerge ? 1.2f : 0.45f;
 
         public override float Length(CreatureMove move)
         {
@@ -303,6 +303,10 @@ namespace ProtectTheKing
                 case CreatureMove.Scream: return 2;
                 case CreatureMove.Hit: return 0.55f;
                 case CreatureMove.Down: return 1.5f;
+                case CreatureMove.Daze: return 1.6f;
+                case CreatureMove.Low: return 1.6f;
+                case CreatureMove.Great: return 2.4f;
+                case CreatureMove.Doom: return 3.1f;
                 default: return 2.4f;
             }
         }
@@ -359,12 +363,14 @@ namespace ProtectTheKing
                 sleeveL = sleeveR = Vector3.down;
             }
             clock += dt;
+            size = bones[0].parent.localScale.y; // another one when it is a champion
             if (Begins(now))
             {
                 if (acting) { before = shown; mix = 1; }
                 flip = now.move == CreatureMove.Attack ? -flip : Next() < 0.5f ? -1 : 1;
-                if (now.move == CreatureMove.Die) for (int i = 0; i < shreds.Length; i++) shreds[i] = new Vector3(Next(-0.42f, 0.42f), Next(0.1f, 0.6f), Next(-0.42f, 0.42f));
+                if (now.move == CreatureMove.Die) for (int i = 0; i < shreds.Length; i++) shreds[i] = new Vector3(Next(-0.42f, 0.42f), Next(0.1f, 0.6f), Next(-0.42f, 0.42f)) + reel.way * (reel.force * Next(0.1f, 0.7f)); // the blow takes her along
             }
+            else if (acting && now.time < 0) { before = shown; mix = 1; } // broken off
             acting = now.time >= 0;
             hunting = Mathf.MoveTowards(hunting, now.mood == CreatureMood.Hunt ? 1 : 0, dt * 1.8f);
             velocity = Vector3.Lerp(velocity, now.velocity / size, Follow(7, dt));
@@ -429,8 +435,30 @@ namespace ProtectTheKing
         void Perform(ref Pose p, CreatureMove move, float t)
         {
             Pose usual = p, to = p;
+            if (move == CreatureMove.Great) { t = Drawn(t, Impact(move), 0.78f); move = CreatureMove.Low; }
+            else if (move == CreatureMove.Doom) { t = Drawn(t, Impact(move), 1.02f); move = CreatureMove.Heavy; }
             switch (move)
             {
+                case CreatureMove.Low:
+                {
+                    // Both claws cross before her throat, then tear apart whatever is between them.
+                    to.handR = new Vector3(-0.34f, 0.26f, 0.3f); to.handL = new Vector3(0.34f, 0.2f, 0.34f); to.elbowR = new Vector3(1, 0.4f, 0.2f); to.elbowL = new Vector3(-1, 0.4f, 0.2f); to.clawL = to.clawR = -0.25f;
+                    to.core = new Vector3(-14, 0, 0); to.chest = new Vector3(20, 0, 0); to.shift = new Vector3(0, -0.12f, -0.25f); to.head = new Vector3(-18, 0, 10 * flip); to.jaw = 0.35f; to.swirl = 0.6f;
+                    p.To(to, Ease(0, 0.48f, t));
+                    float rip = Rush(0.56f, 0.78f, t);
+                    to.handR = new Vector3(0.75f, -0.05f, 0.45f); to.handL = new Vector3(-0.75f, -0.1f, 0.42f); to.clawL = to.clawR = 0.5f; to.core = new Vector3(24, 0, 0); to.chest = new Vector3(4, 0, 0); to.shift = new Vector3(0, 0.02f, 0.7f); to.jaw = 1.2f; to.head = new Vector3(-10, 0, -8 * flip);
+                    p.To(to, rip);
+                    p.handR.z += 0.45f * Mathf.Sin(rip * Mathf.PI); p.handL.z += 0.45f * Mathf.Sin(rip * Mathf.PI);
+                    p.To(usual, Ease(1.05f, 1.6f, t));
+                    break;
+                }
+                case CreatureMove.Daze:
+                {
+                    float k = Ease(0, 0.14f, t) * (1 - Ease(1, 1.58f, t)), reels = Mathf.Sin(t * 5) * k;
+                    to.handR = new Vector3(0.7f, 0.3f, -0.1f); to.handL = new Vector3(-0.7f, 0.2f, -0.15f); to.clawL = to.clawR = -0.3f; to.core = new Vector3(-22, 0, 8 * reels); to.chest = new Vector3(-16, 20 * flip + 14 * reels, 0); to.head = new Vector3(26, 22 * reels, 20 * flip); to.gaze = 0; to.shift = new Vector3(0.08f * reels, -0.12f, -0.4f); to.jaw = 0.9f; to.swirl = 0.8f; to.spread = 0.5f;
+                    p.To(to, k);
+                    break;
+                }
                 case CreatureMove.Attack:
                 {
                     // One claw goes back over the shoulder, then through somebody as if he were not there.
@@ -461,7 +489,7 @@ namespace ProtectTheKing
                     to.core = new Vector3(20, 0, 0); to.chest = new Vector3(26 + shake, 1.5f * shake, 0); to.shift = new Vector3(0, -0.02f, 0.62f); to.jaw = 1.05f; to.head = new Vector3(-12 + 2 * shake, 0, 20 * flip); to.swirl = 0.35f; to.spread = -0.2f;
                     p.To(to, fall);
                     p.handR.x += 0.32f * Mathf.Sin(fall * Mathf.PI); p.handL.x -= 0.32f * Mathf.Sin(fall * Mathf.PI);
-                    p.To(usual, Ease(1.55f, Length(move), t));
+                    p.To(usual, Ease(1.55f, 2.2f, t));
                     break;
                 }
                 case CreatureMove.Scream:

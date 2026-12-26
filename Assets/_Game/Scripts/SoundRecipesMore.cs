@@ -25,6 +25,9 @@ namespace ProtectTheKing
                 case Noise.Gnaw: Gnaw(v); break;
                 case Noise.Snore: Snore(v, version); break;
                 case Noise.Scrape: Scrape(v); break;
+                case Noise.ManTalk: ManTalk(v, version); break;
+                case Noise.ManShout: ManShout(v, version); break;
+                default: MakeAdventure(noise, v, version); break;
             }
         }
 

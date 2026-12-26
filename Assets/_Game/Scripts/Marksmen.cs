@@ -47,7 +47,7 @@ namespace ProtectTheKing
             resting = true;
             walker.Stop();
             walker.Face(way);
-            if (now < holdFireUntil && !Pressing(mark) && !inTrouble) { Say("Taking aim"); return true; }
+            if (now < holdFireUntil && !Pressing(mark) && !inTrouble && !Baneful(mark)) { Say("Taking aim"); return true; }
             if (shotAt > 0 || now < nextShot || now < winceAt || walker.Velocity.sqrMagnitude > 0.5f || Vector3.Angle(transform.forward, way) > 28) return true;
             if (CartBetween(Position, mark.Position)) { nextShot = now + 0.6f; vantageUntil = 0; return true; }
             if (!Volley.Clear(Position, mark.Position, this)) // a comrade stands before him: a step to the side
@@ -71,12 +71,12 @@ namespace ProtectTheKing
             float least = float.MaxValue;
             foreach (var t in Threat.All)
             {
-                if (!Standing(t) || (onlyScary && !t.ScaresKing) || (t == playersFoe && !inTrouble)) continue;
+                if (!Standing(t) || (onlyScary && !t.ScaresKing) || (t == playersFoe && !inTrouble && !Baneful(t))) continue;
                 float far = (t.Position - Position).magnitude, off = (t.Position - centre).magnitude;
-                if (far > range || off > reach || far < 1.5f) continue;
+                if (far > range || off > reach && !Baneful(t) || far < 1.5f) continue;
                 int others = 0;
                 foreach (var g in All) if (g != this && g.mark == t) others++;
-                float worth = off + others * 3 + Random.Range(0f, 4f) + (t == playersMark && !inTrouble ? 9 : 0) - (duty == Duty.Gunner ? Mathf.Min(8, t.Full * 0.015f) : 0); // the big ones are for the guns
+                float worth = off + others * 3 + Random.Range(0f, 4f) + (t == playersMark && !inTrouble ? 9 : 0) - (Baneful(t) ? 12 : 0) - (duty == Duty.Gunner ? Mathf.Min(8, t.Full * 0.015f) : 0); // the big ones are for the guns
                 if (worth < least) { least = worth; best = t; }
             }
             return best;

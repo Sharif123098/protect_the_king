@@ -34,7 +34,7 @@ namespace ProtectTheKing
         Texture2D wheelPicture, dotPicture, ringPicture, arcPicture;
         Sprite wheelShape, dotShape, ringShape, arcShape;
 
-        Canvas still, live, fight, wheel, hints, end;
+        Canvas still, live, fight, wheel, hints, end, list;
         GameObject guardPanel, kingPanel, helpBar;
         Image bar, kingLife, ownLife, helped, arc, dot, ring, wedge, cover;
         Text kingText, warning, said, wheelWho, helpText, endTitle, endReason, endKey;
@@ -47,7 +47,6 @@ namespace ProtectTheKing
         KingState kingState;
         string kingDoing;
         Life king, own;
-        Guard beside;
         Threat nearest;
         Transform eye;
         float ownUntil, endedAt = -1, lifeAt = -1, ownAt = -1, helpedAt = -1, wokeAt;
@@ -86,6 +85,10 @@ namespace ProtectTheKing
             hints = Layer("Hints", 13);
             wheel = Layer("Wheel", 14);
             end = Layer("End", 20);
+            var part = Screen.safeArea;
+            float unit = Mathf.Sqrt(Screen.width / 1280f * Screen.height / 720f); // as the CanvasScaler counts
+            left = part.xMin / unit;
+            right = (Screen.width - part.xMax) / unit;
             BuildGuards();
             BuildKing();
             BuildMiddle();
@@ -94,8 +97,11 @@ namespace ProtectTheKing
             BuildWheel();
             BuildEnd();
             wokeAt = Time.unscaledTime;
-            hintsUntil = Time.unscaledTime + HintTime;
+            hintsUntil = Controls.Touch ? 0 : Time.unscaledTime + HintTime;
+            if (Controls.Touch) Glass.Make();
         }
+
+        float left, right; // what a round corner or a camera takes away at the sides
 
         void OnEnable()
         {
@@ -201,7 +207,7 @@ namespace ProtectTheKing
             Fade(deedFade, (deedUntil - now) / 0.7f);
             Fade(rankFade, (rankUntil - now) / 1.2f);
             if (rankFade.alpha > 0) Fill(rankBar, Renown.ToNext, OwnBar, ref rankAt);
-            if (Input.GetKeyDown(KeyCode.F1)) hintsUntil = hintsUntil > now + 1 ? now + 0.3f : now + HintTime;
+            if (!Controls.Touch && Controls.Down(Act.Help)) hintsUntil = hintsUntil > now + 1 ? now + 0.3f : now + HintTime;
             Fade(hintFade, (hintsUntil - now) / 1.5f);
             if (hints.enabled != hintFade.alpha > 0) hints.enabled = !hints.enabled;
         }
@@ -343,15 +349,12 @@ namespace ProtectTheKing
             Fade(arcFade, Mathf.MoveTowards(arcFade.alpha, Mathf.Abs(turn) > 38 ? 0.6f : 0, Time.unscaledDeltaTime * 4));
             if (turn != 0) arc.rectTransform.localRotation = Quaternion.Euler(0, 0, 14 - turn);
 
-            var near = Rescue.Instance != null ? Rescue.Instance.Near : null;
-            var carriage = Cart.Instance;
-            bool push = near == null && carriage != null && carriage.CanPush, cart = push || near == null && carriage != null && carriage.Prompt != null;
-            string ask = near != null ? near == beside ? asked : "Hold E to help " + near.Title + " up" : push ? "Hold E to push the carriage free" : cart ? carriage.Prompt : asked;
-            if (ask != asked) helpText.text = asked = ask;
-            if ((near != null || cart) && helpBar.activeSelf != (near != null || push)) helpBar.SetActive(near != null || push);
-            beside = near;
-            Fade(helpFade, Mathf.MoveTowards(helpFade.alpha, near != null || cart ? 1 : 0, Time.unscaledDeltaTime * 5));
-            if (near != null || push) Fill(helped, Mathf.Clamp01(near != null ? near.Helped : Cart.Instance.Freed), HelpBar, ref helpedAt);
+            string ask = Prompts.Words;
+            float share = Prompts.Share;
+            if (ask != null && ask != asked) helpText.text = asked = ask;
+            if (ask != null && helpBar.activeSelf != share >= 0) helpBar.SetActive(share >= 0);
+            Fade(helpFade, Mathf.MoveTowards(helpFade.alpha, ask != null ? 1 : 0, Time.unscaledDeltaTime * 5));
+            if (share >= 0) Fill(helped, share, HelpBar, ref helpedAt);
         }
 
         /// Bow or gun and what is left for it. Hidden while he carries the sword.
@@ -379,6 +382,7 @@ namespace ProtectTheKing
         void OnEnded(Outcome how)
         {
             endedAt = Time.unscaledTime;
+            if (list != null) list.enabled = false;
             still.enabled = live.enabled = fight.enabled = hints.enabled = wheel.enabled = false;
             var journey = Journey.Instance;
             var king = King.Instance;
@@ -389,7 +393,7 @@ namespace ProtectTheKing
                 endTitle.text = "The king has reached his throne";
                 endReason.text = Guard.All.Count == men ? "All of his guards came home with him." : Guard.All.Count + " of " + men + " guards came home with him.";
                 endReason.text += "   " + Renown.Title + ", " + Renown.Points + " renown.";
-                endKey.text = "Enter:  set out once more";
+                endKey.text = Controls.Touch ? "Tap to set out once more" : "Enter:  set out once more";
                 return;
             }
             bool kings = journey.Victim != null && journey.Victim.Who == Who.King;
@@ -397,7 +401,7 @@ namespace ProtectTheKing
             float left = king != null && RoyalPath.Instance != null ? (RoyalPath.Instance.Count - king.PathIndex) * 0.002f : 0;
             endReason.text = (kings ? "He died " : "The king is left without his commander, ") + left.ToString("0.0", CultureInfo.InvariantCulture) + " km from his throne.";
             endReason.text += "   " + Renown.Title + ", " + Renown.Points + " renown.";
-            endKey.text = Journey.Resting > 0 ? "Enter:  try again from the last resting place" : "Enter:  try again";
+            endKey.text = (Controls.Touch ? "Tap to" : "Enter: ") + (Journey.Resting > 0 ? " try again from the last resting place" : " try again");
         }
 
         /// The picture darkens slowly, then the words. A new try comes out of the dark the same way.
@@ -445,6 +449,8 @@ namespace ProtectTheKing
             {
                 wheelShown = wheel.enabled = open;
                 if (open) wheelWho.text = commander.Receivers("\n");
+                if (open && Controls.Touch) ShowChips(commander);
+                if (list != null) list.enabled = !open; // the group buttons take its place
             }
             if (!open || commander.Picked == picked) return;
             if (picked >= 0) entries[(int)picked].color = Bone;
@@ -461,6 +467,7 @@ namespace ProtectTheKing
 
         void BuildGuards()
         {
+            if (Controls.Touch) { BuildGuardsSmall(); return; }
             guardPanel = Box("Guards", still.transform, BottomLeft, new Vector2(16, 16), new Vector2(434, Rows * RowHeight + 12), Night).gameObject;
             for (int i = 0; i < Rows; i++)
             {
@@ -478,6 +485,66 @@ namespace ProtectTheKing
                 row.Told = Label("Order", live.transform, BottomLeft, new Vector2(218, up), new Vector2(110, RowHeight), 15, TextAnchor.MiddleLeft, Bone);
                 row.Now = Label("Doing", live.transform, BottomLeft, new Vector2(326, up), new Vector2(116, RowHeight), 14, TextAnchor.MiddleLeft, Dim);
             }
+        }
+
+        /// On a phone only names and dots, in the upper corner, away from the thumbs.
+        void BuildGuardsSmall()
+        {
+            list = Layer("List", 11);
+            const float high = 23;
+            var corner = new Vector2(0, 1);
+            float from = left + 12;
+            guardPanel = Box("Guards", list.transform, corner, new Vector2(from, -10), new Vector2(196, Rows * high + 10), Night).gameObject;
+            for (int i = 0; i < Rows; i++)
+            {
+                var row = rows[i] = new Row();
+                float down = -15 - i * high;
+                row.Back = Box("Chosen", list.transform, corner, new Vector2(from + 3, down), new Vector2(190, high - 1), None);
+                row.Edge = Box("Edge", list.transform, corner, new Vector2(from + 1, down), new Vector2(3, high - 1), None);
+                row.Number = Label("Number", list.transform, corner, new Vector2(from, down), Vector2.zero, 1, TextAnchor.MiddleLeft, None);
+                row.Name = Label("Name", list.transform, corner, new Vector2(from + 12, down), new Vector2(110, high), 15, TextAnchor.MiddleLeft, Bone);
+                for (int man = 0; man < MostMen; man++)
+                {
+                    row.Pips[man] = Box("Man", list.transform, corner, new Vector2(from + 128 + man * 12, down - high / 2), new Vector2(9, 9), None, dotShape);
+                    row.Pips[man].rectTransform.pivot = Middle;
+                }
+                row.Told = Label("Order", list.transform, corner, Vector2.zero, Vector2.zero, 1, TextAnchor.MiddleLeft, None);
+                row.Now = Label("Doing", list.transform, corner, Vector2.zero, Vector2.zero, 1, TextAnchor.MiddleLeft, None);
+                row.Number.enabled = row.Told.enabled = row.Now.enabled = false;
+            }
+        }
+
+        // The groups as big buttons beside the open wheel, for fingers.
+        readonly Image[] chips = new Image[Rows];
+        readonly Text[] chipNames = new Text[Rows];
+
+        void BuildChips()
+        {
+            for (int i = 0; i < Rows; i++)
+            {
+                chips[i] = Box("Group", wheel.transform, Left, new Vector2(left + 40, 190 - i * 76), new Vector2(230, 66), Night);
+                chipNames[i] = Label("Name", chips[i].transform, Middle, Vector2.zero, new Vector2(220, 60), 20, TextAnchor.MiddleCenter, Bone);
+                chipNames[i].text = Commander.NameOf((Group)i);
+            }
+            Label("Whom", wheel.transform, Left, new Vector2(left + 40, 250), new Vector2(230, 30), 17, TextAnchor.MiddleCenter, Dim).text = "Who? None means all.";
+        }
+
+        void ShowChips(Commander commander)
+        {
+            for (int i = 0; i < Rows; i++)
+            {
+                bool chosen = commander.IsChosen((Group)i);
+                chips[i].color = chosen ? new Color(Gold.r, Gold.g, Gold.b, 0.4f) : new Color(0.02f, 0.03f, 0.045f, 0.8f);
+                chipNames[i].color = rows[i].Count > 0 ? Bone : Dim;
+            }
+        }
+
+        /// Which group's button lies there, or -1. pixel: from the lower left corner of the screen.
+        public static int GroupAt(Vector2 pixel)
+        {
+            if (instance == null || instance.chips[0] == null || !instance.wheel.enabled) return -1;
+            for (int i = 0; i < Rows; i++) if (RectTransformUtility.RectangleContainsScreenPoint(instance.chips[i].rectTransform, pixel)) return i;
+            return -1;
         }
 
         void BuildKing()
@@ -520,7 +587,7 @@ namespace ProtectTheKing
             place.sizeDelta = Vector2.zero;
             helped = Track(place, new Vector2(0, -36), HelpBar, Gold);
 
-            var box = Box("Arms", fight.transform, new Vector2(1, 0), new Vector2(-16, 16), new Vector2(150, 30), Night);
+            var box = Box("Arms", fight.transform, new Vector2(1, 0), new Vector2(-16 - right, 16), new Vector2(150, 30), Night);
             armsFade = box.gameObject.AddComponent<CanvasGroup>();
             arms = Label("Left", box.transform, Middle, Vector2.zero, new Vector2(140, 28), 16, TextAnchor.MiddleCenter, Bone);
             more = Track(box.transform, new Vector2(0, -25), MoreBar, Gold);
@@ -608,6 +675,7 @@ namespace ProtectTheKing
             }
             wheelWho = Label("Who", wheel.transform, Middle, new Vector2(0, -30), new Vector2(150, 64), 15, TextAnchor.MiddleCenter, Bone);
             wheelWho.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
+            if (Controls.Touch) { BuildChips(); wheelWho.enabled = false; }
             wheel.enabled = false;
         }
 

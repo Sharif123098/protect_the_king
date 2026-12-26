@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace ProtectTheKing
+{
+    /// What the commander chooses at the resting places. It stays with him until this journey ends.
+    public enum Boon { StrongArm, ThickHide, KingsMail, LightFeet, FullQuiver, Healer, OldComrades, OwlEyes, LastBreath, Dreaded, LuckyHand, FriendOfTheDead }
+
+    /// What a blessing, a curse or a boon changes.
+    public enum Power { Arm, Skin, Mail, Swift, Wrath, Lifted, Tread, Luck }
+
+    /// How much stronger or weaker everything is just now through boons, blessings and curses. 1: as usual. The others only read these numbers.
+    public static class Boons
+    {
+        /// Multiplies the commander's damage.
+        public static float Arm => now[(int)Power.Arm];
+        /// What is left of a blow against the commander, and against the king.
+        public static float Skin => now[(int)Power.Skin];
+        public static float Mail => now[(int)Power.Mail];
+        /// How fast the commander runs.
+        public static float Swift => now[(int)Power.Swift];
+        /// How hard the creatures strike, and how much they bear.
+        public static float Wrath => now[(int)Power.Wrath];
+        /// How thick the fog is.
+        public static float Lifted { get; private set; } = 1;
+        /// How fast the king travels.
+        public static float Tread => now[(int)Power.Tread];
+        /// How much is found.
+        public static float Luck => now[(int)Power.Luck];
+
+        const int Powers = 8;
+        struct Spell { public Power what; public float by, until; public string ends; }
+        static readonly float[] now = new float[Powers];
+        static readonly List<Spell> spells = new List<Spell>();
+
+        internal static void Clear() { spells.Clear(); for (int i = 0; i < Powers; i++) now[i] = 1; Lifted = 1; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void NewGame() => Clear();
+
+        /// For so many seconds. ends: what is said when it is over, or null.
+        public static void Cast(Power what, float by, float seconds, string ends = null) => spells.Add(new Spell { what = what, by = by, until = Time.time + seconds, ends = ends });
+
+        /// Takes back what was cast with this strength.
+        internal static void Lift(Power what, float by) { for (int i = spells.Count - 1; i >= 0; i--) if (spells[i].what == what && spells[i].by == by) { spells.RemoveAt(i); return; } }
+
+        /// Some times a second.
+        internal static void Reckon(float dt)
+        {
+            for (int i = 0; i < Powers; i++) now[i] = 1;
+            float trinkets = Saga.Relics;
+            now[(int)Power.Arm] = Mathf.Pow(1.13f, Saga.Has(Boon.StrongArm)) * (1 + 0.01f * trinkets);
+            now[(int)Power.Skin] = Mathf.Pow(0.83f, Saga.Has(Boon.ThickHide));
+            now[(int)Power.Mail] = Mathf.Pow(0.82f, Saga.Has(Boon.KingsMail)) * (1 - 0.01f * trinkets);
+            now[(int)Power.Swift] = Mathf.Pow(1.1f, Saga.Has(Boon.LightFeet));
+            now[(int)Power.Wrath] = Mathf.Pow(0.91f, Saga.Has(Boon.Dreaded));
+            now[(int)Power.Lifted] = Mathf.Pow(0.84f, Saga.Has(Boon.OwlEyes));
+            now[(int)Power.Luck] = Mathf.Pow(1.4f, Saga.Has(Boon.LuckyHand));
+            for (int i = spells.Count - 1; i >= 0; i--)
+            {
+                var s = spells[i];
+                if (Time.time < s.until) { now[(int)s.what] *= s.by; continue; }
+                spells.RemoveAt(i);
+                if (s.ends != null) CommandScreen.Say(s.ends);
+            }
+            now[(int)Power.Wrath] = Mathf.Clamp(now[(int)Power.Wrath], 0.5f, 1.5f);
+            now[(int)Power.Skin] = Mathf.Max(0.4f, now[(int)Power.Skin]);
+            Lifted = Mathf.MoveTowards(Lifted, Mathf.Clamp(now[(int)Power.Lifted], 0.45f, 1.3f), dt * 0.12f); // fog takes its time
+        }
+    }
+
+    /// What happened on this journey and what is remembered of the earlier ones. A defeat takes one back to what was true at the last resting place.
+    public static class Saga
+    {
+        sealed class Page
+        {
+            public readonly int[] boons = new int[12];
+            public int pieces, traitor, rests, asked, helped, told;
+            public bool owed, finale;
+            public Page(Page like = null)
+            {
+                if (like == null) return;
+                Array.Copy(like.boons, boons, 12);
+                pieces = like.pieces; traitor = like.traitor; rests = like.rests; asked = like.asked; helped = like.helped; told = like.told; owed = like.owed; finale = like.finale;
+            }
+        }
+
+        static Page page = new Page(), kept;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void NewGame() { page = new Page(); kept = null; }
+
+        public const int AllPieces = 3;
+        /// Pieces of the broken seal found so far.
+        public static int Pieces { get => page.pieces; internal set => page.pieces = value; }
+        /// Resting places reached.
+        public static int Rests { get => page.rests; internal set => page.rests = value; }
+        /// A boon waits to be chosen.
+        internal static bool Owed { get => page.owed; set => page.owed = value; }
+        internal static bool Finale { get => page.finale; set => page.finale = value; }
+        /// People who were helped.
+        internal static int Helped { get => page.helped; set => page.helped = value; }
+        public static int Has(Boon boon) => page.boons[(int)boon];
+        internal static void Take(Boon boon) => page.boons[(int)boon]++;
+
+        /// A new world has been loaded: a new journey, or on from the last resting place.
+        internal static void Open(bool again)
+        {
+            if (again && kept != null) page = new Page(kept);
+            else { page = new Page { traitor = Random.Range(0, Traitors.Length), told = Random.Range(0, 1000) }; kept = null; }
+        }
+
+        /// What is true now is true again after a defeat.
+        internal static void Keep() => kept = new Page(page);
+
+        // ---- Between the journeys
+
+        const string BestKey = "ptk.best", WonKey = "ptk.won", RelicKey = "ptk.relics";
+        static int relics = -1;
+        public static int Best => PlayerPrefs.GetInt(BestKey, 0);
+        public static int Won => PlayerPrefs.GetInt(WonKey, 0);
+        static int Found => relics >= 0 ? relics : relics = PlayerPrefs.GetInt(RelicKey, 0);
+        /// How many of the old relics have been found in all journeys together. Each makes the commander a hundredth stronger.
+        public static int Relics { get { int n = 0; for (int i = Found; i > 0; i &= i - 1) n++; return n; } }
+        public static int AllRelics => RelicNames.Length;
+
+        static readonly string[] RelicNames =
+        {
+            "the horn of Aldric the Old", "a ring that is always cold", "the last arrow of Ysmay", "a king's milk tooth in silver", "the hermit's lamp", "a feather of the white raven", "the drowned bell's tongue", "a glove of the first captain",
+            "the map without a north", "a nun's iron rosary"
+        };
+
+        /// One that nobody has found yet, or null.
+        internal static string FindRelic()
+        {
+            int missing = RelicNames.Length - Relics;
+            if (missing <= 0) return null;
+            int which = Random.Range(0, missing);
+            for (int i = 0; i < RelicNames.Length; i++)
+            {
+                if ((Found & 1 << i) != 0 || which-- > 0) continue;
+                relics = Found | 1 << i;
+                PlayerPrefs.SetInt(RelicKey, relics);
+                PlayerPrefs.Save();
+                return RelicNames[i];
+            }
+            return null;
+        }
+
+        /// The journey is over. True when nobody has ever earned as much renown.
+        internal static bool Close(bool won)
+        {
+            bool best = Renown.Points > Best;
+            if (best) PlayerPrefs.SetInt(BestKey, Renown.Points);
+            if (won) PlayerPrefs.SetInt(WonKey, Won + 1);
+            PlayerPrefs.Save();
+            return best;
+        }
+
+        // ---- Who wants the king dead
+
+        readonly struct Traitor
+        {
+            public readonly string Name, Mark, Why, Slip;
+            public Traitor(string name, string mark, string why, string slip) { Name = name; Mark = mark; Why = why; Slip = slip; }
+        }
+
+        static readonly Traitor[] Traitors =
+        {
+            new Traitor("Duke Edric, the king's brother", "a wolf", "My brother always said that I sat on his chair.", "Only my brother knew by which road we would come."),
+            new Traitor("Lord Varn, the chancellor", "a raven", "Varn counts my gold. Lately he counts my days.", "Varn begged me to travel with few guards."),
+            new Traitor("Lady Isaude, the queen's sister", "a thorn rose", "Isaude has a son, and I have none.", "It was Isaude who sent the cook that died of our soup."),
+            new Traitor("Father Osmund, the high priest", "a snake", "I closed Osmund's crypts. He never forgave me.", "Osmund prays at night, and not to our god."),
+            new Traitor("Sir Haldor, the marshal", "a bear", "I took the army from Haldor after the winter war.", "Haldor's riders should have met us an hour ago.")
+        };
+        static Traitor Him => Traitors[page.traitor];
+        internal static string Mark => Him.Mark;
+        internal static string Name => Him.Name;
+
+        /// What is said at the resting place reached now: somebody speaks, one line after the other.
+        internal static string[] Tale()
+        {
+            int which = page.told % 2;
+            switch (page.rests)
+            {
+                case 1: return new[] { which == 0 ? "King: \"The well in the village was poisoned. The water was meant for me.\"" : "King: \"They found my double this morning, dead in my bed.\"", "King: \"Somebody broke my seal to forge my hand. Find its three pieces, captain.\"" };
+                case 2: return new[] { which == 0 ? "King: \"These beasts do not hunt. They are sent.\"" : "King: \"The dead rise where a seal like mine is burned. Somebody pays for this.\"", page.pieces > 0 ? "King: \"" + Cap(Mark) + " on the seal... I know that mark. Let me think.\"" : "King: \"Look beside the road, captain. Whoever carried the seal did not get far.\"" };
+                case 3: return new[] { "King: \"" + Him.Why + "\"", which == 0 ? "King: \"But that is no proof. I will accuse nobody without proof.\"" : "King: \"No. Forget that I said that.\"" };
+                case 4: return new[] { which == 0 ? "A guard: \"I saw a rider behind us. He wore no colours, but he looked for ours.\"" : "A guard: \"There were hoof marks beside the last grave. Fresh ones.\"", "King: \"Half of the way. He gets nervous now.\"" };
+                case 5: return new[] { "King: \"" + Him.Slip + "\"", page.pieces >= 2 ? "King: \"One more piece, captain, and I have him.\"" : "King: \"With the seal I could prove it. Without it I am an old man who tells tales.\"" };
+                case 6: return new[] { page.pieces >= 3 ? "King: \"The seal is whole. It is " + Him.Name + ".\"" : "King: \"I hear his voice in my sleep, and still I may not name him.\"", "King: \"He knows that we come. He will not let us reach the gate.\"" };
+                default: return new[] { "King: \"I see the towers. Stay close to me, captain.\"" };
+            }
+        }
+
+        static string Cap(string words) => char.ToUpper(words[0]) + words.Substring(1);
+
+        /// How it ends.
+        internal static string Ending() =>
+            page.pieces >= AllPieces ? "The seal is whole. " + Him.Name + " is led away in chains, and the realm can sleep."
+            : page.pieces > 0 ? "You laid " + page.pieces + " of 3 pieces of the seal on the table. " + Cap(Mark) + ", but no proof. Somebody at the feast smiles."
+            : "Nobody will ever know who sent the beasts. He still sits at the king's table.";
+
+        // ---- The boons
+
+        static readonly (string name, string words)[] Texts =
+        {
+            ("Strong arm", "Your blows, arrows and shots hurt more."), ("Thick hide", "Blows hurt you less."), ("The king's mail", "Blows hurt the king less."), ("Light feet", "You run faster."),
+            ("Full quiver", "Arrows and powder come back by themselves."), ("Healer's hands", "Your wounds close, even in a fight."), ("Old comrades", "The wounds of your guards close faster."), ("Owl's eyes", "The fog is thinner for you."),
+            ("Last breath", "Once on every stretch you come back from the brink of death."), ("Dreaded", "The creatures fear you and strike weaker."), ("Lucky hand", "You find more, and it is worth more."), ("Friend of the dead", "Ghosts mean you no harm.")
+        };
+        internal static string NameOf(Boon boon) => Texts[(int)boon].name;
+        internal static string WordsOf(Boon boon) => Texts[(int)boon].words;
+
+        /// Three different ones. Those that do not grow are offered only once.
+        internal static Boon[] Offer()
+        {
+            var three = new Boon[3];
+            for (int i = 0; i < 3;)
+            {
+                var one = (Boon)Random.Range(0, 12);
+                bool again = Array.IndexOf(three, one, 0, i) >= 0 || Has(one) > 0 && (one == Boon.LastBreath || one == Boon.FriendOfTheDead || one == Boon.FullQuiver && Has(one) > 1) || Has(one) > 2;
+                if (!again) three[i++] = one;
+            }
+            return three;
+        }
+    }
+}

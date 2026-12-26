@@ -183,9 +183,9 @@ namespace ProtectTheKing
             bool wheel = commander != null && commander.WheelOpen, closed = wheel || wheelBefore;
             wheelBefore = wheel;
             if (closed || !Able || !drawn || Time.timeScale == 0) { wants = false; if (closed || !Able || !drawn) Block(false); return; }
-            if (Input.GetMouseButtonDown(0)) Strike();
-            if (Input.GetMouseButtonDown(1)) Block(true);
-            else if (Blocking && !Input.GetMouseButton(1) && !heldByCode) Block(false);
+            if (Controls.Down(Act.Strike)) Strike();
+            if (Controls.Down(Act.Guard)) Block(true);
+            else if (Blocking && !Controls.Held(Act.Guard) && !heldByCode) Block(false);
         }
 
         /// Holds the block without a mouse, for tests and scenes.
@@ -236,6 +236,13 @@ namespace ProtectTheKing
             bump = perfect ? 0.6f : 1;
             Kick(new Vector3(perfect ? -1 : -2.2f, Random.Range(-1f, 1f), Random.Range(-1.5f, 1.5f)));
             Sounds.Play(Noise.SteelHit, perfect ? 1 : 0.8f);
+            if (Creature.Crushing)
+            {
+                // No blade holds that up: the arms are beaten down. One has to step aside.
+                Kick(new Vector3(-4, Random.Range(-2f, 2f), Random.Range(-3f, 3f)));
+                Feel.Shake(0.4f);
+                return damage * (perfect ? 0.4f : 0.7f);
+            }
             if (!perfect) return damage * Blocked;
             Sounds.Play(Noise.Parry, 0.9f);
             var enemy = Threat.Nearest(where, 2.5f);

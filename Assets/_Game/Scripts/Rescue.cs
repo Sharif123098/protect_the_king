@@ -12,20 +12,24 @@ namespace ProtectTheKing
         public Guard Near { get; private set; }
 
         float nextLook;
+        string asked;
 
         void Awake() => Instance = this;
 
         void Update()
         {
+            Guard.Bandage();
             if (Time.time >= nextLook)
             {
                 nextLook = Time.time + 0.15f;
+                var before = Near;
                 Near = FindNear();
+                if (Near != null && Near != before) asked = Controls.TellHold(Act.Use, "help " + Near.Title + " up");
             }
-            if (Near != null && Input.GetKey(KeyCode.E)) Lift(Near, Time.deltaTime);
+            if (Near != null && Prompts.Offer(asked, Mathf.Clamp01(Near.Helped), 5) && Controls.Held(Act.Use)) Lift(Near, Time.deltaTime);
         }
 
-        public static void Lift(Guard fallen, float seconds) => fallen.Help(seconds / Seconds);
+        public static void Lift(Guard fallen, float seconds) => fallen.Help(seconds / Seconds, true);
 
         static Guard FindNear()
         {

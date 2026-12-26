@@ -401,7 +401,7 @@ namespace ProtectTheKing
             return bone <= Top || bone >= ArmL && bone < Roots && (bone - ArmL) % 4 < 2 || bone >= Roots && (bone - Roots) % 3 < 2;
         }
 
-        public override float Impact(CreatureMove move) => move == CreatureMove.Attack ? 0.72f : move == CreatureMove.Heavy ? 1.12f : move == CreatureMove.Emerge ? 1.7f : 0.4f;
+        public override float Impact(CreatureMove move) => move == CreatureMove.Low ? 0.95f : move == CreatureMove.Hurl ? 1.45f : move == CreatureMove.Great ? 1.35f : move == CreatureMove.Doom ? 1.75f : move == CreatureMove.Attack ? 0.72f : move == CreatureMove.Heavy ? 1.12f : move == CreatureMove.Emerge ? 1.7f : 0.4f;
 
         public override float Length(CreatureMove move)
         {
@@ -412,7 +412,11 @@ namespace ProtectTheKing
                 case CreatureMove.Heavy: return 2.5f;
                 case CreatureMove.Scream: return 2.1f;
                 case CreatureMove.Hit: return 0.6f;
-                case CreatureMove.Down: return 1.9f;
+                case CreatureMove.Down: case CreatureMove.Daze: return 1.9f;
+                case CreatureMove.Low: return 2;
+                case CreatureMove.Hurl: return 2.5f;
+                case CreatureMove.Great: return 2.9f;
+                case CreatureMove.Doom: return 3.6f;
                 default: return 3.2f;
             }
         }
@@ -462,12 +466,20 @@ namespace ProtectTheKing
                 for (int i = 0; i < 4; i++) { angles[i] = around[i] + Next(-9, 9); feet[i].at = Vector3.positiveInfinity; }
             }
             clock += dt;
+            size = bones[0].parent.localScale.y; // another one when it is a champion
             if (Begins(now))
             {
                 if (acting) { before = shown; mix = 1; }
                 flip = now.move == CreatureMove.Attack ? -flip : Next() < 0.5f ? -1 : 1;
-                if (now.move == CreatureMove.Die) { fallen = shown; fallWay = Out(Next(20, 42) * flip); }
+                if (now.move == CreatureMove.Die)
+                {
+                    // Away from the blow that felled it; sometimes over the arm that struck.
+                    fallen = shown;
+                    var away = new Vector3(reel.way.x, 0, reel.way.z);
+                    fallWay = reel.force > 0.3f && away.sqrMagnitude > 0.1f && Next() < 0.7f ? Quaternion.Euler(0, Next(-28, 28), 0) * away.normalized : Out(Next(20, 42) * flip);
+                }
             }
+            else if (acting && now.time < 0) { before = shown; mix = 1; } // broken off
             acting = now.time >= 0;
             awake = 1 - now.hidden;
             hunting = Mathf.MoveTowards(hunting, now.mood == CreatureMood.Hunt ? 1 : 0, dt * 1.6f);
@@ -589,8 +601,42 @@ namespace ProtectTheKing
         void Perform(ref Pose p, CreatureMove move, float t)
         {
             Pose usual = p, to = p;
+            if (move == CreatureMove.Great) { t = Drawn(t, Impact(move), 0.72f); move = CreatureMove.Attack; }
+            else if (move == CreatureMove.Doom) { t = Drawn(t, Impact(move), 1.12f); move = CreatureMove.Heavy; }
+            else if (move == CreatureMove.Daze) move = CreatureMove.Down;
             switch (move)
             {
+                case CreatureMove.Low:
+                {
+                    // Bows down to one side and drags its arm through the undergrowth.
+                    float hit = Impact(move);
+                    if (flip < 0) { usual.Mirror(); p = to = usual; }
+                    to.handR = new Vector3(1.75f, -0.75f, -0.5f); to.elbowR = new Vector3(0.6f, 0.9f, -0.6f); to.clawR = 0.1f; to.handL = new Vector3(-0.8f, 0.35f, 0.6f);
+                    to.lean = new Vector3(20, 48, -20); to.hips = new Vector3(8, 14, -5); to.shift = new Vector3(0.1f, -0.3f, -0.1f); to.mouth = 0.6f;
+                    p.To(to, Ease(0, 0.62f, t));
+                    float strike = Rush(0.64f, hit, t);
+                    to.handR = new Vector3(0.4f, -1, 1.5f); to.elbowR = new Vector3(1, 0.7f, 0); to.clawR = 0.35f; to.lean = new Vector3(36, -16, 6); to.hips = new Vector3(14, -8, 0); to.shift = new Vector3(0, -0.34f, 0.25f); to.mouth = 0.9f;
+                    p.To(to, strike);
+                    p.handR.x += 0.75f * Mathf.Sin(strike * Mathf.PI);
+                    to.handR = new Vector3(-1, -0.7f, 0.9f); to.lean = new Vector3(28, -50, 12);
+                    p.To(to, Ease(hit, hit + 0.28f, t));
+                    p.To(usual, Ease(1.35f, Length(move), t));
+                    if (flip < 0) p.Mirror();
+                    break;
+                }
+                case CreatureMove.Hurl:
+                {
+                    // Tears a piece out of the ground, lifts it over its crown, and throws.
+                    float hit = Impact(move);
+                    to.handR = new Vector3(0.35f, -1.15f, 1.15f); to.handL = new Vector3(-0.35f, -1.15f, 1.15f); to.clawL = to.clawR = 0.8f; to.lean = new Vector3(44, 0, 0); to.hips = new Vector3(12, 0, 0); to.shift = new Vector3(0, -0.32f, 0.1f); to.mouth = 0.3f;
+                    p.To(to, Ease(0, 0.5f, t));
+                    to.handR = new Vector3(0.4f, 2.2f, -0.3f); to.handL = new Vector3(-0.3f, 2.05f, -0.2f); to.elbowR = new Vector3(1, 0.2f, 0.2f); to.elbowL = new Vector3(-1, 0.2f, 0.2f); to.lean = new Vector3(-20, 12, 0); to.hips = new Vector3(-6, 0, 0); to.shift = new Vector3(0, 0.05f, -0.2f); to.mouth = 0.95f;
+                    p.To(to, Ease(0.55f, 1.1f, t));
+                    to.handR = new Vector3(0.35f, 0.5f, 1.6f); to.handL = new Vector3(-0.35f, 0.35f, 1.4f); to.clawL = to.clawR = -0.2f; to.lean = new Vector3(30, -10, 0); to.hips = new Vector3(12, 0, 0); to.shift = new Vector3(0, -0.12f, 0.3f);
+                    p.To(to, Rush(1.2f, hit, t));
+                    p.To(usual, Ease(1.75f, Length(move), t));
+                    break;
+                }
                 case CreatureMove.Attack:
                 {
                     // One arm goes far back, then sweeps around like a falling tree.
@@ -610,7 +656,7 @@ namespace ProtectTheKing
                     to.handR = new Vector3(-0.75f, -0.2f, 1); to.aimR = 0; to.clawR = 0.6f; to.elbowR = new Vector3(0.8f, 0.8f, 0.3f);
                     to.lean = new Vector3(18, -46, 9); to.hips = new Vector3(6, -14, 0);
                     p.To(to, 1 - spent * spent);
-                    p.To(usual, Ease(1.08f, Length(move), t));
+                    p.To(usual, Ease(1.08f, 1.6f, t));
                     if (flip < 0) p.Mirror();
                     break;
                 }

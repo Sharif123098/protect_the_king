@@ -22,7 +22,7 @@ namespace ProtectTheKing
         {
             new Look { Fog = C(0.050f, 0.069f, 0.104f), Sky = C(0.066f, 0.090f, 0.146f), Side = C(0.046f, 0.061f, 0.094f), Ground = C(0.020f, 0.026f, 0.038f), Moon = C(0.50f, 0.64f, 0.90f),
                        Light = 0.34f, Lamps = 1, Thick = 1, Stars = 1, Disc = 1, Breeze = 1.2f, Gusts = 0.45f },
-            new Look { Fog = C(0.084f, 0.038f, 0.036f), Sky = C(0.124f, 0.058f, 0.054f), Side = C(0.084f, 0.042f, 0.040f), Ground = C(0.034f, 0.019f, 0.019f), Moon = C(1, 0.27f, 0.19f),
+            new Look { Fog = C(0.118f, 0.036f, 0.032f), Sky = C(0.160f, 0.052f, 0.048f), Side = C(0.084f, 0.042f, 0.040f), Ground = C(0.034f, 0.019f, 0.019f), Moon = C(1, 0.27f, 0.19f),
                        Light = 0.42f, Lamps = 0.92f, Thick = 0.95f, Stars = 0.6f, Disc = 2.1f, Breeze = 0.8f, Gusts = 0.35f },
             new Look { Fog = C(0.047f, 0.078f, 0.047f), Sky = C(0.064f, 0.104f, 0.066f), Side = C(0.046f, 0.077f, 0.050f), Ground = C(0.020f, 0.033f, 0.020f), Moon = C(0.62f, 0.86f, 0.55f),
                        Light = 0.2f, Lamps = 0.92f, Thick = 1.28f, Stars = 0.3f, Disc = 0.7f, Breeze = 0.7f, Gusts = 0.2f },
@@ -49,6 +49,7 @@ namespace ProtectTheKing
         Vector3 boltPlace, boltWay = Vector3.up;
         int pulses;
         bool lit;
+        float quick = 1;
 
         static Color C(float r, float g, float b) => new Color(r, g, b);
 
@@ -96,7 +97,7 @@ namespace ProtectTheKing
             if (now > changesAt) Next(now);
             if (blend < 1)
             {
-                blend = Mathf.Min(1, blend + Time.deltaTime / Change);
+                blend = Mathf.Min(1, blend + Time.deltaTime * quick / Change);
                 look = Mix(from, Looks[order[at]], Mathf.SmoothStep(0, 1, blend));
             }
             Blow(now);
@@ -105,8 +106,23 @@ namespace ProtectTheKing
             lit = flash > 0;
         }
 
+        /// Changes to a mood within some seconds, and stays for a while.
+        public void Turn(NightMood mood)
+        {
+            from = look;
+            at = System.Array.IndexOf(order, (int)mood);
+            Now = mood;
+            blend = 0;
+            quick = 5;
+            changesAt = Time.time + 170;
+        }
+
+        /// A bolt right now. Only while the sky is stormy.
+        public void Strike() => nextBolt = 0;
+
         void Next(float now)
         {
+            quick = 1;
             from = look;
             int last = order[at];
             if (++at == order.Length)

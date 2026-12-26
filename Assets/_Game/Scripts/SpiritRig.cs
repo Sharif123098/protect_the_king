@@ -46,6 +46,9 @@ namespace ProtectTheKing
             clock = Next(0, 100);
         }
 
+        /// The great blows are the known ones, drawn out: what the pose is at a time of the longer move.
+        protected static float Drawn(float t, float hit, float wasHit) => t < hit ? t * wasHit / hit : t - hit + wasHit;
+
         /// A new move has just begun, also the same one again.
         protected bool Begins(in CreatureNow now)
         {

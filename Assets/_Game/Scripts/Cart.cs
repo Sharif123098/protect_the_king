@@ -70,9 +70,12 @@ namespace ProtectTheKing
             return true;
         }
 
+        string push;
+        float lean;
+
         void Loosen(float dt)
         {
-            bool helps = CanPush && Input.GetKey(KeyCode.E);
+            bool helps = CanPush && Prompts.Offer(push ??= Controls.TellHold(Act.Use, "push the carriage free"), Mathf.Clamp01(Freed), 3) && Controls.Held(Act.Use);
             if (!Guard.Alarmed) Freed += dt / 17;
             if (helps) Freed += dt / 4.5f;
             if (helps || Random.value < dt) joltSpeed += Random.Range(-22f, 22f) * (helps ? dt * 14 : 1);
@@ -395,8 +398,8 @@ namespace ProtectTheKing
             CanPush = near && Stuck;
             wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / Tired : dt / 22));
             if (Time.timeScale == 0) return;
-            bool pressed = Input.GetKeyDown(KeyCode.E);
-            if (!Seated) { if (CanSit) { Prompt = "E: climb onto the carriage"; if (pressed) SitDown(); } return; }
+            bool pressed = Controls.Down(Act.Use);
+            if (!Seated) { if (CanSit) { Prompt = Controls.Tell(Act.Use, "climb onto the carriage"); if (Prompts.Offer(Prompt) && pressed) SitDown(); } return; }
             if (!Carries || Journey.Over) { StepOut(); return; }
             Refill();
             if (climbed < 1) return;
@@ -404,13 +407,14 @@ namespace ProtectTheKing
             if (Driving)
             {
                 Drive(dt);
-                if (Time.time < droveAt + 8) Prompt = "W S: faster, slower    A D: steer    E: give back the reins";
+                if (Time.time < droveAt + 8) Prompts.Offer(Controls.Touch ? "Stick: faster, slower, steer    Hand: give back the reins" : "W S: faster, slower    A D: steer    E: give back the reins");
                 if (pressed) LetGo();
             }
-            else if (ahead) { Prompt = "E: take the reins    Space: jump off"; if (pressed) TakeReins(); }
-            else if (behind) { Prompt = "E: step down"; if (pressed) StepOut(); }
-            else if (Vector2.Distance(feet, new Vector2(CartBody.KingSeat.x, CartBody.KingSeat.z)) < 1.15f) { Prompt = "E: speak with the king"; if (pressed) Talk(); }
-            if (Seated && !Driving && (ahead || behind) && Input.GetButtonDown("Jump")) StepOut();
+            else if (ahead) { Prompt = Controls.Tell(Act.Use, "take the reins") + "    " + Controls.Tell(Act.Jump, "jump off"); if (pressed) TakeReins(); }
+            else if (behind) { Prompt = Controls.Tell(Act.Use, "step down"); if (pressed) StepOut(); }
+            else if (Vector2.Distance(feet, new Vector2(CartBody.KingSeat.x, CartBody.KingSeat.z)) < 1.15f) { Prompt = Controls.Tell(Act.Use, "speak with the king"); if (pressed) Talk(); }
+            if (Prompt != null && Seated && !Driving) Prompts.Offer(Prompt);
+            if (Seated && !Driving && (ahead || behind) && Controls.Down(Act.Jump)) StepOut();
         }
 
         /// There is powder and there are arrows in the cabin.
@@ -450,8 +454,8 @@ namespace ProtectTheKing
             player.rotation = Quaternion.Euler(0, player.eulerAngles.y + turned, 0);
             if (climbed >= 1 && !Driving)
             {
-                var wish = Vector2.ClampMagnitude(new Vector2(Input.GetAxis("Horizontal"), Input.GetAxis("Vertical")) + PlayerMovement.TestPush, 1);
-                Vector3 way = Quaternion.Euler(0, player.eulerAngles.y - yaw, 0) * new Vector3(wish.x, 0, wish.y) * (Input.GetKey(KeyCode.LeftShift) ? 2.4f : 1.6f);
+                var wish = Vector2.ClampMagnitude(Controls.Move + PlayerMovement.TestPush, 1);
+                Vector3 way = Quaternion.Euler(0, player.eulerAngles.y - yaw, 0) * new Vector3(wish.x, 0, wish.y) * (Controls.Held(Act.Run) ? 2.4f : 1.6f);
                 Vector2 before = feet;
                 feet = CartBody.Walk(feet, new Vector2(way.x, way.z) * dt);
                 pace = (feet - before).magnitude / dt;
@@ -498,10 +502,11 @@ namespace ProtectTheKing
         void Drive(float dt)
         {
             if (Stuck) return;
-            if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) Shift(1);
-            if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow)) Shift(-1);
+            if (Controls.Down(Act.Faster)) Shift(1);
+            if (Controls.Down(Act.Slower)) Shift(-1);
             if (gear == 2 && wind <= 0) { gear = 1; CommandScreen.Say("The horses need a breather"); }
-            king.Rein(gear, Input.GetAxis("Horizontal"));
+            lean = Mathf.MoveTowards(lean, Controls.Move.x, dt * 3);
+            king.Rein(gear, lean);
         }
 
         /// One gear up or down: 0 stand, 1 walk, 2 trot.

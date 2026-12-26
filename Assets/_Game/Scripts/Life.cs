@@ -22,6 +22,9 @@ namespace ProtectTheKing
         /// Shield, blade or friends catch part of a blow: gets the damage and where it comes from, returns what is left of it.
         public Func<float, Vector3, float> Softens;
 
+        /// The share of a blow that hides and mail let through, whatever Softens has left of it.
+        [NonSerialized] public float Skin = 1;
+
         public Who Who => who;
         public float Full => full;
         public float Health { get; private set; }
@@ -44,6 +47,7 @@ namespace ProtectTheKing
             if (!Standing || Journey.Over) return;
             HurtAt = Time.time;
             if (Softens != null) damage = Softens(damage, from);
+            damage *= Skin;
             if (damage <= 0) return;
             Health = Mathf.Max(0, Health - damage);
             Hurt?.Invoke(this, damage, from);

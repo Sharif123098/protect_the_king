@@ -97,17 +97,18 @@ namespace ProtectTheKing
             if (Journey.Over) { CloseWheel(); Aimed = null; return; }
             if (Time.unscaledTime >= nextAim) { nextAim = Time.unscaledTime + 0.1f; Aimed = FindAimed(); }
 
+            if (Choices.Open) { CloseWheel(); return; } // the number keys belong to the cards
             for (int i = 0; i < Groups; i++)
                 if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Choose((Group)i, !chosen[i]);
-            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Alpha0)) ChooseAll();
+            if (Controls.Down(Act.All)) ChooseAll();
 
             if (WheelOpen) { TurnWheel(); return; }
             if (Time.timeScale == 0) return; // paused
-            if (Input.GetKeyDown(KeyCode.Q)) OpenWheel();
-            else if (Input.GetKeyDown(KeyCode.F)) { if ((Aimed = FindAimed()) != null) Attack(Aimed); else HoldThere(); }
-            else if (Input.GetKeyDown(KeyCode.G)) Do(Pick.Protect);
-            else if (Input.GetKeyDown(KeyCode.H)) Do(Pick.Follow);
-            else if (Input.GetKeyDown(KeyCode.X)) Do(King.Instance != null && King.Instance.Halted ? Pick.KingWalk : Pick.KingWait);
+            if (Controls.Down(Act.Wheel)) OpenWheel();
+            else if (Controls.Down(Act.Order)) { if ((Aimed = FindAimed()) != null) Attack(Aimed); else HoldThere(); }
+            else if (Controls.Down(Act.Protect)) Do(Pick.Protect);
+            else if (Controls.Down(Act.Follow)) Do(Pick.Follow);
+            else if (Controls.Down(Act.KingWait)) Do(King.Instance != null && King.Instance.Halted ? Pick.KingWalk : Pick.KingWait);
         }
 
         // ---- Choosing
@@ -140,14 +141,34 @@ namespace ProtectTheKing
 
         void TurnWheel()
         {
-            if (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Escape)) { CloseWheel(); return; }
-            pointer = Vector2.ClampMagnitude(pointer + new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 0.18f, 1);
+            if (Controls.Touch) return; // the glass points and closes
+            if (Controls.Down(Act.Guard) || Controls.Down(Act.Cancel)) { CloseWheel(); return; }
+            pointer = Vector2.ClampMagnitude(pointer + Controls.Look * 0.18f, 1);
             if (pointer.sqrMagnitude > 0.16f)
                 Picked = (Pick)(Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(pointer.x, pointer.y) * Mathf.Rad2Deg, 360) / 45) % Picks);
-            if (Input.GetKey(KeyCode.Q)) return;
+            if (Controls.Held(Act.Wheel)) return;
             var picked = Picked;
             CloseWheel();
             Do(picked);
+        }
+
+        // ---- With fingers
+
+        public void OpenByTouch() { if (!WheelOpen && !Journey.Over && Time.timeScale > 0) OpenWheel(); }
+        /// off: from the middle of the wheel, 1 = its rim.
+        public void PointByTouch(Vector2 off)
+        {
+            Picked = off.sqrMagnitude < 0.16f ? Pick.None : (Pick)(Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(off.x, off.y) * Mathf.Rad2Deg, 360) / 45) % Picks);
+        }
+        public void CloseByTouch() { if (!WheelOpen) return; var picked = Picked; CloseWheel(); Do(picked); }
+        public void DropWheel() => CloseWheel();
+        /// A tap on one of the groups beside the open wheel. pixel: from the lower left corner of the screen.
+        public bool TouchGroup(Vector2 pixel)
+        {
+            int group = CommandScreen.GroupAt(pixel);
+            if (group < 0) return false;
+            Choose((Group)group, !chosen[group]);
+            return true;
         }
 
         void CloseWheel()

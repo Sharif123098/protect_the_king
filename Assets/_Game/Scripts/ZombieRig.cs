@@ -437,10 +437,21 @@ namespace ProtectTheKing
 
         // ---------------------------------------------------------------- Movement
 
-        bool Half => variant % Looks == Torso;
+        bool Half => variant % Looks == Torso || crippled;
+        /// Its legs no longer carry it: from now on it crawls.
+        public override bool Crippled { get => crippled; set { if (value && !crippled) softly = true; crippled = value; } }
+        bool crippled, trips;
+
+        protected override float Span => 0.56f;
+        protected override void Stance(ref Pose p, float k)
+        {
+            if (Half) return;
+            p.hips = Vector3.Lerp(p.hips, V(0, 0.9f, -0.04f), k); p.hipTurn = Vector3.Lerp(p.hipTurn, V(6, 0, 0), k); p.chestTurn = Vector3.Lerp(p.chestTurn, V(13, 0, aside * 0.4f), k);
+        }
 
         public override float Impact(CreatureMove move)
         {
+            if (move > CreatureMove.Down) return NewImpact(move);
             switch (move)
             {
                 case CreatureMove.Attack: return 0.68f;
@@ -453,6 +464,7 @@ namespace ProtectTheKing
 
         public override float Length(CreatureMove move)
         {
+            if (move > CreatureMove.Down) return NewLength(move);
             switch (move)
             {
                 case CreatureMove.Attack: return 1.45f;
@@ -478,6 +490,7 @@ namespace ProtectTheKing
                     fell = side;
                     onBack = Next() < Mathf.Clamp(0.5f - reel.way.z * 0.75f, 0.06f, 0.94f);
                     kneels = !Half && reel.force < 1.3f && Next() < (reel.part >= BodyPart.LegL ? 0.55f : now.move == CreatureMove.Down ? 0.15f : 0.28f);
+                    trips = !Half && now.move == CreatureMove.Die && reel.part >= BodyPart.LegL && Next() < 0.7f;
                     thrown = onBack && !kneels ? Mathf.Clamp01(reel.force - 0.9f) : 0;
                 }
             }
@@ -590,7 +603,8 @@ namespace ProtectTheKing
                 case CreatureMove.Scream: Moan(ref p, t); break;
                 case CreatureMove.Hit: Hit(ref p, t); break;
                 case CreatureMove.Down: float over = t / Length(move); if (over < 0.34f) Fall(ref p, Mathf.Clamp01(over / 0.3f)); else if (over < 0.44f) Fall(ref p, 1); else if (Half) Fall(ref p, 1 - Ease(0.44f, 0.95f, over)); else Rise(ref p, (over - 0.44f) / 0.56f); break;
-                case CreatureMove.Die: Fall(ref p, t / Length(CreatureMove.Die)); break;
+                case CreatureMove.Die: if (trips) Trip(ref p, t / Length(CreatureMove.Die)); else Fall(ref p, t / Length(CreatureMove.Die)); break;
+                default: if (Half) Snatch(ref p, t, 1); else Blow(ref p, move, t); break;
             }
         }
 

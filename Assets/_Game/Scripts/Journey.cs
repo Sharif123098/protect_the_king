@@ -49,7 +49,7 @@ namespace ProtectTheKing
             {
                 float now = Time.unscaledTime;
                 if (Leaving) { if (now >= leaveAt) Reload(); }
-                else if (now >= endedAt + Pause && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) TryAgain();
+                else if (now >= endedAt + Pause && Controls.Down(Act.Confirm)) TryAgain();
                 return;
             }
             if (Time.time < nextLook) return;

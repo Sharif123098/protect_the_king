@@ -10,7 +10,7 @@ namespace ProtectTheKing
     public sealed partial class Guard
     {
         /// Something he does for a while instead of his duty. The first ones belong to danger (here), the others to the commander (Regard.cs).
-        enum Errand { None, Search, Mate, Check, Peer, LookBack, With, Between, Gather, Beside }
+        enum Errand { None, Search, Mate, Check, Peer, LookBack, With, Between, Gather, Beside, Mend }
 
         /// Somebody has found an enemy who still lies in wait: who, and which.
         public static event Action<Guard, Threat> Spied;
@@ -285,7 +285,7 @@ namespace ProtectTheKing
             }
         }
 
-        static readonly string[] Finds = { "something moves", "I see something", "something crouches there", "eyes in the dark", "that is no shadow" };
+        static readonly string[] Finds = { "Something moves", "I see something", "Something crouches there", "Eyes in the dark", "That is no shadow" };
 
         void Report(Threat t, King king)
         {
@@ -298,8 +298,7 @@ namespace ProtectTheKing
             Vector3 off = Walker.Flat(t.Position - king.Position), way = king.Heading;
             float along = Vector3.Dot(off.normalized, way), aside = Vector3.Dot(off, new Vector3(way.z, 0, -way.x));
             string where = along > 0.8f ? "ahead of us" : along < -0.8f ? "behind us" : aside > 0 ? "on the right" : "on the left";
-            CommandScreen.Say(title + ": " + Finds[Random.Range(0, Finds.Length)] + " " + where);
-            lastLine = now;
+            Speech.Say(this, Finds[Random.Range(0, Finds.Length)] + " " + where + "!", 0.85f);
             Spied?.Invoke(this, t);
             int told = 0;
             foreach (var g in All) if (g != this && told < 4 && g.opponent == null && (g.Position - Position).sqrMagnitude < 196 && Random.value < 0.6f) { told++; g.Peek(t.Position - g.Position, Random.Range(0.4f, 1.8f), 2.5f); }
@@ -328,6 +327,7 @@ namespace ProtectTheKing
             else if (t == playersFoe) many++;
             else if (Pressing(t)) many++;
             else if (t == playersMark && !inTrouble) many = Mathf.Max(1, many - 1);
+            if (Baneful(t)) many++;
             return many;
         }
 
@@ -343,7 +343,7 @@ namespace ProtectTheKing
         /// He is one too many on the commander's opponent: keeps a few steps off, ready to help.
         bool StandsBy()
         {
-            if (opponent != playersFoe || inTrouble) return false;
+            if (opponent != playersFoe || inTrouble || Baneful(opponent)) return false;
             int first = 0;
             foreach (var g in All) if (g != this && g.opponent == opponent && g.number < number) first++;
             return first >= Enough(opponent);

@@ -16,7 +16,7 @@ namespace ProtectTheKing
         Vector3 hitPlace, slide;
         BodyPart part;
         bool caught, maimed; // caught: it suspected nothing
-        float downUntil;
+        float downUntil, spun; // spun: degrees per second that its body still turns
 
         /// How much more or less a blow does, before it does it.
         float Weigh(Blow blow)
@@ -30,6 +30,8 @@ namespace ProtectTheKing
             if (!blow.mine) return caught ? 1.6f : 1;
             float more = part == BodyPart.Head ? Skull : part >= BodyPart.ArmL ? 0.85f : 1;
             if (caught) more *= Unguarded;
+            else if (Exposed) more = part == heart ? 3 : 2;
+            else if (Time.time < openUntil) more *= 1.6f; // he has made it open himself
             else if (Time.time < downUntil) more *= 1.35f;
             return more;
         }
@@ -41,25 +43,61 @@ namespace ProtectTheKing
         void React(float loss)
         {
             float hard = Hard, share = loss / Mathf.Max(1, full);
+            bool counter = Time.time < openUntil || Exposed, point = hit.weapon == Weapon.Gun && hit.mine && Ambushes.Eye != null && (Ambushes.Eye.position - Position).sqrMagnitude < 30;
             body.Give(part, hitPlace, hit.way, hard * sways[(int)Kind], hit.weapon, share > 0.13f);
             if (hit.mine || Random.value < 0.4f) Bursts.At(hitPlace, hit.way, Matter, hit.mine ? 0.6f + hard * 0.5f : 0.4f);
             Shout(false);
             if (!hit.mine) return;
-            HitMark.Show(part == BodyPart.Head || caught ? HitMark.Of.Head : HitMark.Of.Body, hard);
-            Feel.Stop(part == BodyPart.Head || caught ? 0.055f : 0.022f + 0.015f * hard);
+            HitMark.Show(part == BodyPart.Head || caught || counter ? HitMark.Of.Head : HitMark.Of.Body, hard);
+            Feel.Stop(part == BodyPart.Head || caught || counter ? 0.055f : 0.022f + 0.015f * hard);
             Feel.Shake(0.07f + 0.07f * hard);
             if (walker != null && State != CreatureState.Hidden) walker.Shove(Walker.Flat(hit.way) * (hard * (Kind == Kind.Rootfiend ? 0.3f : Kind == Kind.Stalker ? 1 : 2.2f)));
+            if (IsChampion) return; // it stays on its feet
+            if (Kind == Kind.Zombie && State == CreatureState.Attacking && share > 0.2f) Break(hard);
             if (Time.time < downUntil || State != CreatureState.Attacking) return;
+            if (point && Kind != Kind.Rootfiend)
+            {
+                // From near by: it is lifted off its feet and slides away.
+                if (walker != null) walker.Shove(Walker.Flat(hit.way).normalized * (Kind == Kind.Stalker ? 4 : 7));
+                Knock();
+                return;
+            }
             // Off its feet: a ball from near by, the last stroke of a row, a leg that gives way.
             float chance = share < 0.14f ? 0 : (hard - 0.9f) * 0.6f + (part >= BodyPart.LegL ? 0.22f : 0) + (part == BodyPart.Head ? 0.12f : 0);
             if (Kind == Kind.Stalker || Kind == Kind.Rootfiend) chance = share > 0.24f ? 0.5f : share > 0.16f ? 0.12f : 0;
+            if (counter && share > 0.1f) chance += 0.3f;
             if (Random.value < chance) Knock();
+        }
+
+        /// The dead lose an arm and come on all the same; with a broken leg they crawl.
+        void Break(float hard)
+        {
+            if (part >= BodyPart.LegL && Look != Halved && !body.Crippled && Random.value < 0.25f + 0.3f * (hard - 0.7f))
+            {
+                body.Crippled = true;
+                sprint = 0;
+                raging = false;
+                brisk *= 0.6f;
+                pain = landsAt = feignAt = 0;
+                Letgo();
+                body.Break();
+                busyUntil = Time.time + 0.9f;
+                if (walker != null) walker.Stop();
+                Sounds.Play(Noise.Crunch, hitPlace, 0.9f);
+            }
+            else if ((part == BodyPart.ArmL || part == BodyPart.ArmR) && !maimed && (hit.weapon == Weapon.Gun || hit.weapon == Weapon.Sword && hit.damage > 42) && Random.value < 0.35f && body.Lose(part, out var off))
+            {
+                maimed = true;
+                Bursts.At(off, hit.way, Bursts.Matter.Bone, 1.3f);
+                Sounds.Play(Noise.Crunch, off);
+            }
         }
 
         /// Down, and up again after a moment.
         void Knock()
         {
-            pain = landsAt = lunge = 0;
+            pain = landsAt = feignAt = 0;
+            Letgo();
             body.Play(CreatureMove.Down);
             downUntil = busyUntil = Time.time + body.Length(CreatureMove.Down) * 0.94f;
             if (walker != null) walker.Stop();
@@ -77,12 +115,13 @@ namespace ProtectTheKing
         void Death(bool silent)
         {
             float hard = Hard * (hit.mine ? 1.15f : 1);
-            maimed = false;
             Vector3 going = walker != null ? walker.Velocity : Vector3.zero;
             body.Give(part, hitPlace, hit.way, hard * sways[(int)Kind], hit.weapon, false);
             Bursts.At(hitPlace, hit.way, Matter, 0.7f + hard * 0.7f);
             Shout(true);
-            if (Kind != Kind.Rootfiend && Kind != Kind.Wraith) slide = Vector3.ClampMagnitude(going * 0.7f + Walker.Flat(hit.way) * (hard * (hit.weapon == Weapon.Gun ? 2.6f : 1.3f)), 5.5f);
+            if (Kind != Kind.Rootfiend && Kind != Kind.Wraith) slide = Vector3.ClampMagnitude(going * 0.7f + Walker.Flat(hit.way) * (hard * (hit.weapon == Weapon.Gun ? 2.6f : 1.3f)), 6);
+            // Struck on one side it goes down spinning.
+            if (part == BodyPart.ArmL || part == BodyPart.ArmR || Random.value < 0.15f) spun = (part == BodyPart.ArmL ? -1 : part == BodyPart.ArmR ? 1 : Random.value < 0.5f ? -1 : 1) * Mathf.Sign(Vector3.Dot(hit.way, -transform.forward) + 0.2f) * Random.Range(220f, 420f) * Mathf.Min(hard, 1.5f);
             if (Kind == Kind.Zombie && hit.mine && Random.value < (hit.weapon == Weapon.Gun ? 0.6f : hit.weapon == Weapon.Sword && hit.damage > 45 ? 0.5f : 0.08f) && body.Lose(part, out var off))
             {
                 maimed = true;
@@ -114,6 +153,8 @@ namespace ProtectTheKing
         /// The dead body still goes on for a little, but not through walls.
         void Slide(float dt)
         {
+            if (spun != 0) { transform.Rotate(0, spun * dt, 0); spun = Mathf.Abs(spun) < 8 ? 0 : spun * Mathf.Exp(-3.2f * dt); }
+            if (slide == Vector3.zero) return;
             Vector3 step = slide * dt;
             slide *= Mathf.Exp(-5 * dt);
             if (slide.sqrMagnitude < 0.04f) slide = Vector3.zero;

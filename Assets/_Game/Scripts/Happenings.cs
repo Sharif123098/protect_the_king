@@ -38,6 +38,7 @@ namespace ProtectTheKing
             body = palette[0];
             shine = palette[1];
             glow = disc;
+            (TryGetComponent<Adventures>(out var adventures) ? adventures : gameObject.AddComponent<Adventures>()).Build(palette, disc);
             var s = new Shape(true) { Group = 1 };
             s.At(new Vector3(0, 1, 0));
             s.Rod(new Vector3(0, 0, -0.16f), new Vector3(0, 0, 0.02f), 0.012f, 0.045f, Ink.Night, 5);
@@ -77,6 +78,7 @@ namespace ProtectTheKing
         {
             Instance = this;
             tint = new MaterialPropertyBlock();
+            if (!TryGetComponent<Adventures>(out _)) gameObject.AddComponent<Adventures>();
             next = Time.time + Random.Range(30f, 60f);
             wispLight = new GameObject("Ghost Light").AddComponent<Light>();
             wispLight.transform.SetParent(transform, false);
@@ -96,8 +98,8 @@ namespace ProtectTheKing
             if (player == null) { var found = GameObject.FindWithTag("Player"); if (found == null) return; player = found.transform; }
             if (now >= next)
             {
-                bool calm = !Guard.Alarmed && king.State == KingState.Walking && (Ambushes.Instance == null || !Ambushes.Instance.Fighting);
-                next = now + (calm ? Random.Range(35f, 95f) : 6);
+                bool calm = !Guard.Alarmed && king.State == KingState.Walking && (Ambushes.Instance == null || !Ambushes.Instance.Fighting) && !Adventures.Busy && !Choices.Open;
+                next = now + (calm ? Random.Range(55f, 130f) : 6);
                 if (calm) Begin(king);
             }
             if (now < crowsUntil) FlyCrows(now);
@@ -115,7 +117,7 @@ namespace ProtectTheKing
         }
 
         /// By name, for tests.
-        public bool Begin(string what) => System.Enum.TryParse(what, out What it) && King.Instance != null && Begin(it, King.Instance);
+        public bool Begin(string what) => King.Instance != null && (System.Enum.TryParse(what, out What it) ? Begin(it, King.Instance) : Adventures.Instance != null && Adventures.Instance.Begin(what));
 
         bool Begin(What what, King king)
         {

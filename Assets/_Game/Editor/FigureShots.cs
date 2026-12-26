@@ -40,6 +40,25 @@ namespace ProtectTheKing.EditorTools
             return null;
         });
 
+        /// The signs the men give the commander: a row for each sign, a column for each kind of man.
+        [BridgeCommand("signshots")]
+        public static string Signs() => Render("Temp/ptk_signs.png", 36, 34, (i, put, eye, palette) =>
+        {
+            Duty[] kinds = { Duty.Shield, Duty.Torch, Duty.Outer, Duty.Archer, Duty.Axeman, Duty.Scout };
+            var gesture = new[] { Gesture.Nod, Gesture.Halt, Gesture.Wave, Gesture.Hush, Gesture.Bandage, Gesture.Salute }[i / 6];
+            var go = put("Man");
+            var figure = go.AddComponent<Figure>();
+            figure.Setup(Role.Guard, kinds[i % 6], i % 6 * 3 + 1);
+            figure.Build(palette);
+            go.transform.rotation = Quaternion.Euler(0, 158, 0);
+            for (float t = 0; t < 1; t += Dt) figure.Rehearse(Dt);
+            figure.LookAt(new Vector3(0, 1.6f, -5));
+            figure.Play(gesture);
+            for (float t = 0; t < (i / 6 == 0 ? 0.32f : i / 6 == 2 ? 0.85f : 0.8f); t += Dt) figure.Rehearse(Dt);
+            Aim(eye, go.transform.position + Vector3.up * 1.15f, 4.1f, 0.35f);
+            return null;
+        });
+
         static string Rider(int k, Func<string, GameObject> put, Camera eye, Material[] palette)
         {
             var go = put("Rider");

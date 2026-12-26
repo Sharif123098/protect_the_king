@@ -26,7 +26,9 @@ namespace ProtectTheKing
 
         void OnFell(Life who)
         {
+            if (who.Who != Who.Guard && All.Count > 0 && All[0] == this) Mourn(who);
             if (who != Life) return;
+            byCommander = false;
             EndFight();
             blockAt = shotAt = reloadAt = lanceAt = 0;
             mark = null;
@@ -73,12 +75,15 @@ namespace ProtectTheKing
             Sounds.Play(Noise.HelpUp, Position);
             Say("Getting up");
             HelpedUp?.Invoke(this);
+            if (byCommander) Thank(Cue.Lifted, upAt - Time.time + 0.6f);
+            byCommander = false;
         }
 
         /// Someone kneels beside him and does part of the work of getting him up.
-        public void Help(float share)
+        public void Help(float share, bool commander = false)
         {
             if (!down || !Fallen.Contains(this)) return;
+            byCommander = commander;
             helpedAt = Time.time;
             Helped += share;
             if (Helped >= 1) Life.Heal(Life.Full * Again);
@@ -98,6 +103,7 @@ namespace ProtectTheKing
                 Fallen.Remove(this);
                 if (carried != null) carried.Burn = 0;
                 GivenUp?.Invoke(this);
+                grieveAt = now + UnityEngine.Random.Range(2.5f, 6);
             }
             else if (player == null || (player.position - Position).sqrMagnitude > OutOfSight * OutOfSight) gameObject.SetActive(false);
         }

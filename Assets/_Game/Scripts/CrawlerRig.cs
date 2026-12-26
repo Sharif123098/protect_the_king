@@ -270,8 +270,12 @@ namespace ProtectTheKing
 
         // ---------------------------------------------------------------- Movement
 
+        protected override float Span => 0.78f;
+        protected override void Stance(ref Pose p, float k) { Raise(ref p, k); p.hips.y += 0.2f * k; }
+
         public override float Impact(CreatureMove move)
         {
+            if (move > CreatureMove.Down) return NewImpact(move);
             switch (move)
             {
                 case CreatureMove.Attack: return 0.42f;
@@ -284,6 +288,7 @@ namespace ProtectTheKing
 
         public override float Length(CreatureMove move)
         {
+            if (move > CreatureMove.Down) return NewLength(move);
             switch (move)
             {
                 case CreatureMove.Attack: return 1;
@@ -453,6 +458,7 @@ namespace ProtectTheKing
                 case CreatureMove.Hit: Hit(ref p, t); break;
                 case CreatureMove.Down: float over = t / Length(move); Die(ref p, 0.52f * Ease(0, 0.42f, over) * (1 - Ease(0.6f, 0.97f, over))); break;
                 case CreatureMove.Die: if (flat) Drop(ref p, t / Length(CreatureMove.Die)); else Die(ref p, t / Length(CreatureMove.Die)); break;
+                default: Blow(ref p, move, t); break;
             }
         }
         bool flat;

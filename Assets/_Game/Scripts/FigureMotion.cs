@@ -20,7 +20,7 @@ namespace ProtectTheKing
             public Arm right, left;
             public Vector3 spine, neck, shift, touch, touchAim; // touch: a place for the right hand as seen from the body
             public Vector2 look;
-            public float touching, looking, drop, shrug, split, heel, shield;
+            public float touching, looking, drop, shrug, split, heel, shield, loose; // loose: the second hand lets go of gun or axe
 
             public void To(in Pose other, float k)
             {
@@ -28,7 +28,7 @@ namespace ProtectTheKing
                 spine = Vector3.LerpUnclamped(spine, other.spine, k); neck = Vector3.LerpUnclamped(neck, other.neck, k); shift = Vector3.LerpUnclamped(shift, other.shift, k);
                 touch = Vector3.LerpUnclamped(touch, other.touch, k); touchAim = Vector3.LerpUnclamped(touchAim, other.touchAim, k); look = Vector2.LerpUnclamped(look, other.look, k);
                 touching = Mathf.Lerp(touching, other.touching, k); looking = Mathf.Lerp(looking, other.looking, k); drop = Mathf.Lerp(drop, other.drop, k); shrug = Mathf.Lerp(shrug, other.shrug, k);
-                split = Mathf.Lerp(split, other.split, k); heel = Mathf.Lerp(heel, other.heel, k); shield = Mathf.Lerp(shield, other.shield, k);
+                split = Mathf.Lerp(split, other.split, k); heel = Mathf.Lerp(heel, other.heel, k); shield = Mathf.Lerp(shield, other.shield, k); loose = Mathf.Lerp(loose, other.loose, k);
             }
         }
 
@@ -199,7 +199,7 @@ namespace ProtectTheKing
                 slow = Vector3.Lerp(slow, velocity, Follow(4, dt));
                 float before = yaw, off = Mathf.DeltaAngle(yaw, heading), wide = Mathf.Abs(off);
                 if (walking) { yaw += off * Follow(9, dt); steps = false; }
-                else if (wary > 0.4f || act != None && act < OverShoulder && act != (int)Gesture.Point && act != (int)Gesture.LookAround) { yaw += off * Follow(8, dt); steps = false; }
+                else if (wary > 0.4f || act != None && act <= (int)Gesture.Reload && act != (int)Gesture.Point && act != (int)Gesture.LookAround) { yaw += off * Follow(8, dt); steps = false; }
                 else if (steps)
                 {
                     yaw = Mathf.MoveTowardsAngle(yaw, turnTo, dt * turnSpeed * (wide > 60 ? 1.7f : 1));
@@ -672,6 +672,47 @@ namespace ProtectTheKing
                     p.shrug += 0.015f * k;
                     break;
 
+                // Signs for the commander.
+                case (int)Gesture.Nod:
+                    s = Ease(0.08f, 0.3f, t) * (1 - Ease(0.34f, 0.56f, t)) + 0.55f * Ease(0.56f, 0.7f, t) * (1 - Ease(0.74f, 1, t));
+                    p.neck.x += 21 * s;
+                    p.spine.x += 7 * s;
+                    p.shrug -= 0.008f * s;
+                    break;
+                case (int)Gesture.Halt: // the flat hand before him: no further
+                    s = Ease(0.35f, 0.5f, t) * (1 - Ease(0.5f, 0.75f, t)); // it stops with a small jerk
+                    Free(ref p, new Arm(0.2f, 0.19f + 0.02f * s, 0.46f + 0.05f * s, 0.9f, -1, -0.1f, 0, 1, -0.12f), k);
+                    p.neck += new Vector3(4, 7 * Mathf.Sin(t * 5.5f), 0) * k;
+                    p.spine.x -= 3 * k;
+                    p.split += 0.08f * k * still;
+                    break;
+                case (int)Gesture.Wave: // in a wide bow over his head, with the light if he has one
+                    s = Mathf.Sin(t * 5.6f);
+                    if (light) p.left.To(new Arm(-0.41f - 0.15f * s, 0.57f - 0.07f * Mathf.Abs(s), 0.12f, -1, -0.4f, 0.2f, -0.55f * s, 1, 0.12f), k);
+                    else Free(ref p, new Arm(0.41f + 0.15f * s, 0.57f - 0.07f * Mathf.Abs(s), 0.1f, 1, -0.4f, 0.2f, 0.55f * s, 1, 0.1f), k);
+                    p.spine += new Vector3(-5, 0, (light ? 4 : -4) * s) * k;
+                    p.neck.x -= 5 * k;
+                    break;
+                case (int)Gesture.Hush: // a finger on his lips, then the hand presses the air down
+                    s = Ease(1.05f, 1.35f, t);
+                    var lips = new Arm(0.035f, 0.32f, 0.22f, 1, -0.9f, 0.1f, 0, 1, -0.15f);
+                    lips.To(new Arm(0.2f, -0.02f - 0.05f * Mathf.Sin((t - 1.3f) * 9), 0.4f, 1, -0.5f, -0.1f, 0, 0.1f, 1), s);
+                    Free(ref p, lips, k);
+                    p.spine.x += 9 * k;
+                    p.drop += 0.05f * k;
+                    p.neck.x += 5 * k;
+                    break;
+                case (int)Gesture.Bandage: // both hands wind the linen round and round
+                    k = Ease(0, 0.45f, t) * (1 - Ease(l - 0.5f, l, t));
+                    s = t * 7.5f;
+                    if (!(outer || rider || gunner || axeman)) p.right.To(new Arm(0.08f + 0.06f * Mathf.Sin(s), -0.05f + 0.06f * Mathf.Cos(s), 0.43f + 0.03f * Mathf.Sin(s), 0.8f, -0.9f, -0.1f, -0.5f, 0.2f, 1), k);
+                    if (!light && !shielded && !archer && !banner) { p.left.To(new Arm(-0.09f - 0.05f * Mathf.Sin(s), -0.07f - 0.05f * Mathf.Cos(s), 0.42f, -0.8f, -0.9f, -0.1f, 0.5f, 0.2f, 1), k); p.loose = Mathf.Max(p.loose, k); }
+                    p.spine.x += 15 * k;
+                    p.drop += 0.1f * k;
+                    p.look = new Vector2(4 * Mathf.Sin(t * 1.7f), 24);
+                    p.looking = 0.85f * k;
+                    break;
+
                 // Habits.
                 case OverShoulder:
                     p.look = new Vector2(100 * flip, 2);
@@ -741,6 +782,16 @@ namespace ProtectTheKing
                     p.drop += 0.015f * s * k;
                     break;
             }
+        }
+
+        /// A sign with the hand that carries nothing: the left one of those who hold spear, gun or axe in the right.
+        void Free(ref Pose p, in Arm arm, float k)
+        {
+            if (!(outer || rider || gunner || axeman)) { p.right.To(arm, k); return; }
+            var other = arm;
+            other.hand.x = -other.hand.x; other.elbow.x = -other.elbow.x; other.aim.x = -other.aim.x;
+            p.left.To(other, k);
+            p.loose = Mathf.Max(p.loose, k);
         }
 
         /// The right hand above the eyes; it goes along with the head.
@@ -1071,9 +1122,10 @@ namespace ProtectTheKing
                 Vector3 along = aimR.normalized;
                 float far = axeman ? -0.3f : 0.4f;
                 if (gunner && act == (int)Gesture.Reload) far = 0.72f + 0.16f * Mathf.Sin(actTime * 9) * Ease(0.3f, 0.6f, actTime);
-                handL = handR + along * far;
-                aimL = act == (int)Gesture.Reload ? Vector3.up * 0.3f : along;
-                left.elbow = new Vector3(-0.8f, -1, axeman ? -0.2f : 0.1f);
+                float held = 1 - p.loose;
+                handL = Vector3.Lerp(handL, handR + along * far, held);
+                aimL = Vector3.Lerp(aimL, act == (int)Gesture.Reload ? Vector3.up * 0.3f : along, held);
+                left.elbow = Vector3.Lerp(left.elbow, new Vector3(-0.8f, -1, axeman ? -0.2f : 0.1f), held);
             }
 
             var turnR = Limb(Bone.ArmR, shoulderR, handR, chestTurn * right.elbow, aimR, out _, out var wristR);

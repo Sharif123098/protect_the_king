@@ -211,7 +211,7 @@ public class FogWeather : MonoBehaviour
     /// Thick fog catches more moonlight.
     Color Shade(float multiplier) => (MoodColour.maxColorComponent > 0 ? MoodColour : colour) * Mathf.Lerp(0.92f, 1.25f, Mathf.InverseLerp(Clearest, 2, multiplier));
 
-    float Multiplier(Vector3 eye) => PlaceMultiplier(eye) * Mathf.Lerp(0.7f, 1.75f, Bank(eye.x, eye.z)) * MoodThickness;
+    float Multiplier(Vector3 eye) => PlaceMultiplier(eye) * Mathf.Lerp(0.7f, 1.75f, Bank(eye.x, eye.z)) * MoodThickness * ProtectTheKing.Boons.Lifted;
 
     /// For the editor's test pictures: the density at a place, as in the game.
     public float DensityFor(Vector3 eye, out Color shade)

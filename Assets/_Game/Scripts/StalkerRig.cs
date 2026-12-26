@@ -291,8 +291,15 @@ namespace ProtectTheKing
 
         // ---------------------------------------------------------------- Movement
 
+        protected override float Span => 0.86f;
+        protected override void Stance(ref Pose p, float k)
+        {
+            p.hips = Vector3.Lerp(p.hips, V(0, 0.9f, -0.08f), k); p.hipTurn = Vector3.Lerp(p.hipTurn, V(14, 0, 0), k); p.chestTurn = Vector3.Lerp(p.chestTurn, V(26, 0, 0), k);
+        }
+
         public override float Impact(CreatureMove move)
         {
+            if (move > CreatureMove.Down) return NewImpact(move);
             switch (move)
             {
                 case CreatureMove.Attack: return 0.52f;
@@ -305,6 +312,7 @@ namespace ProtectTheKing
 
         public override float Length(CreatureMove move)
         {
+            if (move > CreatureMove.Down) return NewLength(move);
             switch (move)
             {
                 case CreatureMove.Attack: return 1.2f;
@@ -320,7 +328,7 @@ namespace ProtectTheKing
         public override void Step(float dt, in CreatureNow now)
         {
             if (dt <= 0) return;
-            if (Sense(dt, now)) { habit = None; if (now.move == CreatureMove.Die) backwards = reel.way.z < -0.3f && (reel.weapon == Weapon.Gun || Next() < 0.35f); }
+            if (Sense(dt, now)) { habit = None; if (now.move == CreatureMove.Die) { trips = reel.part >= BodyPart.LegL && Next() < 0.75f || Next() < 0.15f; backwards = !trips && reel.way.z < -0.3f && (reel.weapon == Weapon.Gun || Next() < 0.35f); } }
             bool hunting = now.mood == CreatureMood.Hunt, busy = now.time >= 0 || now.hidden > 0 || now.mannered > 0.1f;
             charging = speed > (charging ? 1.7f : hunting ? 2.1f : 3) && now.dead <= 0;
             four = Mathf.MoveTowards(four, charging ? 1 : 0, dt * 3.4f);
@@ -450,10 +458,11 @@ namespace ProtectTheKing
                 case CreatureMove.Scream: Scream(ref p, t); break;
                 case CreatureMove.Hit: Hit(ref p, t); break;
                 case CreatureMove.Down: float over = t / Length(move); Die(ref p, 0.47f * Ease(0, 0.3f, over) * (1 - Ease(0.62f, 0.98f, over))); break; // on its knees, one hand on the ground
-                case CreatureMove.Die: if (backwards) Topple(ref p, t / Length(CreatureMove.Die)); else Die(ref p, t / Length(CreatureMove.Die)); break;
+                case CreatureMove.Die: if (trips) Trip(ref p, t / Length(CreatureMove.Die)); else if (backwards) Topple(ref p, t / Length(CreatureMove.Die)); else Die(ref p, t / Length(CreatureMove.Die)); break;
+                default: Blow(ref p, move, t); break;
             }
         }
-        bool backwards;
+        bool backwards, trips;
 
         /// What it does when nobody is near.
         void Behave(ref Pose p, Manner manner, float k)

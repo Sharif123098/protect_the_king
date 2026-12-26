@@ -52,7 +52,7 @@ namespace ProtectTheKing
         }
 
         /// Not everyone stays dead who has just been killed again.
-        bool Rises() => Kind == Kind.Zombie && State == CreatureState.Attacking && rises == 0 && !Journey.Over && Random.value < 0.22f;
+        bool Rises() => Kind == Kind.Zombie && !IsChampion && State == CreatureState.Attacking && rises == 0 && !Journey.Over && Random.value < 0.22f;
 
         void Return()
         {
@@ -84,7 +84,7 @@ namespace ProtectTheKing
             }
             if (now > groanAt) { groanAt = now + Random.Range(5f, 14f); Cry(calls, State == CreatureState.Stalking ? 1.3f : 0.9f); }
             if (State == CreatureState.Stalking) { Tag(king, away, now); return; }
-            if (Life.Nearest(Position, Alone) == null && away > (Vector3.Dot(Position - king.Position, king.Heading) > 0 ? LeftBehind * 1.4f : LeftBehind) && !Ambushes.InView(Position, 1.5f)) { Sleep(); return; }
+            if (Life.Nearest(Position, Alone) == null && away > (Vector3.Dot(Position - king.Position, king.Heading) > 0 ? LeftBehind * 1.4f : LeftBehind) && !Ambushes.InView(Position, 1.5f)) { if (IsChampion) Flee(); else Sleep(); return; }
 
             if (act == Act.Strike) { Begin(Act.Skulk, Random.Range(0.1f, 1.3f)); return; }
             if (prey == null || !prey.Standing || now > actUntil && act == Act.Close) { prey = Choose(king); actUntil = act == Act.Skulk ? actUntil : now + 7; }
@@ -107,12 +107,18 @@ namespace ProtectTheKing
                 body.SetEyes(true);
                 Cry(attacks, 1.4f);
             }
-            if (gap < Self.reach)
+            if (gap < Reach)
             {
                 walker.Face(to);
                 walker.Stop();
-                if (MayStrike()) Strike(Random.value < (Look == Bloated ? 0.6f : 0.28f) ? CreatureMove.Heavy : CreatureMove.Attack);
+                if (MayStrike()) Strike(Pick(gap));
                 return;
+            }
+            if (Look != Halved && !body.Crippled && !Walled(prey))
+            {
+                // A stone from further off, or it simply lets itself fall forward onto somebody.
+                if (gap > 5 && gap < 13 && now > stoneAt) { stoneAt = now + Random.Range(9f, 26f); if (Random.value < 0.35f && MayStrike()) { Strike(CreatureMove.Hurl); return; } }
+                if (gap > 2.3f && gap < 3.1f && Random.value < 0.12f && MayStrike()) { Strike(CreatureMove.Long); return; }
             }
             Vector3 way = to / Mathf.Max(far, 0.1f), across = new Vector3(way.z, 0, -way.x);
             goal = Before(prey, to, far, 1.2f) + (far > 4 ? across * (Mathf.Sin(now * 0.7f + seed) * Mathf.Min(2.5f, far * 0.2f)) : Vector3.zero);

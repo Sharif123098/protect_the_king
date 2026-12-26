@@ -477,9 +477,8 @@ namespace ProtectTheKing
                 return;
             }
             if (now < lastGlance + 0.35f) return;
-            float friend = player != null ? Walker.Flat(player.position - Position).sqrMagnitude : float.MaxValue;
-            if (friend < 9 && now >= greetAt) { greetAt = now + Random.Range(15f, 30f); Watch(player, Random.Range(1.2f, 2.2f)); return; }
             if (now < nextGlance) return;
+            float friend = player != null ? Walker.Flat(player.position - Position).sqrMagnitude : float.MaxValue;
 
             float chance = Random.value;
             Threat dummy = null;
@@ -510,6 +509,7 @@ namespace ProtectTheKing
         {
             LookTo(who.position + Vector3.up * (who == player ? 0.7f : 1.5f), seconds);
             watched = who;
+            if (who == player) Counted(ref Looks);
         }
 
         void TurnTo(Vector3 way, float seconds)

@@ -29,6 +29,8 @@ namespace ProtectTheKing
         public float Loaded { get; private set; } = 1;
         /// 0 to 1: how far the bow is drawn.
         public float Drawn => draw;
+        /// An enemy who sees him now has reason to duck.
+        public bool Threatens => Weapon == Weapon.Bow ? draw > 0.35f : Weapon == Weapon.Gun && Loaded >= 1 && aim > 0.4f;
 
         Transform eye;
         Camera view;
@@ -132,9 +134,9 @@ namespace ProtectTheKing
             if (closed || !Able || Time.timeScale == 0) { drawing = byCode = false; return; }
             scroll += Input.mouseScrollDelta.y;
             if (Mathf.Abs(scroll) >= 0.9f) { Take((Weapon)(((int)Weapon + (scroll > 0 ? 2 : 1)) % 3)); scroll = 0; }
-            if (Input.GetKeyDown(KeyCode.V)) Take((Weapon)(((int)Weapon + 1) % 3));
-            if (Weapon == Weapon.Bow) { if (Input.GetMouseButtonDown(0)) DrawBow(); if (drawing && !Input.GetMouseButton(0) && !byCode) LetGo(); }
-            else if (Weapon == Weapon.Gun && Input.GetMouseButtonDown(0)) Fire();
+            if (Controls.Down(Act.Swap)) Take((Weapon)(((int)Weapon + 1) % 3));
+            if (Weapon == Weapon.Bow) { if (Controls.Down(Act.Strike)) DrawBow(); if (drawing && !Controls.Held(Act.Strike) && !byCode) LetGo(); }
+            else if (Weapon == Weapon.Gun && Controls.Down(Act.Strike)) Fire();
         }
 
         /// Uses the weapon without a mouse, for tests: draws the bow and lets go when it is drawn, or fires.
@@ -214,7 +216,7 @@ namespace ProtectTheKing
                 if (Weapon == Weapon.Sword && Sword.Instance != null) Sword.Instance.Drawn = Able;
             }
 
-            bool aims = !sword && Ready && !down && Input.GetMouseButton(1);
+            bool aims = !sword && Ready && !down && Controls.Held(Act.Guard);
             aim = Mathf.MoveTowards(aim, aims ? 1 : 0, dt * 5);
             if (view != null) { float to = wide * (1 - 0.26f * Soft(aim) - (held == Weapon.Bow ? 0.06f * draw : 0)); if (Mathf.Abs(view.fieldOfView - to) > 0.01f) view.fieldOfView = to; }
             draw = Mathf.MoveTowards(draw, drawing ? 1 : 0, dt / (drawing ? DrawTime : 0.05f));

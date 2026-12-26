@@ -30,13 +30,37 @@ namespace ProtectTheKing.EditorTools
                 case "close": var near = Closest(true); if (near == null) return "nobody"; Put(near.Position - near.transform.forward * number, near); return "stands " + F(number) + " m behind a " + near.Kind + ", wary " + F(near.Wary);
                 case "face": var seen = Closest(false); if (seen == null) return "nobody"; Aim(seen, part.Length > 1 ? part[1] : "chest"); return "looks at " + seen.Kind + " " + seen.State + ", " + F(Vector3.Distance(seen.Position, Player.position)) + " m, hp " + F(seen.Threat.Health);
                 case "strike": Sword.Instance.Strike(); return "strikes";
-                case "hit": // hit,part,weapon,damage
+                case "hit": // hit,part,weapon,damage[,no farther than]
                     var one = Closest(false);
-                    if (one == null) return "nobody";
+                    if (one == null || part.Length > 4 && Vector3.Distance(one.Position, Player.position) > float.Parse(part[4], CultureInfo.InvariantCulture)) return "nobody";
                     float before = one.Threat.Health;
                     Vector3 place = Spot(one, part[1]), way = (place - Camera.main.transform.position).normalized;
                     one.Threat.TakeHit(float.Parse(part[3], CultureInfo.InvariantCulture), place, way, (Weapon)System.Enum.Parse(typeof(Weapon), part[2]), true);
                     return one.Kind + " hit: " + F(before) + " -> " + F(one.Threat.Health);
+                case "away": // away,metres: alone on the road behind the column, his back to it
+                    var road = RoyalPath.Instance; int back = Mathf.Max(3, King.Instance.PathIndex - Mathf.RoundToInt(number / 2));
+                    Place(road[back], road[back - 3] + Vector3.up * 1.2f);
+                    return "alone, " + F(Vector3.Distance(Player.position, King.Instance.Position)) + " m behind the king";
+                case "champion": // champion,kind,metres
+                    var crowned = Ambushes.Instance.Champion((Kind)System.Enum.Parse(typeof(Kind), part[1]), Player.position + Walker.Flat(Player.forward).normalized * float.Parse(part[2], CultureInfo.InvariantCulture), "Old Test");
+                    return crowned == null ? "nobody" : crowned.ChampionName + ", " + crowned.Kind + ", hp " + F(crowned.Threat.Health) + " at " + F(Vector3.Distance(crowned.Position, Player.position));
+                case "stage": // stage,kind,metres: one of them alone before him
+                    var actor = Creature.All.FirstOrDefault(c => c.Kind.ToString() == part[1] && c.Lives) ?? Object.FindObjectsByType<Creature>(FindObjectsInactive.Include).FirstOrDefault(c => c.Kind.ToString() == part[1] && c.Spare);
+                    if (actor == null) return "nobody";
+                    Vector3 stand = Player.position + Walker.Flat(Player.forward).normalized * float.Parse(part[2], CultureInfo.InvariantCulture);
+                    Creature.OnGround(stand, 3, out stand);
+                    actor.Lurk(stand, Player.position - stand, new Band { sprung = true }, Hiding.Fog);
+                    actor.SetOut();
+                    Aim(actor, "chest");
+                    return "on stage: " + actor.Kind;
+                case "move": // move,name
+                    var mover = Closest(false);
+                    if (mover == null) return "nobody";
+                    mover.Practise((CreatureMove)System.Enum.Parse(typeof(CreatureMove), part[1]));
+                    Aim(mover, "chest");
+                    return mover.Kind + " does " + part[1] + " at " + F(Vector3.Distance(mover.Position, Player.position)) + " m";
+                case "parry": Closest(false)?.Threat.Stagger(Player.position); return "parried";
+                case "me": var own = Commander.Instance.GetComponent<Life>(); return "commander health " + F(own.Share * 100) + "%";
                 case "track": tracks.Clear(); done.Clear(); lastTime = 0; EditorApplication.update -= Frame; EditorApplication.update += Frame; return "tracks";
                 case "report": EditorApplication.update -= Frame; foreach (var t in tracks) if (t.Value.out_) Close(t.Key, t.Value, "still there"); return "APPROACHES\n" + done;
                 case "renown": return "renown " + Renown.Points + " rank " + Renown.Rank + ", arrows " + Arsenal.Instance.Arrows + ", shots " + Arsenal.Instance.Shots;

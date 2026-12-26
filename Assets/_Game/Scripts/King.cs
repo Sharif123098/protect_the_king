@@ -187,7 +187,7 @@ namespace ProtectTheKing
             float mood = careful ? 0.55f : (0.85f + 0.3f * Mathf.PerlinNoise(Time.time * 0.045f, 3.7f) + 0.16f * Mathf.PerlinNoise(Time.time * 0.21f, 8.1f)) * Guard.MarchPace;
             manner = Mathf.MoveTowards(manner, mood, 0.025f);
             walker.Face(Vector3.zero);
-            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Pace.At(Position, heading) * manner * Mathf.Lerp(0.55f, 1, company));
+            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Pace.At(Position, heading) * manner * Mathf.Lerp(0.55f, 1, company) * Boons.Tread);
         }
 
         /// The carriage goes as the commander drives it, whatever the king thinks of it.
@@ -200,7 +200,7 @@ namespace ProtectTheKing
             started = true;
             Halted = false;
             State = afraid ? KingState.Afraid : KingState.Walking;
-            Doing = gear == 2 ? "You drive at a trot" : "You drive";
+            Doing = !cart.Driving ? "The horses run!" : gear == 2 ? "You drive at a trot" : "You drive";
             int aim = Mathf.Min(PathIndex + Ahead, path.Count - 1);
             walker.Face(Vector3.zero);
             walker.GoTo(path[aim] + Aside(aim), (gear == 2 ? 4.4f : 2.1f) * Mathf.Lerp(1, Pace.At(Position, heading), 0.7f));

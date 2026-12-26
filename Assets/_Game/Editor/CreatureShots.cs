@@ -79,6 +79,27 @@ namespace ProtectTheKing.EditorTools
             return Render(shots, "Temp/ptk_blows.png");
         }
 
+        /// The blows from the wind-up to the end, a row for each. Two pictures: beasts, and the rest with the great ones.
+        [BridgeCommand("creaturemoves")]
+        public static string Moves()
+        {
+            string Sheet(string file, params (Kind, CreatureMove, float)[] rows)
+            {
+                var shots = new Shot[Columns * rows.Length];
+                for (int i = 0; i < shots.Length; i++)
+                {
+                    var (kind, move, length) = rows[i / Columns];
+                    shots[i] = Move(i / Columns % 3, (uint)(i / Columns * 5 + 3), move, length * (0.12f + 0.135f * (i % Columns)), 62);
+                    shots[i].kind = kind;
+                    if (move == CreatureMove.Die) { shots[i].struck = true; shots[i].part = BodyPart.LegR; shots[i].way = Vector3.back; shots[i].hard = 1.2f; shots[i].weapon = Weapon.Sword; }
+                }
+                return Render(shots, file);
+            }
+            return Sheet("Temp/ptk_moves1.png", (Kind.Crawler, CreatureMove.Low, 1.35f), (Kind.Crawler, CreatureMove.Long, 1.75f), (Kind.Crawler, CreatureMove.Daze, 1.7f), (Kind.Stalker, CreatureMove.Low, 1.35f), (Kind.Stalker, CreatureMove.Long, 1.75f), (Kind.Stalker, CreatureMove.Hold, 2.5f), (Kind.Stalker, CreatureMove.Daze, 1.7f), (Kind.Stalker, CreatureMove.Die, 2.5f))
+                + "; " + Sheet("Temp/ptk_moves2.png", (Kind.Zombie, CreatureMove.Low, 1.35f), (Kind.Zombie, CreatureMove.Long, 1.75f), (Kind.Zombie, CreatureMove.Hold, 2.5f), (Kind.Zombie, CreatureMove.Hurl, 1.8f), (Kind.Zombie, CreatureMove.Great, 2.7f), (Kind.Zombie, CreatureMove.Doom, 3.1f), (Kind.Zombie, CreatureMove.Daze, 1.7f), (Kind.Zombie, CreatureMove.Die, 1.9f))
+                + "; " + Sheet("Temp/ptk_moves3.png", (Kind.Rootfiend, CreatureMove.Low, 2), (Kind.Rootfiend, CreatureMove.Hurl, 2.5f), (Kind.Rootfiend, CreatureMove.Doom, 3.6f), (Kind.Wraith, CreatureMove.Low, 1.6f), (Kind.Wraith, CreatureMove.Daze, 1.6f), (Kind.Stalker, CreatureMove.Great, 2.7f), (Kind.Stalker, CreatureMove.Doom, 3.1f), (Kind.Crawler, CreatureMove.Doom, 3.1f));
+        }
+
         /// All of them close, front and side.
         [BridgeCommand("creatureheads")]
         public static string Heads()

@@ -60,6 +60,8 @@ Shader "ProtectTheKing/Mist"
                 half3 light : TEXCOORD2;
             };
 
+            TEXTURE2D(_PtkHaze); SAMPLER(sampler_PtkHaze); // painted by FogWeather
+
             float PtkHash(float2 p)
             {
                 float3 q = frac(float3(p.x, p.y, p.x) * 0.1031);
@@ -106,7 +108,12 @@ Shader "ProtectTheKing/Mist"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                #if defined(SHADER_API_MOBILE)
+                // A phone reads the clouds from the painted haze instead of working them out for every dot.
+                float cloud = saturate((SAMPLE_TEXTURE2D(_PtkHaze, sampler_PtkHaze, input.uv.zw * 0.17).r * 0.65 + SAMPLE_TEXTURE2D(_PtkHaze, sampler_PtkHaze, input.uv.zw * 0.43 + _Time.y * _Drift * 0.16).r * 0.35 - 0.5) * 1.25 + 0.5);
+                #else
                 float cloud = PtkNoise(input.uv.zw) * 0.65 + PtkNoise(input.uv.zw * 2.7 + _Time.y * _Drift) * 0.35;
+                #endif
                 float core = saturate(1.0 - dot(input.uv.xy, input.uv.xy));
                 float shape = core * core * smoothstep(0.15, 0.85, cloud + core * 0.25);
                 shape *= lerp(0.1, 1.0, smoothstep(-0.7, -0.05, input.uv.y)); // thins out towards the ground, so that no edge shows there

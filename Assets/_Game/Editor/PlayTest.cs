@@ -24,6 +24,9 @@ namespace ProtectTheKing.EditorTools
         static int frames, shots, done;
         static Vector3 kingWas;
 
+        static double waited;
+        static bool locked;
+
         static PlayTest() { EditorApplication.update += Tick; }
 
         [BridgeCommand("play")]
@@ -42,6 +45,9 @@ namespace ProtectTheKing.EditorTools
             if (!SessionState.GetBool(Running, false)) return;
             if (!EditorApplication.isPlaying) { if (steps != null) Finish(); return; }
             Application.runInBackground = true; // else it stands still while another window is in front
+            // Nobody waits longer than this: a play that hangs is ended, so that the next one can begin.
+            if (waited == 0) waited = EditorApplication.timeSinceStartup;
+            if (EditorApplication.timeSinceStartup - waited > (steps == null ? 45 : 50 + 1.6f * (steps.Count > 0 ? steps[steps.Count - 1].at : 30))) { Note("TEST FAILED, ended by the clock"); Finish(); return; }
             if (steps == null && (King.Instance == null || Time.timeSinceLevelLoad < 0.3f)) return;
             if (steps == null) Begin();
             try { Go(); } catch (Exception e) { Note("TEST FAILED " + e); Finish(); }
@@ -53,6 +59,8 @@ namespace ProtectTheKing.EditorTools
             Application.logMessageReceived += OnLog;
             log.Clear(); errors.Clear();
             steps = File.ReadAllLines(Plan).Where(l => l.Trim().Length > 0).Select(l => l.Trim().Split(' ')).Select(p => (float.Parse(p[0], CultureInfo.InvariantCulture), p[1], p.Length > 2 ? p[2] : "")).ToList();
+            // Scripts saved meanwhile are taken in afterwards. Taking them in now would tear the game apart.
+            if (!locked) { locked = true; EditorApplication.LockReloadAssemblies(); }
             began = Time.time;
             nextNote = done = shots = frames = 0;
             sum = slowest = 0;
@@ -74,6 +82,7 @@ namespace ProtectTheKing.EditorTools
             if (Time.frameCount == lastFrame) return;
             lastFrame = Time.frameCount;
             if (King.Instance == null || Camera.main == null) return; // the world is being loaded
+            if (Time.timeScale < 0.2f) began -= Mathf.Min(Time.unscaledDeltaTime, 0.1f) - Time.deltaTime; // the plan goes on while the game pauses
             float now = Time.time - began, ms = Time.unscaledDeltaTime * 1000;
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
@@ -91,9 +100,28 @@ namespace ProtectTheKing.EditorTools
             switch (what)
             {
                 case "end": Finish(); return;
+                case "grass": // grass metres,density
+                    var lawn = Terrain.activeTerrain; var how = with.Split(',');
+                    lawn.detailObjectDistance = float.Parse(how[0], CultureInfo.InvariantCulture); lawn.detailObjectDensity = float.Parse(how[1], CultureInfo.InvariantCulture);
+                    if (how.Length > 2) PhoneBuild.ThinGrass(lawn.terrainData, how[2] == "thin"); // only in memory; put "whole" at the end
+                    Note("patches of " + lawn.terrainData.size.x / lawn.terrainData.detailPatchCount + " m; " + string.Join(", ", lawn.terrainData.detailPrototypes.Select(p => p.prototype != null ? p.prototype.name + " " + p.prototype.GetComponentInChildren<MeshFilter>().sharedMesh.triangles.Length / 3 : "picture")));
+                    break;
+                case "draw": // draw what,0 or 1: ground, grass, eye, things
+                    var draws = with.Split(','); bool drawn = draws[1] == "1"; var land = Terrain.activeTerrain;
+                    if (draws[0] == "ground") land.drawHeightmap = drawn;
+                    else if (draws[0] == "grass") land.drawTreesAndFoliage = drawn;
+                    else if (draws[0] == "eye") foreach (var c in Camera.allCameras) { Note("camera " + c.name); c.cullingMask = drawn ? ~0 : 0; }
+                    else foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude)) r.forceRenderingOff = !drawn;
+                    break;
+                case "triangles": Note(PlayTriangles.Do()); break;
+                case "cost": Note(PlayCost.Do(with == "on")); break;
                 case "shot": Shoot(with); return;
                 case "take": arms.Take((Weapon)Enum.Parse(typeof(Weapon), with)); break;
                 case "use": arms.Use(); break;
+                case "press": var held = with.Split(','); Controls.Hold((Act)Enum.Parse(typeof(Act), held[0]), held.Length > 1 ? float.Parse(held[1], CultureInfo.InvariantCulture) : 0.1f); break; // a key or button, for so many seconds
+                case "touch": SessionState.SetBool("ptk.touch", with == "on"); Controls.Touch = with == "on"; break; // the buttons appear after the next goto
+                case "finger": var tip = with.Split(','); Glass.Fakes[int.Parse(tip[0])] = tip.Length < 3 ? Vector3.zero : new Vector3(float.Parse(tip[1], CultureInfo.InvariantCulture), float.Parse(tip[2], CultureInfo.InvariantCulture), 1); break; // finger 0-2 at x,y (0 to 1), or lifted
+                case "quality": QualitySettings.SetQualityLevel(int.Parse(with), true); NightLights.Most = with == "0" ? 9 : 64; MistField.Share = with == "0" ? 0.45f : 1; if (with == "0") Phone.Mow(1); break; // 0 as on a phone, 1 as on a computer
                 case "sit": cart.SitDown(); break;
                 case "screen": ScreenCapture.CaptureScreenshot("Temp/ptk_screen_" + with + ".png"); break; // with everything written on it; the Game view has to be in front
                 case "earn": Renown.Earn(int.Parse(with), "Clean shot"); break;
@@ -227,6 +255,7 @@ namespace ProtectTheKing.EditorTools
             main.targetTexture = target;
             var mist = UnityEngine.Object.FindFirstObjectByType<MistField>();
             if (mist != null) mist.DrawFor(main, Time.time); // what was drawn for the frame before is gone
+            if (Adventures.Instance != null) Adventures.Instance.Draw();
             main.Render();
             main.targetTexture = before;
             main.transform.SetPositionAndRotation(at, way);
@@ -246,6 +275,8 @@ namespace ProtectTheKing.EditorTools
         {
             Application.logMessageReceived -= OnLog;
             SessionState.SetBool(Running, false);
+            waited = 0;
+            if (locked) { locked = false; EditorApplication.UnlockReloadAssemblies(); }
             steps = null;
             follow = false;
             EscortProbe.Reset();
