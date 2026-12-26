@@ -131,6 +131,9 @@ namespace ProtectTheKing
         /// Gets back up after Die (training dummies).
         public void Rise() { dead = settled = false; }
 
+        /// One step of the movement without the game running, for pictures.
+        public void Rehearse(float dt) { fallen = Mathf.MoveTowards(fallen, dead ? 1 : 0, dt / Length(Gesture.Die)); Ready(); motion.Step(dt, fallen, 0); }
+
         void Awake() => turn = count++;
 
         void Drop()

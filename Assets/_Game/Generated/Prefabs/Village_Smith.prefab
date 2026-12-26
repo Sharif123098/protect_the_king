@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &5844650426659479658
+--- !u!1 &5538537192223184879
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,11 +8,11 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 6111931981616588671}
-  - component: {fileID: 882800678544931736}
-  - component: {fileID: 8043529144826739056}
-  - component: {fileID: 512507383947659648}
-  - component: {fileID: 8746845079306928804}
+  - component: {fileID: 3198704074035363286}
+  - component: {fileID: 4665610108499729339}
+  - component: {fileID: 1536461621229605509}
+  - component: {fileID: 321871958765601569}
+  - component: {fileID: 6119473810621280352}
   m_Layer: 0
   m_Name: Village_Smith
   m_TagString: Untagged
@@ -20,13 +20,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 82
   m_IsActive: 1
---- !u!4 &6111931981616588671
+--- !u!4 &3198704074035363286
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5844650426659479658}
+  m_GameObject: {fileID: 5538537192223184879}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -35,21 +35,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &882800678544931736
+--- !u!33 &4665610108499729339
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5844650426659479658}
+  m_GameObject: {fileID: 5538537192223184879}
   m_Mesh: {fileID: 4300000, guid: 57304686dbaa02543ba69898d2114f40, type: 2}
---- !u!23 &8043529144826739056
+--- !u!23 &1536461621229605509
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5844650426659479658}
+  m_GameObject: {fileID: 5538537192223184879}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -73,7 +73,7 @@ MeshRenderer:
   - {fileID: 2100000, guid: dbc2b493531c5344f85864c5688265b9, type: 2}
   - {fileID: 2100000, guid: 965224637509ca24787fde060eea6f06, type: 2}
   - {fileID: 2100000, guid: f08005055adb6774b8d7cd4b19858a9e, type: 2}
-  - {fileID: 2100000, guid: ab8138c897c2fdd4690fd79fb2ec6f1a, type: 2}
+  - {fileID: 2100000, guid: 1fabad1906b841a49a49837205c042af, type: 2}
   - {fileID: 2100000, guid: 92c80c0d26945b34a9d0c7d295afeb60, type: 2}
   - {fileID: 2100000, guid: 2536f1f630d08f441b76cba76e8cf597, type: 2}
   - {fileID: 2100000, guid: 79b6bc15374199f4c90b61b8c09d3d4a, type: 2}
@@ -101,13 +101,13 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!64 &512507383947659648
+--- !u!64 &321871958765601569
 MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5844650426659479658}
+  m_GameObject: {fileID: 5538537192223184879}
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -123,13 +123,13 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300000, guid: 57304686dbaa02543ba69898d2114f40, type: 2}
---- !u!205 &8746845079306928804
+--- !u!205 &6119473810621280352
 LODGroup:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5844650426659479658}
+  m_GameObject: {fileID: 5538537192223184879}
   serializedVersion: 3
   m_LocalReferencePoint: {x: 0.019785404, y: 3.3422518, z: -0.029731274}
   m_Size: 8.003711
@@ -140,6 +140,6 @@ LODGroup:
   - screenRelativeHeight: 0.015
     fadeTransitionWidth: 0
     renderers:
-    - renderer: {fileID: 8043529144826739056}
+    - renderer: {fileID: 1536461621229605509}
   m_Enabled: 1
   m_GlobalIlluminationLOD: 0

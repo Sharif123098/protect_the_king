@@ -25,8 +25,9 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Reach: 0.036
+    - _Clear: 0.0126
+    - _Thick: 0.42
     m_Colors:
-    - _Colour: {r: 1, g: 0.35, b: 0.085, a: 1}
+    - _Tint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

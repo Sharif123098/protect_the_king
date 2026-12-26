@@ -3,7 +3,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// Draws the terrain's trees and big plants in a few large batches. Unity's own terrain trees cost far more processor time.
-/// The terrain keeps the positions and the collision; its own tree prefabs are invisible.
+/// The terrain keeps the positions, the colours and the collision; its own tree prefabs are invisible.
+/// Trees of one kind and colour go into one batch, so the builder uses only a few colours in one place.
 [ExecuteAlways]
 [RequireComponent(typeof(Terrain))]
 public class ForestRenderer : MonoBehaviour
@@ -17,26 +18,30 @@ public class ForestRenderer : MonoBehaviour
 
     const float CellSize = 20;
     const int BatchLimit = 1000;
+    static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
     class Cell
     {
         public Bounds bounds;
         public float x, z, radius; // for a quick first test
-        public Matrix4x4[][] byModel;
+        public Group[] groups;
     }
+
+    /// Trees of one sort (a model in one colour) in a cell.
+    struct Group { public int sort; public bool plant; public Matrix4x4[] all; }
 
     class Batch
     {
         public Mesh mesh;
         public RenderParams settings;
         public Matrix4x4 offset;
-        public Matrix4x4[] matrices = new Matrix4x4[128];
+        public Matrix4x4[] matrices = new Matrix4x4[16];
         public int count;
     }
 
     readonly List<Cell> cells = new List<Cell>();
     readonly Plane[] planes = new Plane[6];
-    Batch[] batches; // model * 6 + detail level * 2 + (casts shadow ? 1 : 0)
+    Batch[] batches; // sort * 6 + detail level * 2 + (casts shadow ? 1 : 0)
     float[] heights;
     Terrain terrain;
     int builtCount;
@@ -71,70 +76,88 @@ public class ForestRenderer : MonoBehaviour
         terrain = GetComponent<Terrain>();
         if (models.Length == 0 || terrain.terrainData == null) return;
 
-        var created = new Batch[models.Length * 6];
         heights = new float[models.Length];
+        var lods = new LOD[models.Length][];
         for (int m = 0; m < models.Length; m++)
         {
             if (models[m] == null) return;
-            var lods = models[m].GetComponent<LODGroup>().GetLODs();
+            lods[m] = models[m].GetComponent<LODGroup>().GetLODs();
+            heights[m] = lods[m][0].renderers[0].GetComponent<MeshFilter>().sharedMesh.bounds.size.y;
+        }
+        var created = new List<Batch>();
+        var sorts = new Dictionary<(int model, int colour), int>();
+        var modelOf = new List<int>();
+        int SortOf(int m, Color32 colour)
+        {
+            var key = (m, colour.r << 16 | colour.g << 8 | colour.b);
+            if (sorts.TryGetValue(key, out int sort)) return sort;
+            sorts[key] = sort = sorts.Count;
+            modelOf.Add(m);
             for (int level = 0; level < 3; level++)
             {
-                var source = lods[Mathf.Min(level, lods.Length - 1)].renderers[0];
-                var mesh = source.GetComponent<MeshFilter>().sharedMesh;
-                if (level == 0) heights[m] = mesh.bounds.size.y;
+                var source = lods[m][Mathf.Min(level, lods[m].Length - 1)].renderers[0];
+                MaterialPropertyBlock tint = null;
+                if (key.Item2 != 0xffffff)
+                {
+                    tint = new MaterialPropertyBlock();
+                    var own = source.sharedMaterial.GetColor(BaseColor);
+                    tint.SetColor(BaseColor, new Color(own.r * colour.r / 170f, own.g * colour.g / 170f, own.b * colour.b / 170f, own.a)); // 170 = unchanged, so trees can also be paler
+                }
                 for (int shadow = 0; shadow < 2; shadow++)
-                    created[m * 6 + level * 2 + shadow] = new Batch
+                    created.Add(new Batch
                     {
-                        mesh = mesh,
+                        mesh = source.GetComponent<MeshFilter>().sharedMesh,
                         offset = models[m].transform.worldToLocalMatrix * source.transform.localToWorldMatrix,
                         settings = new RenderParams(source.sharedMaterial)
                         {
                             layer = gameObject.layer,
+                            matProps = tint,
                             receiveShadows = true,
                             shadowCastingMode = shadow == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off,
                             worldBounds = new Bounds(terrain.transform.position + terrain.terrainData.size / 2, terrain.terrainData.size * 1.2f)
                         }
-                    };
+                    });
             }
+            return sort;
         }
 
         var data = terrain.terrainData;
         var trees = data.treeInstances;
         builtCount = trees.Length;
-        var sorted = new Dictionary<Vector2Int, List<Matrix4x4>[]>();
+        var sorted = new Dictionary<Vector2Int, Dictionary<int, List<Matrix4x4>>>();
         foreach (var tree in trees)
         {
             if (tree.prototypeIndex >= models.Length) continue;
             var position = Vector3.Scale(tree.position, data.size) + terrain.transform.position;
             var key = new Vector2Int(Mathf.FloorToInt(position.x / CellSize), Mathf.FloorToInt(position.z / CellSize));
-            if (!sorted.TryGetValue(key, out var lists)) sorted[key] = lists = new List<Matrix4x4>[models.Length];
-            var list = lists[tree.prototypeIndex] ?? (lists[tree.prototypeIndex] = new List<Matrix4x4>());
+            if (!sorted.TryGetValue(key, out var lists)) sorted[key] = lists = new Dictionary<int, List<Matrix4x4>>();
+            int sort = SortOf(tree.prototypeIndex, tree.color);
+            if (!lists.TryGetValue(sort, out var list)) lists[sort] = list = new List<Matrix4x4>();
             var turn = Stand(ref position, tree, data.GetInterpolatedNormal(tree.position.x, tree.position.z));
             list.Add(Matrix4x4.TRS(position, turn, new Vector3(tree.widthScale, tree.heightScale, tree.widthScale)) *
-                     created[tree.prototypeIndex * 6].offset);
+                     created[sort * 6].offset);
         }
         foreach (var lists in sorted.Values)
         {
-            var cell = new Cell { byModel = new Matrix4x4[models.Length][] };
-            bool first = true;
-            for (int m = 0; m < models.Length; m++)
+            var cell = new Cell { groups = new Group[lists.Count] };
+            int n = 0;
+            foreach (var (sort, list) in lists)
             {
-                if (lists[m] == null) continue;
-                cell.byModel[m] = lists[m].ToArray();
-                var mesh = created[m * 6].mesh.bounds;
-                foreach (var matrix in cell.byModel[m])
+                cell.groups[n] = new Group { sort = sort, plant = heights[modelOf[sort]] < 5, all = list.ToArray() };
+                var mesh = created[sort * 6].mesh.bounds;
+                foreach (var matrix in list)
                 {
                     var box = new Bounds(matrix.MultiplyPoint3x4(mesh.center), Vector3.one * (mesh.size.magnitude * matrix.lossyScale.y));
-                    if (first) cell.bounds = box; else cell.bounds.Encapsulate(box);
-                    first = false;
+                    if (n == 0 && matrix == list[0]) cell.bounds = box; else cell.bounds.Encapsulate(box);
                 }
+                n++;
             }
             cell.x = cell.bounds.center.x;
             cell.z = cell.bounds.center.z;
             cell.radius = new Vector2(cell.bounds.extents.x, cell.bounds.extents.z).magnitude;
             cells.Add(cell);
         }
-        batches = created;
+        batches = created.ToArray();
     }
 
     /// Every tree leans its own way, always the same for the same place. Low plants follow the slope;
@@ -181,12 +204,11 @@ public class ForestRenderer : MonoBehaviour
             // Trees just outside the picture still throw shadows into it.
             if ((!shadows || distance > 25) && !GeometryUtility.TestPlanesAABB(planes, cell.bounds)) continue;
             int level = distance < fullDetail - CellSize / 2 ? 0 : distance < mediumDetail ? 1 : 2;
-            for (int m = 0; m < cell.byModel.Length; m++)
+            foreach (var group in cell.groups)
             {
-                var source = cell.byModel[m];
-                bool plant = heights[m] < 5;
-                if (source == null || plant && distance > plantDistance) continue;
-                var batch = batches[m * 6 + level * 2 + (shadow && !plant ? 1 : 0)];
+                if (group.plant && distance > plantDistance) continue;
+                var source = group.all;
+                var batch = batches[group.sort * 6 + level * 2 + (shadow && !group.plant ? 1 : 0)];
                 if (batch.matrices.Length < batch.count + source.Length)
                     System.Array.Resize(ref batch.matrices, Mathf.Max(batch.matrices.Length * 2, batch.count + source.Length));
                 System.Array.Copy(source, 0, batch.matrices, batch.count, source.Length);
@@ -195,6 +217,7 @@ public class ForestRenderer : MonoBehaviour
         }
         foreach (var batch in batches)
         {
+            if (batch.count == 0) continue;
             batch.settings.camera = camera;
             for (int start = 0; start < batch.count; start += BatchLimit)
                 Graphics.RenderMeshInstanced(batch.settings, batch.mesh, 0, batch.matrices, Mathf.Min(BatchLimit, batch.count - start), start);

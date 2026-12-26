@@ -7,7 +7,7 @@ namespace ProtectTheKing
     /// Everything drawn on the screen for the commander: the groups of guards and their orders, how king, guards and he himself fare, danger, the order wheel, hints and the end of the journey.
     public sealed class CommandScreen : MonoBehaviour
     {
-        const int Rows = Commander.Groups, MostMen = 4;
+        const int Rows = Commander.Groups, MostMen = 5;
         const float RowHeight = 25, HintTime = 20, SaidTime = 2.6f, KingBar = 316, OwnBar = 190, HelpBar = 170, DangerReach = 30;
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Dim = new Color(0.62f, 0.64f, 0.66f), Gold = new Color(0.92f, 0.72f, 0.36f),
@@ -35,7 +35,7 @@ namespace ProtectTheKing
         Sprite wheelShape, dotShape, ringShape, arcShape;
 
         Canvas still, live, fight, wheel, hints, end;
-        GameObject guardPanel, kingPanel;
+        GameObject guardPanel, kingPanel, helpBar;
         Image bar, kingLife, ownLife, helped, arc, dot, ring, wedge, cover;
         Text kingText, warning, said, wheelWho, helpText, endTitle, endReason, endKey;
         CanvasGroup saidFade, hintFade, ownFade, helpFade, arcFade, endFade;
@@ -52,8 +52,20 @@ namespace ProtectTheKing
         Transform eye;
         float ownUntil, endedAt = -1, lifeAt = -1, ownAt = -1, helpedAt = -1, wokeAt;
 
+        static CommandScreen instance;
+        Text arms;
+        CanvasGroup armsFade;
+        Weapon armsOf;
+        int armsLeft = -1;
+        float armsUntil;
+        string asked;
+
+        /// A few words in the middle of the screen.
+        public static void Say(string words) { if (instance != null) instance.OnSaid(words); }
+
         void Awake()
         {
+            instance = this;
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             wheelShape = Disc(256, 0.43f, out wheelPicture);
             dotShape = Disc(16, 0, out dotPicture);
@@ -149,6 +161,7 @@ namespace ProtectTheKing
                 FindNearest();
             }
             ShowFight(now);
+            ShowArms(now);
 
             var commander = Commander.Instance;
             ShowAim(commander != null && commander.Aimed != null);
@@ -298,10 +311,34 @@ namespace ProtectTheKing
             if (turn != 0) arc.rectTransform.localRotation = Quaternion.Euler(0, 0, 14 - turn);
 
             var near = Rescue.Instance != null ? Rescue.Instance.Near : null;
-            if (near != null && near != beside) helpText.text = "Hold E to help " + near.Title + " up";
+            bool cart = near == null && Cart.Instance != null && (Cart.Instance.CanSit || Cart.Instance.CanPush), push = cart && Cart.Instance.CanPush;
+            string ask = near != null ? near == beside ? asked : "Hold E to help " + near.Title + " up" : push ? "Hold E to push the cart free" : cart ? "E: sit down beside the king" : asked;
+            if (ask != asked) helpText.text = asked = ask;
+            if ((near != null || cart) && helpBar.activeSelf != (near != null || push)) helpBar.SetActive(near != null || push);
             beside = near;
-            Fade(helpFade, Mathf.MoveTowards(helpFade.alpha, near != null ? 1 : 0, Time.unscaledDeltaTime * 5));
-            if (near != null) Fill(helped, Mathf.Clamp01(near.Helped), HelpBar, ref helpedAt);
+            Fade(helpFade, Mathf.MoveTowards(helpFade.alpha, near != null || cart ? 1 : 0, Time.unscaledDeltaTime * 5));
+            if (near != null || push) Fill(helped, Mathf.Clamp01(near != null ? near.Helped : Cart.Instance.Freed), HelpBar, ref helpedAt);
+        }
+
+        /// Bow or gun and what is left for it. Hidden while he carries the sword.
+        void ShowArms(float now)
+        {
+            var a = Arsenal.Instance;
+            if (a == null) return;
+            int left = a.Weapon == Weapon.Bow ? a.Arrows : a.Weapon == Weapon.Gun ? a.Loaded < 1 ? -10 - a.Shots : a.Shots : 0;
+            if (a.Weapon != armsOf || left != armsLeft)
+            {
+                armsOf = a.Weapon;
+                armsLeft = left;
+                if (a.Weapon == Weapon.Sword) armsUntil = now + 0.6f;
+                else
+                {
+                    armsUntil = float.MaxValue;
+                    arms.text = a.Weapon == Weapon.Bow ? "Bow    " + a.Arrows + (a.Arrows == 1 ? " arrow" : " arrows") : left <= -10 && a.Shots > 0 ? "Gun    loading" : "Gun    " + a.Shots + (a.Shots == 1 ? " shot" : " shots");
+                    arms.color = (a.Weapon == Weapon.Bow ? a.Arrows : a.Shots) < 3 ? Danger : Bone;
+                }
+            }
+            Fade(armsFade, (armsUntil - now) / 0.5f);
         }
 
         void OnEnded(Outcome how)
@@ -398,7 +435,7 @@ namespace ProtectTheKing
                 row.Name = Label("Name", live.transform, BottomLeft, new Vector2(50, up), new Vector2(110, RowHeight), 15, TextAnchor.MiddleLeft, Bone);
                 for (int man = 0; man < MostMen; man++)
                 {
-                    row.Pips[man] = Box("Man", live.transform, BottomLeft, new Vector2(164 + man * 13, up + 12), new Vector2(9, 9), None, dotShape);
+                    row.Pips[man] = Box("Man", live.transform, BottomLeft, new Vector2(161 + man * 11, up + 12), new Vector2(9, 9), None, dotShape);
                     row.Pips[man].rectTransform.pivot = Middle;
                 }
                 row.Told = Label("Order", live.transform, BottomLeft, new Vector2(218, up), new Vector2(110, RowHeight), 15, TextAnchor.MiddleLeft, Bone);
@@ -438,7 +475,17 @@ namespace ProtectTheKing
             var lift = Box("Help", fight.transform, Middle, new Vector2(0, -112), new Vector2(300, 46), new Color(Night.r, Night.g, Night.b, 0.78f));
             helpFade = lift.gameObject.AddComponent<CanvasGroup>();
             helpText = Label("Words", lift.transform, Top, new Vector2(0, -6), new Vector2(290, 24), 17, TextAnchor.MiddleCenter, Gold);
-            helped = Track(lift.transform, new Vector2(0, -36), HelpBar, Gold);
+            helpBar = new GameObject("Bar", typeof(RectTransform));
+            var place = (RectTransform)helpBar.transform;
+            place.SetParent(lift.transform, false);
+            place.anchorMin = place.anchorMax = place.pivot = Top;
+            place.anchoredPosition = Vector2.zero;
+            place.sizeDelta = Vector2.zero;
+            helped = Track(place, new Vector2(0, -36), HelpBar, Gold);
+
+            var box = Box("Arms", fight.transform, new Vector2(1, 0), new Vector2(-16, 16), new Vector2(150, 30), Night);
+            armsFade = box.gameObject.AddComponent<CanvasGroup>();
+            arms = Label("Left", box.transform, Middle, Vector2.zero, new Vector2(140, 28), 16, TextAnchor.MiddleCenter, Bone);
 
             arc = Box("Danger", fight.transform, Middle, Vector2.zero, new Vector2(500, 500), Danger, arcShape);
             arc.type = Image.Type.Filled;
@@ -446,7 +493,7 @@ namespace ProtectTheKing
             arc.fillOrigin = (int)Image.Origin360.Top;
             arc.fillAmount = 28f / 360;
             arcFade = arc.gameObject.AddComponent<CanvasGroup>();
-            ownFade.alpha = helpFade.alpha = arcFade.alpha = 0;
+            ownFade.alpha = helpFade.alpha = arcFade.alpha = armsFade.alpha = 0;
         }
 
         /// A thin empty bar at the top middle of its parent, and what fills it from the left.
@@ -487,12 +534,12 @@ namespace ProtectTheKing
 
         void BuildHints()
         {
-            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -12), new Vector2(302, 282), Night); // the commander's sword is in the lower corner
+            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -12), new Vector2(326, 330), Night); // the commander's sword is in the lower corner
             hintFade = panel.gameObject.AddComponent<CanvasGroup>();
-            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 270), 14, TextAnchor.MiddleLeft, Gold).text =
-                "Left mouse\nRight mouse\nE\n1 - 4\nT\nQ\nF\nG\nH\nX\nF1";
-            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(192, 270), 14, TextAnchor.MiddleLeft, Bone).text =
-                "strike\nblock\nhold: help a fallen guard up\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
+            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 318), 14, TextAnchor.MiddleLeft, Gold).text =
+                "Left mouse\nRight mouse\nWheel, V\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nF1";
+            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 318), 14, TextAnchor.MiddleLeft, Bone).text =
+                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\nhold: help a fallen guard up\nsit in the king's cart / get out\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
             foreach (var text in panel.GetComponentsInChildren<Text>()) text.lineSpacing = 1.45f;
         }
 

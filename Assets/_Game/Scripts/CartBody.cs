@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ProtectTheKing
 {
     /// Draws the king's open cart: a carved wooden body with a cushioned bench, shafts for one horse, two lanterns, and its wheels.
-    static class CartBody
+    public static class CartBody
     {
         public const float Front = 0.95f, Rear = -0.8f, FrontWheel = 0.44f, RearWheel = 0.56f, Half = 0.84f; // axles along z, wheels, how far out they stand
         public const float Bench = 1.22f, Hitch = 1.75f, HorseAhead = 2.95f; // height of the bench, where the shafts turn, the middle of the horse

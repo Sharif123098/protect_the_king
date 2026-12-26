@@ -28,7 +28,7 @@ namespace ProtectTheKing
                        Light = 0.2f, Lamps = 0.92f, Thick = 1.28f, Stars = 0.3f, Disc = 0.7f, Breeze = 0.7f, Gusts = 0.2f },
             new Look { Fog = C(0.037f, 0.047f, 0.080f), Sky = C(0.060f, 0.078f, 0.130f), Side = C(0.041f, 0.051f, 0.086f), Ground = C(0.018f, 0.022f, 0.034f), Moon = C(0.64f, 0.72f, 0.95f),
                        Light = 0.3f, Lamps = 0.95f, Thick = 0.7f, Stars = 2.4f, Disc = 0.8f, Breeze = 1, Gusts = 0.4f },
-            new Look { Fog = C(0.043f, 0.047f, 0.053f), Sky = C(0.055f, 0.061f, 0.070f), Side = C(0.041f, 0.045f, 0.053f), Ground = C(0.020f, 0.022f, 0.026f), Moon = C(0.6f, 0.65f, 0.72f),
+            new Look { Fog = C(0.050f, 0.055f, 0.063f), Sky = C(0.070f, 0.078f, 0.090f), Side = C(0.052f, 0.058f, 0.067f), Ground = C(0.025f, 0.028f, 0.032f), Moon = C(0.6f, 0.65f, 0.72f),
                        Light = 0.09f, Lamps = 1.15f, Thick = 1.12f, Stars = 0.06f, Disc = 0, Breeze = 1.9f, Gusts = 0.7f },
             new Look { Fog = C(0.046f, 0.055f, 0.076f), Sky = C(0.058f, 0.070f, 0.100f), Side = C(0.042f, 0.050f, 0.072f), Ground = C(0.020f, 0.023f, 0.032f), Moon = C(0.55f, 0.63f, 0.8f),
                        Light = 0.12f, Lamps = 1.05f, Thick = 1, Stars = 0.1f, Disc = 0, Breeze = 3, Gusts = 1, Storm = 1 }

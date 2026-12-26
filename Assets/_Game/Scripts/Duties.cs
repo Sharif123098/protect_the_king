@@ -42,6 +42,7 @@ namespace ProtectTheKing
         void DoDuty(King king)
         {
             MeasureRoom(king);
+            if (!Alarmed && Amuse(king)) return;
             switch (duty)
             {
                 case Duty.Shield: Shield(king); break;
@@ -49,6 +50,10 @@ namespace ProtectTheKing
                 case Duty.Torch: LightWay(king); break;
                 case Duty.Outer: Roam(king); break;
                 case Duty.Scout: GoAhead(king); break;
+                case Duty.Archer:
+                case Duty.Gunner: if (Alarmed) Ready(king); else MarchArmed(king); break;
+                case Duty.Axeman: if (!Alarmed && Cart.Instance != null && Cart.Instance.Stuck) Push(king); else if (Alarmed) Cover(king, place % 2 == 0 ? -1.5f : 1.5f); else MarchHeavy(king); break;
+                case Duty.Rider: if (!rides) Roam(king); else if (Alarmed) Cover(king, place % 2 == 0 ? -7 : 7); else Patrol(king); break;
             }
         }
 
@@ -111,6 +116,20 @@ namespace ProtectTheKing
             Say("Covering");
         }
 
+        /// Weapons up, eyes into the dark, behind the others.
+        void Ready(King king)
+        {
+            Vector3 slot = ShootingPlace(king);
+            Keep(slot, slot + king.Velocity * 0.6f, king.Heading, king.Velocity.magnitude, DangerPlace - Position, Run, 1, "Taking aim");
+        }
+
+        /// How far from the king one stands clear of cart and horse in a direction.
+        static float RoundCart(King king, Vector3 way)
+        {
+            float ahead = Vector3.Dot(way, king.Heading);
+            return Mathf.Lerp(2, ahead > 0 ? 5.3f : 2.5f, ahead * ahead);
+        }
+
         // ---- Close to the king
 
         void Shield(King king)
@@ -118,7 +137,7 @@ namespace ProtectTheKing
             float speed = king.Velocity.magnitude, across = mates < 2 ? 0 : place % 2 == 0 ? -1 : 1;
             if (Alarmed || king.State == KingState.Afraid)
             {
-                Vector3 way = ToDanger(king), close = king.Position + Outward(new Vector2(across * 0.75f, 1.8f), way);
+                Vector3 way = ToDanger(king), close = king.Position + Outward(new Vector2(across * (king.Rides ? 1 : 0.75f), king.Rides ? RoundCart(king, way) : 1.8f), way);
                 Keep(close, close + king.Velocity * 0.6f, king.Heading, speed, way, Run, 0.7f, "Shielding");
                 return;
             }
@@ -146,6 +165,8 @@ namespace ProtectTheKing
                 at += new Vector2(Sway(0.09f, 4) * 1.1f, Sway(0.1f, 5) * 1.4f);
                 loose = 0.8f;
             }
+            at = Formed(at, king);
+            at.x = Fit(at.x);
             Vector3 way = king.Heading;
             Keep(king.Beside(at.x, at.y), king.Beside(at.x, at.y + speed * 0.6f), way, speed, Outward(at, way), Run, loose, doing);
         }
@@ -237,8 +258,8 @@ namespace ProtectTheKing
             int side = Mathf.Sin((place + 0.5f) * sector * Mathf.Deg2Rad) < 0 ? -1 : 1;
             for (int attempt = 0; attempt < 3; attempt++) // the one with the most room of three
             {
-                float angle = ((place + 0.5f) * sector + Random.Range(-0.34f, 0.34f) * Mathf.Min(sector, 100)) * Mathf.Deg2Rad, ahead = Mathf.Cos(angle) * Random.Range(5.5f, 11.5f);
-                float aside = Random.value < 0.12f ? Random.Range(1f, 4) : Random.Range(4f, Mathf.Sqrt(156 - ahead * ahead) + 0.5f);
+                float angle = ((place + 0.5f) * sector + Random.Range(-0.34f, 0.34f) * Mathf.Min(sector, 100)) * Mathf.Deg2Rad, ahead = Mathf.Cos(angle) * Random.Range(5.5f, 11.5f) * SpreadAlong;
+                float aside = Random.value < 0.12f ? Random.Range(1f, 4) : Random.Range(4f, Mathf.Sqrt(Mathf.Max(20, 156 - ahead * ahead)) + 0.5f) * SpreadAside;
                 hand = side;
                 Vector3 at = OffPath(path, king.PathIndex + Mathf.RoundToInt((ahead + speed * (time + 2.2f)) / 2), aside, out float room);
                 if (room < Mathf.Min(aside, 3.5f) - 0.4f) // no room beside the path: some way before or behind the others instead
@@ -366,7 +387,7 @@ namespace ProtectTheKing
 
         Guard OtherScout()
         {
-            foreach (var g in All) if (g != this && g.duty == Duty.Scout && g.OnDuty && g.opponent == null) return g;
+            foreach (var g in All) if (g != this && g.duty == Duty.Scout && !g.rides && g.OnDuty && g.opponent == null) return g;
             return null;
         }
 

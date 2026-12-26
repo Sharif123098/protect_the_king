@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace ProtectTheKing.EditorTools
+{
+    /// Plays the game by itself: starts it, does what Temp/ptk_play.txt says, and writes down what happens, every error and pictures.
+    /// One step in a line: the second, what to do, and with what. Play mode is left at "end".
+    [InitializeOnLoad]
+    static class PlayTest
+    {
+        const string Plan = "Temp/ptk_play.txt", Log = "Temp/ptk_play_log.txt", Running = "ptk_play_running";
+
+        static readonly StringBuilder log = new StringBuilder();
+        static readonly Dictionary<string, int> errors = new Dictionary<string, int>();
+        static List<(float at, string what, string with)> steps;
+        static float began, nextNote, slowest, sum;
+        static int frames, shots, done;
+        static Vector3 kingWas;
+
+        static PlayTest() { EditorApplication.update += Tick; }
+
+        [BridgeCommand("play")]
+        public static string Play()
+        {
+            if (EditorApplication.isPlaying) return "ERROR already playing";
+            for (int i = 0; i < EditorSceneManager.sceneCount; i++) if (EditorSceneManager.GetSceneAt(i).isDirty) return "ERROR unsaved changes in the scene";
+            File.Delete(Log);
+            SessionState.SetBool(Running, true);
+            EditorApplication.isPlaying = true;
+            return "started";
+        }
+
+        static void Tick()
+        {
+            if (!SessionState.GetBool(Running, false)) return;
+            if (!EditorApplication.isPlaying) { if (steps != null) Finish(); return; }
+            Application.runInBackground = true; // else it stands still while another window is in front
+            if (steps == null && (King.Instance == null || Time.timeSinceLevelLoad < 0.3f)) return;
+            if (steps == null) Begin();
+            try { Go(); } catch (Exception e) { Note("TEST FAILED " + e); Finish(); }
+        }
+
+        static void Begin()
+        {
+            Application.runInBackground = true;
+            Application.logMessageReceived += OnLog;
+            log.Clear(); errors.Clear();
+            steps = File.ReadAllLines(Plan).Where(l => l.Trim().Length > 0).Select(l => l.Trim().Split(' ')).Select(p => (float.Parse(p[0], CultureInfo.InvariantCulture), p[1], p.Length > 2 ? p[2] : "")).ToList();
+            began = Time.time;
+            nextNote = done = shots = frames = 0;
+            sum = slowest = 0;
+        }
+
+        static void OnLog(string words, string where, LogType type)
+        {
+            if (type == LogType.Log || type == LogType.Warning) return;
+            string key = words + "\n" + string.Join("\n", where.Split('\n').Take(4));
+            errors[key] = errors.TryGetValue(key, out int n) ? n + 1 : 1;
+        }
+
+        static void Note(string words) => log.AppendLine((Time.time - began).ToString("0.0", CultureInfo.InvariantCulture) + "  " + words);
+
+        static int lastFrame;
+
+        static void Go()
+        {
+            if (Time.frameCount == lastFrame) return;
+            lastFrame = Time.frameCount;
+            if (King.Instance == null || Camera.main == null) return; // the world is being loaded
+            float now = Time.time - began, ms = Time.unscaledDeltaTime * 1000;
+            frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
+            if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
+            Fights();
+            if (now >= nextNote) { nextNote = now + 4; Report(); }
+            while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
+        }
+
+        static void Do(string what, string with)
+        {
+            var arms = Arsenal.Instance;
+            var cart = ProtectTheKing.Cart.Instance;
+            switch (what)
+            {
+                case "end": Finish(); return;
+                case "shot": Shoot(with); return;
+                case "take": arms.Take((Weapon)Enum.Parse(typeof(Weapon), with)); break;
+                case "use": arms.Use(); break;
+                case "sit": cart.SitDown(); break;
+                case "happen": Note("begins: " + Happenings.Instance.Begin(with)); break;
+                case "launch": var part = with.Split(','); Note("attacks: " + Ambushes.Instance.Launch((Kind)Enum.Parse(typeof(Kind), part[0]), int.Parse(part[1]))); break;
+                case "sort": var kindOf = with.Split(','); Note("attack: " + Ambushes.Instance.Launch((Ambushes.Sort)Enum.Parse(typeof(Ambushes.Sort), kindOf[0]), float.Parse(kindOf[1], CultureInfo.InvariantCulture))); fightFrom = Time.time; fightOf = with; break;
+                case "heal": for (int i = Guard.Fallen.Count - 1; i >= 0; i--) Guard.Fallen[i].Life.Heal(999); foreach (var life in Life.All) life.Heal(999); break;
+                case "off": case "on": Switch(with, what == "on"); frames = 0; sum = slowest = 0; nextNote = Time.time - began + 4; break;
+                case "speed": Time.timeScale = float.Parse(with, CultureInfo.InvariantCulture); break;
+                case "look": var target = with == "enemy" ? Threat.Nearest(King.Instance.Position, 60, true)?.Position ?? King.Instance.Position : King.Instance.Position; Look(target + Vector3.up); break;
+                case "goto": // as after a defeat: the world is loaded anew and everybody stands at a resting place
+                    typeof(Journey).GetProperty("Began").SetValue(null, int.Parse(with));
+                    typeof(Journey).GetMethod("Reload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
+                    break;
+                case "follow": follow = with == "on"; break;
+                case "immortal": foreach (var life in Life.All) if (life.Who != Who.Guard) { bool kings = life.Who == Who.King; life.Softens = (d, f) => { if (kings) kingHurt += d; else myHurt += d; return 0; }; } break;
+                case "lose": King.Instance.GetComponent<Life>().TakeHit(9999, King.Instance.Position + Vector3.forward); break;
+                case "again": Note("lost: " + Journey.Over); Journey.Instance.TryAgain(); break;
+                case "kill": var guard = Guard.All.First(g => g.Duty.ToString() == with); guard.Life.TakeHit(9999, guard.Position + Vector3.forward); break;
+            }
+            Note(what + " " + with);
+        }
+
+        static readonly List<GameObject> hidden = new List<GameObject>();
+
+        /// Takes a part of the game away, to see what it costs.
+        static void Switch(string what, bool on)
+        {
+            if (on) { foreach (var go in hidden) go.SetActive(true); hidden.Clear(); }
+            else if (what == "Guards") foreach (var g in Guard.All.ToArray()) { hidden.Add(g.gameObject); g.gameObject.SetActive(false); }
+            foreach (var part in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude))
+                if (part.GetType().Name == what || (what == "Screen" && part is CommandScreen)) { if (part is CommandScreen) part.gameObject.SetActive(on); else part.enabled = on; }
+        }
+
+        static bool follow;
+        static float fightFrom;
+        static string fightOf;
+
+        /// How long a fight lasted and what it cost.
+        static void Fights()
+        {
+            if (fightOf == null) return;
+            bool over = Time.time > fightFrom + 12 && !Threat.All.Any(t => t.ScaresKing && !t.Hidden) && !Ambushes.Instance.Fighting;
+            if (!over) return;
+            Note("FIGHT " + fightOf + " took " + (Time.time - fightFrom).ToString("0") + " s, fallen " + Guard.Fallen.Count + ", guards at " + (Guard.All.Average(g => g.Life.Share) * 100).ToString("0") + "%, worst " + (Guard.All.Min(g => g.Life.Share) * 100).ToString("0") + "%, king hit for " + kingHurt.ToString("0") + ", commander for " + myHurt.ToString("0"));
+            fightOf = null;
+            kingHurt = myHurt = 0;
+        }
+
+        static float kingHurt, myHurt;
+
+        static void Look(Vector3 at)
+        {
+            var player = GameObject.FindWithTag("Player").transform;
+            player.rotation = Quaternion.LookRotation(Walker.Flat(at - player.position));
+        }
+
+        static void Report()
+        {
+            var king = King.Instance;
+            var path = RoyalPath.Instance;
+            var player = GameObject.FindWithTag("Player").transform;
+            if (follow && king != null && !(ProtectTheKing.Cart.Instance != null && ProtectTheKing.Cart.Instance.Seated) && (player.position - king.Position).sqrMagnitude > 100)
+            {
+                var body = player.GetComponent<CharacterController>();
+                body.enabled = false;
+                player.position = path[king.PathIndex - 3] + new Vector3(1.6f, 1.1f, 0);
+                body.enabled = true;
+                Look(king.Position);
+            }
+            string doing = string.Join(", ", Guard.All.GroupBy(g => g.Duty + ":" + g.Doing).Select(g => g.Count() + " " + g.Key));
+            float far = Guard.All.Count > 0 ? Guard.All.Max(g => Vector3.Distance(g.Position, king.Position)) : 0;
+            Note("king at " + king.PathIndex + "/" + path.Count + " " + king.State + " '" + king.Doing + "' moved " + Vector3.Distance(king.Position, kingWas).ToString("0.0") + " m, off the path " + Walker.Flat(king.Position - path[path.Nearest(king.Position)]).magnitude.ToString("0.0")
+                + " | " + Guard.Marching + " x" + Guard.MarchPace.ToString("0.00") + " | enemies " + Threat.All.Count(t => t.ScaresKing) + " | fallen " + Guard.Fallen.Count + ", farthest " + far.ToString("0") + " m | " + (sum / Mathf.Max(1, frames)).ToString("0.0") + " ms, slowest " + slowest.ToString("0") + "\n        " + doing);
+            kingWas = king.Position;
+            frames = 0; sum = slowest = 0;
+        }
+
+        /// me: what the commander sees. Otherwise from outside: front, side, back or above of the king; enemy.
+        static void Shoot(string from)
+        {
+            const int w = 960, h = 540;
+            var main = Camera.main;
+            var target = RenderTexture.GetTemporary(w, h, 24);
+            Vector3 at = main.transform.position;
+            var way = main.transform.rotation;
+            var king = King.Instance;
+            var player = GameObject.FindWithTag("Player").transform;
+            var hand = new[] { "Sword", "Arsenal" }.Select(n => main.transform.Find(n)).Where(t => t != null).ToArray();
+            if (from != "me")
+            {
+                Vector3 ahead = king.Heading, right = new Vector3(ahead.z, 0, -ahead.x), middle = king.Position + ahead * 1.2f + Vector3.up * 1.2f;
+                var enemy = from == "enemy" ? Threat.Nearest(king.Position, 50, true) : null;
+                if (enemy != null) middle = enemy.Position + Vector3.up;
+                Vector3 off = from == "front" ? ahead * 8 + right * 3 + Vector3.up * 1.2f : from == "side" ? right * 8 + Vector3.up * 1.2f : from == "above" ? -ahead * 7 + Vector3.up * 8 : from == "enemy" ? (king.Position - middle).normalized * 5 + Vector3.up * 1.2f : -ahead * 8 - right * 2 + Vector3.up * 1.6f;
+                main.transform.position = middle + off;
+                main.transform.LookAt(middle);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            var before = main.targetTexture;
+            main.targetTexture = target;
+            main.Render();
+            main.targetTexture = before;
+            main.transform.SetPositionAndRotation(at, way);
+            foreach (var t in hand) t.gameObject.SetActive(true);
+            RenderTexture.active = target;
+            var picture = new Texture2D(w, h, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            RenderTexture.active = null;
+            RenderTexture.ReleaseTemporary(target);
+            string file = "Temp/ptk_play_" + shots++.ToString("00") + "_" + from + ".jpg";
+            File.WriteAllBytes(file, picture.EncodeToJPG(88));
+            UnityEngine.Object.DestroyImmediate(picture);
+            Note("picture " + file);
+        }
+
+        static void Finish()
+        {
+            Application.logMessageReceived -= OnLog;
+            SessionState.SetBool(Running, false);
+            steps = null;
+            follow = false;
+            log.AppendLine("errors: " + errors.Values.Sum() + " of " + errors.Count + " kinds");
+            foreach (var pair in errors.OrderByDescending(p => p.Value).Take(12)) log.AppendLine("x" + pair.Value + " " + pair.Key);
+            Time.timeScale = 1;
+            File.WriteAllText(Log, log.ToString());
+            EditorApplication.isPlaying = false;
+        }
+    }
+}

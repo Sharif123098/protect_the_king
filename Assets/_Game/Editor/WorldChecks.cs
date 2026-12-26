@@ -16,7 +16,14 @@ namespace ProtectTheKing.EditorTools
         public static string Walk()
         {
             var player = GameObject.FindWithTag("Player");
+            if (Kit.Ground == null) Kit.Ground = Terrain.activeTerrain; // forgotten when scripts are compiled
             if (player != null) player.SetActive(false); // It would count as an obstacle at the start.
+            try { return WalkRoute(); }
+            finally { if (player != null) player.SetActive(true); }
+        }
+
+        static string WalkRoute()
+        {
             Physics.SyncTransforms();
             var log = new StringBuilder();
             int blocked = 0, steep = 0;
@@ -46,19 +53,27 @@ namespace ProtectTheKing.EditorTools
                 }
                 previous = hit.point.y;
             }
-            if (player != null) player.SetActive(true);
             return "walk: " + route.Count + " points, blocked " + blocked + ", too steep " + steep + ", steepest " + worst.ToString("0") + " degrees\n" + log;
         }
 
         /// Draws 1080p frames without a pause at 16 places along the route, as a running game does.
         /// Only nearby lamps are on, as NightLights does while playing.
         [BridgeCommand("speed")]
-        public static string Speed()
+        public static string Speed() => Measure(false);
+
+        /// The same with the patches of mist, which are drawn only while playing.
+        [BridgeCommand("speedmist")]
+        public static string SpeedWithMist() => Measure(true);
+
+        static string Measure(bool misty)
         {
+            var mist = Object.FindFirstObjectByType<MistField>();
             var camera = new GameObject("Speed Camera") { hideFlags = HideFlags.HideAndDontSave }.AddComponent<Camera>();
             var target = new RenderTexture(1920, 1080, 24);
             var pixel = new Texture2D(1, 1, TextureFormat.RGB24, false);
             var times = new List<(double ms, int index)>();
+            void Mist(UnityEngine.Rendering.ScriptableRenderContext context, Camera c) { if (c == camera) mist.DrawFor(c, 0); }
+            if (misty) UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Mist;
             float fog = RenderSettings.fogDensity;
             var lamps = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(l => l.type == LightType.Point && l.enabled).ToList();
             try
@@ -95,6 +110,7 @@ namespace ProtectTheKing.EditorTools
             }
             finally
             {
+                if (misty) UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Mist;
                 RenderSettings.fogDensity = fog;
                 foreach (var l in lamps) l.enabled = true;
                 RenderTexture.active = null;

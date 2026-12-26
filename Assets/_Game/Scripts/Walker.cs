@@ -40,6 +40,12 @@ namespace ProtectTheKing
             agent.acceleration = acceleration;
         }
 
+        /// Goes its way and leaves it to the others to step aside.
+        public void Yield(bool yields)
+        {
+            if (agent != null) agent.obstacleAvoidanceType = yields ? ObstacleAvoidanceType.MedQualityObstacleAvoidance : ObstacleAvoidanceType.NoObstacleAvoidance;
+        }
+
         /// Lies on the ground: walks nowhere and is in nobody's way. Or is up again.
         public void Lie(bool down)
         {

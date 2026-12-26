@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using Object = UnityEngine.Object;
+
+namespace ProtectTheKing.EditorTools
+{
+    /// Renders soldiers, horses, the cart and the commander's weapons to Temp, to check how they look. Works in a scene of its own.
+    static class FigureShots
+    {
+        const int W = 330, H = 330, Columns = 6;
+        const float Dt = 1 / 60f;
+
+        [BridgeCommand("figureshots")]
+        public static string Soldiers() => Render("Temp/ptk_figures.png", 24, 34, (i, put, eye, palette) =>
+        {
+            Duty[] kinds = { Duty.Archer, Duty.Gunner, Duty.Axeman };
+            var duty = kinds[i / 6 % 3];
+            int k = i % 6;
+            if (i >= 18) return Rider(k, put, eye, palette);
+            var go = put(duty.ToString());
+            var figure = go.AddComponent<Figure>();
+            figure.Setup(Role.Guard, duty, 11 + i / 6 * 2 + k % 2);
+            figure.Build(palette);
+            go.transform.rotation = Quaternion.Euler(0, k == 2 ? 10 : k == 3 ? 100 : 145 + k * 20, 0);
+            figure.LookAt(go.transform.position + go.transform.forward * 9 + Vector3.up * 1.3f);
+            for (float t = 0; t < 1.4f; t += Dt) { if (k < 2) go.transform.position += go.transform.forward * (1.6f * k * Dt); else figure.SetStance(Stance.Wary); figure.Rehearse(Dt); }
+            if (k >= 3)
+            {
+                var gesture = duty == Duty.Axeman ? Gesture.Attack : k == 5 && duty == Duty.Gunner ? Gesture.Reload : Gesture.Shoot;
+                figure.Play(gesture);
+                float until = duty == Duty.Axeman ? 0.2f + (k - 3) * 0.17f : gesture == Gesture.Reload ? 1.2f : k == 3 ? 0.88f : k == 4 ? 0.9f : 1.05f;
+                for (float t = 0; t < until; t += Dt) figure.Rehearse(Dt);
+            }
+            Aim(eye, go.transform.position + Vector3.up * 1.05f, 4.1f, 0.35f);
+            return null;
+        });
+
+        static string Rider(int k, Func<string, GameObject> put, Camera eye, Material[] palette)
+        {
+            var go = put("Rider");
+            var figure = go.AddComponent<Figure>();
+            figure.Setup(Role.Guard, Duty.Rider, 17 + k % 2);
+            figure.Build(palette);
+            var child = put("Horse");
+            child.transform.SetParent(go.transform, false);
+            var horse = child.AddComponent<Horse>();
+            horse.Setup(k % 4, true);
+            horse.Build(palette[0]);
+            go.transform.rotation = Quaternion.Euler(0, k == 1 ? 180 : k == 5 ? 20 : 95 + k * 14, 0);
+            float speed = new[] { 0, 1.5f, 3.4f, 8, 8, 1.5f }[k];
+            figure.Sit(horse.Seat, true);
+            if (k == 4) figure.SetStance(Stance.Wary);
+            for (float t = 0; t < 1.7f + k * 0.07f; t += Dt)
+            {
+                if (k == 4 && Mathf.Abs(t - 1.62f) < Dt / 2) figure.Play(Gesture.Attack);
+                go.transform.position += go.transform.forward * (speed * Dt);
+                horse.Rehearse(Dt); figure.Sit(horse.Seat, true); figure.Rehearse(Dt);
+            }
+            Aim(eye, go.transform.position + Vector3.up * 1.4f, 7.2f, 0.7f);
+            return null;
+        }
+
+        [BridgeCommand("cartshots")]
+        public static string Cart() => Render("Temp/ptk_cart.png", 12, 40, (i, put, eye, palette) =>
+        {
+            if (i >= 6)
+            {
+                var camera = put("Head").transform;
+                camera.position = new Vector3(0, 1.7f, 0);
+                Sword.Build(camera, palette[0]);
+                Arsenal.Build(camera);
+                camera.Find("Sword").gameObject.SetActive(false);
+                var arms = camera.GetComponentInChildren<Arsenal>();
+                if (i < 9) arms.Rehearse(Weapon.Bow, i == 6 ? 0 : 1, 1, i == 8 ? 1 : 0); else arms.Rehearse(Weapon.Gun, 0, i == 11 ? 0.5f : 1, i == 10 ? 1 : 0);
+                eye.transform.SetPositionAndRotation(camera.position, Quaternion.identity);
+                eye.fieldOfView = 60;
+                return null;
+            }
+            var king = put("King");
+            var figure = king.AddComponent<Figure>();
+            figure.Setup(Role.King, Duty.Shield, 0);
+            figure.Build(palette);
+            var cart = put("Cart").AddComponent<ProtectTheKing.Cart>();
+            cart.Build(palette, 0);
+            figure.Sit(CartBody.KingSeat, false);
+            if (i == 5) figure.SetStance(Stance.Crouched);
+            for (float t = 0; t < 1.5f; t += Dt) figure.Rehearse(Dt);
+            float turn = new[] { 215f, 90, 20, 150, 300, 200 }[i];
+            var way = Quaternion.Euler(0, turn, 0) * Vector3.forward;
+            bool near = i >= 4;
+            var at = new Vector3(0, near ? 1.4f : 1.1f, near ? -0.3f : 1.1f);
+            eye.fieldOfView = near ? 30 : 40;
+            eye.transform.position = at - way * (near ? 4.4f : 7.4f) + Vector3.up * 1.5f;
+            eye.transform.LookAt(at);
+            if (i == 3) { eye.transform.SetPositionAndRotation(CartBody.GuestSeat + Vector3.up * 0.74f, Quaternion.Euler(8, -12, 0)); eye.fieldOfView = 70; }
+            return null;
+        });
+
+        static void Aim(Camera eye, Vector3 at, float far, float up) { eye.transform.position = at + new Vector3(0, up, -far); eye.transform.LookAt(at); }
+
+        static string Render(string file, int count, float angle, Func<int, Func<string, GameObject>, Camera, Material[], string> stage)
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            var target = new RenderTexture(W, H, 24);
+            int rows = (count + Columns - 1) / Columns, most = 0;
+            var sheet = new Texture2D(W * Columns, H * rows, TextureFormat.RGB24, false);
+            var before = new Dictionary<string, Mesh>(Figure.Meshes);
+            Figure.Meshes.Clear();
+            var palette = Figure.MakePalette(out var texture);
+            var made = new List<GameObject>();
+            bool fog = RenderSettings.fog, async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            try
+            {
+                GameObject Put(string name) { var go = new GameObject(name); EditorSceneManager.MoveGameObjectToScene(go, scene); made.Add(go); return go; }
+                var camera = Put("Eye").AddComponent<Camera>();
+                camera.scene = scene; camera.enabled = false; camera.targetTexture = target; camera.nearClipPlane = 0.05f; camera.farClipPlane = 60;
+                camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(0.2f, 0.23f, 0.27f);
+                camera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
+                foreach (var (turn, strong) in new[] { (Quaternion.Euler(38, 30, 0), 1.7f), (Quaternion.Euler(20, -70, 0), 0.8f) })
+                {
+                    var light = Put("Light").AddComponent<Light>();
+                    light.type = LightType.Directional; light.intensity = strong; light.transform.rotation = turn;
+                }
+                made.Clear();
+                Unsupported.SetRenderSettingsUseFogNoDirty(false);
+                for (int i = 0; i < count; i++)
+                {
+                    camera.fieldOfView = angle;
+                    stage(i, Put, camera, palette);
+                    camera.Render();
+                    RenderTexture.active = target;
+                    sheet.ReadPixels(new Rect(0, 0, W, H), i % Columns * W, (rows - 1 - i / Columns) * H);
+                    RenderTexture.active = null;
+                    foreach (var go in made) if (go != null) Object.DestroyImmediate(go);
+                    made.Clear();
+                }
+                sheet.Apply();
+                File.WriteAllBytes(file, sheet.EncodeToPNG());
+                var sizes = "";
+                foreach (var mesh in Figure.Meshes) { most = Mathf.Max(most, mesh.Value.vertexCount); if (!mesh.Key.StartsWith("Guard") || mesh.Key.Contains("1")) sizes += ", " + mesh.Key + " " + mesh.Value.vertexCount; }
+                return "saved " + file + ", points" + sizes;
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = async;
+                Unsupported.SetRenderSettingsUseFogNoDirty(fog);
+                RenderTexture.active = null;
+                EditorSceneManager.ClosePreviewScene(scene);
+                foreach (var mesh in Figure.Meshes.Values) Object.DestroyImmediate(mesh);
+                Figure.Meshes.Clear();
+                foreach (var pair in before) Figure.Meshes[pair.Key] = pair.Value;
+                foreach (var one in palette) Object.DestroyImmediate(one);
+                Object.DestroyImmediate(texture);
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(sheet);
+            }
+        }
+    }
+}

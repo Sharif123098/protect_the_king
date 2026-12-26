@@ -20,7 +20,7 @@ namespace ProtectTheKing
         public ZombieRig() : base(new Measures
         {
             hips = 1.07f, low = 0.13f, high = 0.2f, upper = 0.29f, fore = 0.27f, palm = 0.085f, thigh = 0.42f, shin = 0.41f, sole = 0.15f,
-            shoulder = new Vector3(0.175f, 0.185f, 0), leg = new Vector3(0.085f, -0.02f, 0),
+            shoulder = new Vector3(0.158f, 0.18f, 0), leg = new Vector3(0.085f, -0.02f, 0),
             neck = new Vector3(0, 0.235f, 0), nape = new Vector3(0, 0.045f, 0.012f), head = new Vector3(0, 0.045f, 0.012f), jaw = new Vector3(0, 0.022f, 0.008f),
             hair = new Vector3(0, 0.14f, -0.05f), hairOn = Head
         }) => Fate(1);
@@ -33,7 +33,7 @@ namespace ProtectTheKing
             bone = Head;
             var right = V(0.029f, 0.081f, 0.076f);
             places = variant % 10 == 5 || variant % 10 == 7 ? new[] { right } : new[] { V(-0.029f, 0.081f, 0.076f), right };
-            size = 0.0062f;
+            size = 0.0052f;
             colour = variant % Looks == Drowned ? new Color(0.55f, 0.95f, 1) : new Color(0.8f, 1, 0.55f);
         }
 
@@ -60,7 +60,7 @@ namespace ProtectTheKing
             Ink skin = look == Bloated ? Ink.Lichen : look == Drowned ? Ink.Shroud : other ? Ink.BruisedFlesh : Ink.PaleFlesh, rot = look == Drowned || look == Bloated ? Ink.BruisedFlesh : Ink.DarkHide;
             Ink shirt = look == Soldier ? other ? Ink.DeepBlue : Ink.DeepRed : look == Drowned ? other ? Ink.DeepShroud : Ink.Bone : look == Bloated ? other ? Ink.Leather : Ink.Sack : other ? Ink.DeepMoss : Ink.Umber;
             Ink legs = look == Soldier ? Ink.Rag : look == Bloated ? Ink.DarkRag : other ? Ink.Rag : Ink.Hide;
-            s.Tone = -0.09f;
+            s.Tone = look == Soldier ? -0.2f : -0.12f;
             Body(s, look, other, skin, shirt, legs);
             for (int limb = 0; limb < (look == Torso ? 2 : 4); limb++)
                 if (limb < 2) ArmShape(s, limb, look, look == Peasant && other && limb == ArmL, skin, rot, shirt); else LegShape(s, limb, look, skin, rot, look == Drowned ? shirt : legs);
@@ -94,9 +94,9 @@ namespace ProtectTheKing
             rings[n++] = new Ring(1.25f, 0.118f, 0.08f, 0.076f, 0, -0.05f);
             rings[n++] = new Ring(1.32f, 0.132f, 0.1f, 0.086f);
             rings[n++] = new Ring(1.4f, 0.148f, 0.112f, 0.096f, 0, 0.03f);
-            rings[n++] = new Ring(1.48f, 0.156f, 0.11f, 0.1f);
-            rings[n++] = new Ring(1.55f, 0.16f, 0.094f, 0.096f, 0, 0.04f);
-            rings[n++] = new Ring(1.6f, 0.14f, 0.074f, 0.084f);
+            rings[n++] = new Ring(1.48f, 0.16f, 0.11f, 0.1f);
+            rings[n++] = new Ring(1.55f, 0.173f, 0.092f, 0.096f, 0, 0.04f);
+            rings[n++] = new Ring(1.6f, 0.158f, 0.07f, 0.084f);
             rings[n++] = new Ring(1.635f, 0.082f, 0.056f, 0.066f, 0, 0.05f);
             rings[n++] = new Ring(1.655f, 0.052f, 0.044f, 0.052f, 0, -0.2f);
             rings[n] = new Ring(1.66f, 0.01f, 0.01f, 0.01f, 0, -0.2f);
@@ -106,7 +106,7 @@ namespace ProtectTheKing
             for (int side = -1; side <= 1; side += 2) s.Rod(V(side * 0.022f, 1.63f, 0.046f), V(side * 0.042f, 1.76f, 0.022f), 0.009f, 0.009f, skin, 4, 0.05f);
 
             // The shirt has holes: what is below should not be seen.
-            if (look != Drowned)
+            if (look != Drowned && look != Soldier)
             {
                 float x = other ? 0.07f : -0.07f;
                 s.Ball(V(x, 1.42f, 0.082f), V(0.062f, 0.085f, 0.04f), skin, -90, 9, 5, -0.12f);
@@ -155,6 +155,8 @@ namespace ProtectTheKing
             System.Func<Vector3, (int, int, float)> with = p => (p.x < 0 ? First(LegL) : First(LegR), Hips, Mathf.Clamp(Mathf.Max(Part(0.86f, 1.02f, p.y), 0.5f - Mathf.Abs(p.x) * 6), 0, 1));
             s.Bones = with;
             s.Loft(16, cloth, new[] { new Ring(0.68f, 0.185f, 0.15f, 0.17f, 0, -0.25f, 0.1f), new Ring(0.8f, 0.175f, 0.135f, 0.155f, 0, -0.1f, 0.08f), new Ring(0.92f, 0.16f, 0.115f, 0.132f, 0, -0.04f, 0.05f), new Ring(1.03f, 0.145f, 0.1f, 0.115f, 0, 0, 0.02f), new Ring(1.12f, 0.135f, 0.092f, 0.1f) }, true, 8, 2, p => new Vector4(0, 0, 0, Stain(p) - 0.5f * Part(0.9f, 0.65f, p.y)), Ink.DeepShroud);
+            // The tatters below go with the shins.
+            s.Bones = p => (First(p.x < 0 ? LegL : LegR), First(p.x < 0 ? LegL : LegR) + 1, Part(0.72f, 0.56f, p.y));
             int strips = s.Fine ? 17 : 8;
             for (int i = 0; i < strips; i++)
             {
@@ -211,6 +213,10 @@ namespace ProtectTheKing
             s.Bones = Along(limb);
             Ring O(float y, float r, float shade = 0, float back = 1) => new Ring(y, r * k, r * k, r * k * back, 0, shade);
             s.Loft(9, bare ? skin : shirt, Upward(O(t + 0.034f, 0.012f), O(t + 0.022f, 0.044f), O(t - 0.03f, 0.057f, 0.04f), O(t - 0.11f, 0.05f), O(t - 0.2f, 0.044f, -0.05f), O(j + 0.02f, 0.042f), O(j - 0.03f, 0.043f, -0.04f), O(j - 0.05f, 0.03f, -0.3f)), false, 0, 2, p => new Vector4(0, 0, 0, Stain(p + top)));
+            // Between arm and trunk, so that nothing gapes when it reaches out.
+            s.Bones = _ => (Chest, first, 0.5f);
+            s.Ball(V(side * -0.012f, t - 0.004f, 0), V(0.062f, 0.05f, 0.06f) * k, bare ? skin : shirt, -90, 8, 5, -0.02f);
+            s.Bones = Along(limb);
             int tatters = s.Fine ? 6 : 3;
             for (int i = 0; i < tatters; i++)
             {
@@ -313,10 +319,10 @@ namespace ProtectTheKing
             s.On(Head);
             s.At(at);
             Ring O(float y, float x, float front, float back, float shade = 0) => new Ring(y, x * k, front, back * (0.5f + 0.5f * k), 0, shade);
-            s.Loft(14, face, new[] { O(-0.012f, 0.026f, 0.05f, 0.035f, -0.3f), O(0.008f, 0.044f, 0.074f, 0.06f, -0.1f), O(0.034f, 0.054f, 0.08f, 0.084f, -0.02f), O(0.058f, 0.064f, 0.081f, 0.096f, 0.08f), O(0.081f, 0.061f, 0.072f, 0.104f, -0.08f), O(0.106f, 0.067f, 0.088f, 0.11f, 0.1f), O(0.145f, 0.07f, 0.083f, 0.112f), O(0.185f, 0.06f, 0.063f, 0.095f), O(0.213f, 0.037f, 0.036f, 0.06f), new Ring(0.224f, 0.0005f, 0.0005f, 0.0005f, -0.015f) }, false, 0, 2.25f, p =>
+            s.Loft(14, face, new[] { O(-0.012f, 0.026f, 0.05f, 0.035f, -0.3f), O(0.008f, 0.044f, 0.074f, 0.06f, -0.1f), O(0.034f, 0.054f, 0.08f, 0.084f, -0.02f), O(0.058f, 0.064f, 0.081f, 0.096f, 0.08f), O(0.081f, 0.061f, 0.072f, 0.104f, -0.08f), O(0.106f, 0.067f, 0.088f, 0.11f, 0.1f), O(0.14f, 0.069f, 0.08f, 0.112f), O(0.175f, 0.058f, 0.058f, 0.094f), O(0.2f, 0.036f, 0.033f, 0.06f), new Ring(0.209f, 0.0005f, 0.0005f, 0.0005f, -0.015f) }, false, 0, 2.25f, p =>
             {
                 float x = Mathf.Abs(p.x), front = p.z > 0 ? 1 : 0, socket = front * Part(0.024f, 0.004f, Mathf.Abs(p.y - 0.081f)) * Part(0.026f, 0.006f, Mathf.Abs(x - 0.029f)), cheek = front * Part(0.024f, 0, Mathf.Abs(p.y - 0.034f)) * Part(0.018f, 0.045f, x) * (look == Bloated ? -0.5f : 1);
-                return new Vector4(-Mathf.Sign(p.x) * 0.01f * cheek, 0, -0.016f * socket, -0.4f * socket - 0.2f * Mathf.Max(0, cheek) + (bare ? 0.3f : 0.6f) * Stain(p + at));
+                return new Vector4(-Mathf.Sign(p.x) * 0.01f * cheek, 0, -0.016f * socket, -0.4f * socket - 0.2f * Mathf.Max(0, cheek) + (bare ? 0.6f : 1.05f) * Stain((p + at) * 1.5f));
             });
             for (int side = -1; side <= 1; side += 2)
             {
@@ -367,7 +373,7 @@ namespace ProtectTheKing
             float top = Place(Hair).y;
             s.Group = 10;
             s.Bones = p => (Head, Hair, Part(top - 0.01f, top - 0.16f, p.y) * 0.9f);
-            if (woman) s.Ball(head + V(0, 0.115f, -0.018f), V(0.081f, 0.118f, 0.108f), hair, 8, 12, 5, -0.12f);
+            if (woman) s.Ball(head + V(0, 0.115f, -0.018f), V(0.081f, 0.118f, 0.108f), hair, -12, 12, 6, -0.12f);
             int strands = woman ? s.Fine ? 30 : 12 : s.Fine ? 15 : 7;
             for (int i = 0; i < strands; i++)
             {
@@ -375,7 +381,7 @@ namespace ProtectTheKing
                 bool face = cos > 0.72f;
                 if (woman && face && Mathf.Abs(sin) < 0.18f) continue; // one eye looks out between them
                 float length = woman ? face ? R(0.16f, 0.3f) : R(0.36f, 0.56f) : R(0.05f, 0.15f), broad = woman ? s.Fine ? 0.017f : 0.036f : 0.014f;
-                Vector3 root = head + V(sin * 0.04f, 0.208f, cos * 0.045f - 0.018f), half = V(cos, 0, -sin) * broad, over = head + V(sin * 0.081f, 0.115f, cos * (cos > 0 ? 0.099f : 0.112f) - 0.012f), end = over + V(sin * 0.02f, -length, cos * 0.012f);
+                Vector3 root = head + V(sin * 0.042f, 0.197f, cos * 0.045f - 0.018f), half = V(cos, 0, -sin) * broad, over = head + V(sin * 0.081f, 0.115f, cos * (cos > 0 ? 0.099f : 0.112f) - 0.012f), end = over + V(sin * 0.02f, -length, cos * 0.012f);
                 foreach (int seen in new[] { 1, -1 }) s.Facet(V(sin, 0.4f, cos) * seen, hair, -0.12f, root - half * 0.5f, root + half * 0.5f, over + half, over - half);
                 Shred(s, over - half, over + half, end, hair, R(-0.18f, -0.04f), V(sin, 0, cos));
             }
@@ -390,8 +396,13 @@ namespace ProtectTheKing
             {
                 s.On(Head);
                 s.At(head + V(0.004f, 0, -0.004f), Quaternion.Euler(-4, 0, 7));
-                s.Loft(12, Ink.Rust, new[] { new Ring(0.098f, 0.08f, 0.1f, 0.122f, 0, -0.1f), new Ring(0.115f, 0.082f, 0.102f, 0.124f, 0, 0.05f), new Ring(0.16f, 0.077f, 0.092f, 0.116f), new Ring(0.205f, 0.054f, 0.062f, 0.082f, 0, 0.05f), new Ring(0.236f, 0.02f, 0.022f, 0.03f, -0.008f), new Ring(0.25f, 0.0005f, 0.0005f, 0.0005f, -0.01f) }, true, 0, 2, p => new Vector4(0, 0, p.x > 0.02f && p.z < 0 ? 0.018f * Part(0.12f, 0.19f, p.y) : 0, 1.1f * Stain(p * 1.6f)), Ink.Iron);
-                s.Loft(12, Ink.Iron, new[] { new Ring(0.094f, 0.083f, 0.103f, 0.125f), new Ring(0.106f, 0.088f, 0.108f, 0.13f, 0, 0.1f), new Ring(0.118f, 0.083f, 0.103f, 0.125f) });
+                s.Loft(12, Ink.Iron, new[] { new Ring(0.096f, 0.083f, 0.103f, 0.127f, 0, -0.1f), new Ring(0.115f, 0.085f, 0.104f, 0.129f, 0, 0.05f), new Ring(0.16f, 0.084f, 0.099f, 0.13f), new Ring(0.2f, 0.068f, 0.076f, 0.106f, 0, 0.05f), new Ring(0.226f, 0.034f, 0.038f, 0.052f, -0.008f), new Ring(0.236f, 0.0005f, 0.0005f, 0.0005f, -0.01f) }, true, 0, 2, p => new Vector4(0, 0, p.x > 0.02f && p.z < 0 ? 0.01f * Part(0.12f, 0.19f, p.y) : 0, 1.1f * Stain(p * 1.6f)), Ink.Rust);
+                for (int side = -1; side <= 1; side += 2) // a crest, and what is left of the cheek pieces
+                {
+                    s.Rod(V(0, 0.238f, -0.015f), side < 0 ? V(0, 0.12f, 0.108f) : V(0, 0.12f, -0.133f), 0.011f, 0.009f, Ink.Rust, 5);
+                    if (side < 0) s.Box(V(side * 0.077f, 0.052f, 0.03f), V(0.007f, 0.09f, 0.06f), Ink.Iron, Quaternion.Euler(0, side * -18, side * 6), -0.05f, 1.2f);
+                }
+                s.Loft(12, Ink.Rust, new[] { new Ring(0.092f, 0.087f, 0.107f, 0.131f), new Ring(0.104f, 0.092f, 0.112f, 0.136f, 0, 0.1f), new Ring(0.116f, 0.087f, 0.107f, 0.131f) });
                 s.Box(V(0, 0.077f, 0.104f), V(0.016f, 0.064f, 0.008f), Ink.Iron, Quaternion.Euler(4, 0, -3)); // nose guard
                 // Mail hangs down to the neck, torn on one side.
                 s.Bones = p => (Head, Nape, Part(head.y + 0.06f, head.y - 0.05f, p.y));
@@ -408,8 +419,8 @@ namespace ProtectTheKing
             s.Loft(14, Ink.Mail, new[] { new Ring(1.06f, 0.157f, 0.115f, 0.122f, 0, -0.25f, 0.03f), new Ring(1.13f, 0.15f, 0.108f, 0.114f, 0, -0.1f, 0.02f), new Ring(1.22f, 0.137f, 0.098f, 0.098f), new Ring(1.3f, 0.145f, 0.108f, 0.1f, 0, 0.05f) }, true, 0, 2.2f, p => new Vector4(0, -0.05f * Mathf.Abs(Mathf.Sin(p.x * 23 + p.z * 11)) * Part(1.12f, 1.05f, p.y), 0, 0.12f * Mathf.Sin(p.y * 190) + Stain(p)));
             float x = other ? -1 : 1;
             s.On(Chest);
-            s.At(V(x * 0.012f, 0, 0), Quaternion.Euler(0, 0, x * -3));
-            s.Loft(12, Ink.Rust, new[] { new Ring(1.29f, 0.142f, 0.118f, 0.02f, 0, -0.1f, 0, 95), new Ring(1.36f, 0.155f, 0.134f, 0.02f, 0, 0.05f, 0, 95), new Ring(1.45f, 0.164f, 0.136f, 0.02f, 0, 0, 0, 95), new Ring(1.53f, 0.158f, 0.118f, 0.02f, 0, 0.05f, 0, 95), new Ring(1.585f, 0.12f, 0.09f, 0.02f, 0, -0.05f, 0, 95) }, true, 0, 2.2f, p => new Vector4(0, 0, 0, Stain(p * 1.7f) * 1.2f), Ink.Iron);
+            s.At(V(x * 0.012f, 0, 0), Quaternion.Euler(0, 180, x * 3)); // drawn as a back, worn in front
+            s.Loft(12, Ink.Rust, new[] { new Ring(1.27f, 0.148f, 0.02f, 0.12f, 0, -0.1f, 0, 80), new Ring(1.35f, 0.161f, 0.02f, 0.138f, 0, 0.05f, 0, 80), new Ring(1.45f, 0.17f, 0.02f, 0.14f, 0, 0, 0, 82), new Ring(1.53f, 0.166f, 0.02f, 0.12f, 0, 0.05f, 0, 90), new Ring(1.58f, 0.12f, 0.02f, 0.09f, 0, -0.05f, 0, 105) }, true, 0, 2.2f, p => new Vector4(0, 0, 0, Stain(p * 1.7f) * 1.2f), Ink.Iron);
             s.AtFeet();
             // A shoulder plate on one side only.
             int arm = First(other ? ArmL : ArmR);
@@ -418,7 +429,7 @@ namespace ProtectTheKing
             for (int i = 0; i < 2; i++) s.Ball(shoulder + V(x * 0.008f, -0.022f - i * 0.05f, 0), V(0.072f - i * 0.008f, 0.066f, 0.076f - i * 0.006f), i == 0 ? Ink.Rust : Ink.Iron, 12, 9, 3, 0, Quaternion.Euler(0, 0, x * -24));
             // The arrow.
             s.On(Chest);
-            Vector3 wound = V(-x * 0.055f, 1.5f, 0.09f), way = V(-x * 0.32f, 0.3f, 1).normalized, end = wound + way * 0.3f;
+            Vector3 wound = V(-x * 0.055f, 1.5f, 0.118f), way = V(-x * 0.32f, 0.3f, 1).normalized, end = wound + way * 0.3f;
             s.Rod(wound, end, 0.0065f, 0.0065f, Ink.Wood, 5, 0.1f);
             for (int i = 0; i < 3; i++) { var up = Quaternion.AngleAxis(i * 120, way) * Vector3.Cross(way, Vector3.right).normalized * 0.026f; foreach (int face in new[] { 1, -1 }) s.Facet(Vector3.Cross(up, way) * face, Ink.Bone, 0, end - way * 0.085f, end - way * 0.07f + up, end - way * 0.008f + up, end); }
             s.Ball(wound, V(0.026f, 0.028f, 0.016f), Ink.Gore, -90, 6, 4);
@@ -505,7 +516,7 @@ namespace ProtectTheKing
             var p = new Pose
             {
                 gaze = 0.85f,
-                hips = V(-0.045f * over + 0.012f * breath * still, 0.89f - 0.012f * moving - 0.06f * dip - 0.05f * run + 0.035f * Mathf.Cos(round * 2 + 0.8f) * run, -0.04f - 0.0013f * low - 0.02f * push),
+                hips = V(-0.045f * over + 0.012f * breath * still, 0.918f - 0.016f * moving - 0.06f * dip - 0.05f * run + 0.035f * Mathf.Cos(round * 2 + 0.8f) * run, -0.04f - 0.0013f * low - 0.02f * push),
                 hipTurn = V(4 + 0.35f * low + 3 * push, 10 * forth + 7 * bad * dip, 4 * over - bad * 7 * dip),
                 chestTurn = V(low + 9 * dip + 1.5f * breath + 6 * push + 3 * jerk.at, -12 * forth + 18 * jerk.at, aside * (1 - 0.5f * run) - 6 * over + bad * 9 * dip + 8 * jerk.at),
                 head = V(hunch + 7 * dip + nod.at * 0.5f, 5 * Mathf.Sin(clock * 0.5f + seed), droop * (1 - 0.5f * run) + nod.at),
@@ -732,7 +743,7 @@ namespace ProtectTheKing
                 p.gaze *= 1 - flat;
                 p.head = Vector3.Lerp(p.head, V(4, 50 * x, 0), flat); p.loose = flat;
                 p.jaw = Mathf.Lerp(p.jaw, 22, flat);
-                for (int i = 0; i < 2; i++) Arm(ref p, i == 0 ? -1 : 1, Side(i) == fell ? new Limb(Side(i) * 0.24f, -0.02f, 0.6f, Side(i), 0.5f, 0, 0, 14) : new Limb(Side(i) * 0.42f, -0.02f, 0.12f, Side(i), 0.5f, 0.2f, 6, 26), flat);
+                for (int i = 0; i < 2; i++) Arm(ref p, i == 0 ? -1 : 1, Side(i) == fell ? new Limb(Side(i) * 0.24f, -0.02f, 0.6f, Side(i), 0.5f, 0, 0, 14) : new Limb(Side(i) * 0.42f, -0.04f, 0.2f, Side(i), 0.05f, 0.4f, 6, 26), flat);
                 return;
             }
             float reel = Bump(0, 0.14f, 0.2f, 0.38f, f), knees = Ease(0.14f, 0.42f, f), lies = Ease(0.42f, 0.74f, f), jolt = Bump(0.7f, 0.75f, 0.75f, 0.86f, f), gone = Ease(0.36f, 0.68f, f);
@@ -740,10 +751,10 @@ namespace ProtectTheKing
             p.jaw = Mathf.Lerp(p.jaw, 30, Ease(0, 0.2f, f));
             if (onBack)
             {
-                p.hips = Vector3.Lerp(p.hips + V(0, 0, -0.08f) * reel, V(0.03f * x, 0.5f, -0.3f), knees);
+                p.hips = Vector3.Lerp(p.hips + V(0, 0, -0.08f) * reel, V(0.03f * x, 0.62f, -0.44f), knees);
                 p.hips = Vector3.Lerp(p.hips, V(0.04f * x, 0.115f + 0.02f * jolt, -0.38f), lies);
-                p.hipTurn = Vector3.Lerp(Vector3.Lerp(p.hipTurn, V(-28, 8 * x, 5 * x), knees), V(-86, 4 * x, 0), lies);
-                p.chestTurn = Vector3.Lerp(Vector3.Lerp(p.chestTurn + V(-20, 20 * x, 0) * reel, V(-14, 16 * x, 9 * x), knees), V(-87 + 7 * jolt, -8 * x, 0), lies);
+                p.hipTurn = Vector3.Lerp(Vector3.Lerp(p.hipTurn, V(-46, 8 * x, 5 * x), knees), V(-86, 4 * x, 0), lies);
+                p.chestTurn = Vector3.Lerp(Vector3.Lerp(p.chestTurn + V(-20, 20 * x, 0) * reel, V(-38, 16 * x, 9 * x), knees), V(-87 + 7 * jolt, -8 * x, 0), lies);
                 p.head = Vector3.Lerp(p.head, V(8 - 14 * jolt, 38 * x, 10 * x), lies); p.loose = lies;
                 p.legL.To(new Limb(-0.16f, -0.02f, x > 0 ? 0.42f : 0.76f, -0.5f, 1, 0.2f, 46, 0), gone);
                 p.legR.To(new Limb(0.2f, -0.02f, x > 0 ? 0.76f : 0.5f, 0.6f, 1, 0.2f, 46, 0), gone);

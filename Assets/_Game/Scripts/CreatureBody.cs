@@ -106,6 +106,8 @@ namespace ProtectTheKing
         public Vector3 Head => head != null ? head.position : transform.position + Vector3.up;
         public CreatureMood Mood { get; set; }
 
+        public Material Skin => skin.sharedMaterial;
+
         CreatureRig Rig => rig ??= Wake();
         public float ImpactTime(CreatureMove move) => Rig.Impact(move);
         public float Length(CreatureMove move) => Rig.Length(move);

@@ -879,6 +879,7 @@ namespace ProtectTheKing
 
             // Never through his own back.
             float pitch = Mathf.Max(cloakPitch.at, leanOf + (sits ? astride ? 16 : 4 : 1)), hem = Mathf.Max(hemPitch.at, sits ? astride ? 42 : 78 : 2);
+            if (sits && !astride) { pitch = leanOf + 2; hem = -88; } // tucked in on the bench
             var cloak = Quaternion.Euler(pitch, chestYaw * 0.7f + p.spine.y * 0.6f, cloakRoll.at * 0.6f);
             var end = Quaternion.Euler(hem, chestYaw * 0.35f, cloakRoll.at);
             if (fallen > 0) { float k = Ease(0.3f, 0.8f, fallen); cloak = Quaternion.Slerp(cloak, chestTurn, k); end = Quaternion.Slerp(end, Quaternion.Euler(-88, 0, 0) * Quaternion.Euler(0, 6 * flip, 0), k); }

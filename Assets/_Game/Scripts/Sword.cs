@@ -31,6 +31,7 @@ namespace ProtectTheKing
             Ready = new Pose(0.32f, -0.27f, 0.56f, new Vector3(0.24f, 0.68f, 0.6f), new Vector3(-0.35f, -0.5f, 0.6f)),
             Easy = new Pose(0.38f, -0.35f, 0.56f, new Vector3(0.26f, 0.5f, 0.8f), new Vector3(-0.3f, -0.8f, 0.4f)),
             Low = new Pose(0.36f, -0.58f, 0.5f, new Vector3(-0.1f, -0.25f, 0.95f), new Vector3(-0.3f, -0.9f, -0.2f)),
+            Away = new Pose(0.42f, -1.0f, 0.36f, new Vector3(-0.1f, -0.1f, 0.95f), new Vector3(-0.3f, -0.9f, -0.2f)),
             Guard = new Pose(0.27f, -0.17f, 0.52f, new Vector3(-0.86f, 0.44f, 0.22f), new Vector3(0.3f, 0.75f, 0.6f)),
             Bump = new Pose(0.31f, -0.2f, 0.42f, new Vector3(-0.78f, 0.6f, 0.02f), new Vector3(0.4f, 0.6f, 0.6f));
 
@@ -65,6 +66,9 @@ namespace ProtectTheKing
 
         public bool Striking => stroke != null;
         public bool Blocking { get; private set; }
+        /// In his hand, or put away for bow and gun.
+        public bool Drawn { get => drawn; set { drawn = value; if (!value) { Block(false); stroke = null; wants = false; } } }
+        bool drawn = true, seen = true;
 
         Transform eye;
         CharacterController body;
@@ -137,7 +141,7 @@ namespace ProtectTheKing
         {
             bool wheel = commander != null && commander.WheelOpen, closed = wheel || wheelBefore;
             wheelBefore = wheel;
-            if (closed || !Able || Time.timeScale == 0) { wants = false; if (closed || !Able) Block(false); return; }
+            if (closed || !Able || !drawn || Time.timeScale == 0) { wants = false; if (closed || !Able || !drawn) Block(false); return; }
             if (Input.GetMouseButtonDown(0)) Strike();
             if (Input.GetMouseButtonDown(1)) Block(true);
             else if (Blocking && !Input.GetMouseButton(1) && !heldByCode) Block(false);
@@ -149,7 +153,7 @@ namespace ProtectTheKing
         /// Begins the next of the three strokes, or remembers the wish until the present one is through.
         public void Strike()
         {
-            if (!Able) return;
+            if (!Able || !drawn) return;
             if (stroke != null) { if (strokeTime > 0.08f) wants = true; return; }
             if (Blocking) return;
             if (Time.time > nextUntil) next = 0;
@@ -163,7 +167,7 @@ namespace ProtectTheKing
 
         void Block(bool on)
         {
-            if (on == Blocking) return;
+            if (on == Blocking || (on && !drawn)) return;
             if (on && stroke != null && !landed && strokeTime > stroke.UpTime) return; // the blow is already on its way
             Blocking = on;
             if (!on) return;
@@ -195,6 +199,16 @@ namespace ProtectTheKing
 
         /// Jolts the view: degrees down, right and tilt. PlayerMovement turns the eye anew every frame, so this never adds up.
         public void Kick(Vector3 degrees) => kickSpeed += degrees * 22;
+
+        /// Keeps the arms raised for a while.
+        public void Wake() => awakeUntil = Time.time + 8;
+
+        /// How breath, steps and turning move what else he carries.
+        public void Hang(float share, out Vector3 drift, out Quaternion give)
+        {
+            drift = Alive(Time.time) * share;
+            give = Quaternion.Euler(new Vector3(sway.x * 0.9f + drift.y * 160, sway.y * 0.9f, sway.z - drift.x * 170) * share);
+        }
 
         // ---- Landing
 
@@ -260,11 +274,13 @@ namespace ProtectTheKing
                 // Rest, wheel and block are one place to go to; the hand follows it quickly but never jumps.
                 block = Mathf.MoveTowards(block, Blocking ? 1 : 0, dt * (Blocking ? 9 : 5));
                 bump = Mathf.MoveTowards(bump, 0, dt * 5);
-                var goal = down ? Low : rest;
+                var goal = !drawn ? Away : down ? Low : rest;
                 if (Blocking) goal = Pose.Mix(Guard, Bump, bump * bump);
                 held = Pose.Mix(held, goal, 1 - Mathf.Exp(-(Blocking ? 24 : down ? 9 : 12) * dt));
             }
             Place(held, Alive(now));
+            bool sees = drawn || held.at.y > -0.93f;
+            if (sees != seen) { seen = sees; hand.gameObject.SetActive(sees); arm.gameObject.SetActive(sees); }
             bool cuts = stroke != null && strokeTime > stroke.UpTime && strokeTime < stroke.UpTime + stroke.LandTime + stroke.ThroughTime * 0.7f;
             trail.Follow(hand, cuts, dt);
         }

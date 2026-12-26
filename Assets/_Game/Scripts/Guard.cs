@@ -25,13 +25,14 @@ namespace ProtectTheKing
         [SerializeField] float damage = 17;
 
         const float Beat = 0.2f, Run = 6.5f, Sprint = 9, Reach = 2.2f, BlowEvery = 1.1f, SelfDefence = 5, FarEnough = 45;
-        const int Squad = 11;
+        const int Squad = 19;
 
         // Metres to the right and ahead of the player.
         static readonly Vector2[] AroundPlayer =
         {
             new Vector2(-2.3f, -1.4f), new Vector2(2.4f, -1.7f), new Vector2(-1.1f, -3.3f), new Vector2(1.3f, -3.6f), new Vector2(-3.4f, -3.7f), new Vector2(3.5f, -3.3f),
-            new Vector2(0.2f, -5.4f), new Vector2(-2.3f, -5.8f), new Vector2(2.5f, -5.5f), new Vector2(-0.8f, -7.4f), new Vector2(1.4f, -7.7f)
+            new Vector2(0.2f, -5.4f), new Vector2(-2.3f, -5.8f), new Vector2(2.5f, -5.5f), new Vector2(-0.8f, -7.4f), new Vector2(1.4f, -7.7f),
+            new Vector2(-3.6f, -6.6f), new Vector2(3.9f, -7), new Vector2(-2.6f, -9), new Vector2(3, -9.4f), new Vector2(0.3f, -10), new Vector2(-4.2f, -10.5f), new Vector2(4.4f, -11), new Vector2(-1.4f, -12)
         };
 
         static bool placesChanged;
@@ -114,6 +115,7 @@ namespace ProtectTheKing
             Life = GetComponent<Life>();
             if (Life != null) Life.Softens = Soften;
             seed = number * 17.3f + Random.value * 9;
+            if (duty == Duty.Rider) Mount();
         }
 
         void OnEnable()
@@ -154,6 +156,7 @@ namespace ProtectTheKing
         {
             if (down) { Lie(); return; }
             float now = Time.time;
+            if (rides) InSaddle(); else if (mount != null) MountAgain();
             if (now < upAt) return;
             if (now >= nextThink)
             {
@@ -163,13 +166,16 @@ namespace ProtectTheKing
             }
 
             if (blockAt > 0 && now >= blockAt) { Block(now); return; }
+            if (shotAt > 0 && now >= shotAt) Loose();
+            if (reloadAt > 0 && now >= reloadAt) Reload();
+            if (lanceAt > 0 && now >= lanceAt) Lance();
             if (landsAt > 0)
             {
                 if (now >= landsAt) Land();
             }
             else if (striking && now >= nextBlow && now >= blockUntil && Standing(opponent))
             {
-                nextBlow = now + BlowEvery * Random.Range(1, 1.5f);
+                nextBlow = now + BlowEvery * Random.Range(1, 1.5f) * (duty == Duty.Axeman ? 1.5f : 1);
                 landsAt = now + Figure.ImpactTime(Gesture.Attack);
                 if (figure != null) figure.Play(Gesture.Attack);
                 Sounds.Play(Noise.Swing, Position + Vector3.up, 0.5f);
@@ -180,10 +186,11 @@ namespace ProtectTheKing
         {
             if (placesChanged) SharePlaces();
             WatchPlayer();
+            VaryMarch();
             var king = King.Instance;
             LookForDanger();
 
-            if (!Tend() && (opponent != null || !StepAside(king)))
+            if (!Tend() && (opponent != null || rides || !StepAside(king)))
                 switch (Order)
                 {
                     case Order.ProtectKing: Protect(king); break;
@@ -192,9 +199,13 @@ namespace ProtectTheKing
                     case Order.Attack:
                         if (Standing(Target) && !TooFar(Target, king))
                         {
-                            if (Stays(king)) { if (!Ward(king)) Shield(king); break; }
-                            if (opponent != Target) StartFight(Target);
-                            if (Fight()) break;
+                            if (Marksman || rides) { if (Engage(Target.Position, 6, false, Near(Target))) break; }
+                            else if (Stays(king)) { if (!Ward(king)) Shield(king); break; }
+                            else
+                            {
+                                if (opponent != Target) StartFight(Target);
+                                if (Fight()) break;
+                            }
                         }
                         Give(before, beforePoint);
                         break;
@@ -225,7 +236,10 @@ namespace ProtectTheKing
                 case Duty.Shield: fights = Ward(king); break;
                 case Duty.Banner: fights = Defend(king.Position, 4, true, 3); break;
                 case Duty.Torch: fights = Defend(king.Position, 5.5f, true, 3.5f); break;
-                default: fights = Defend(king.Position, Venture, true); break;
+                case Duty.Archer:
+                case Duty.Gunner: fights = Snipe(king.Position, 26, true, ShootingPlace(king)); break;
+                case Duty.Axeman: fights = Defend(king.Position, 8.5f, true); break;
+                default: fights = Engage(king.Position, Venture, true, king.Position); break;
             }
             if (fights) BeginDuty(); else DoDuty(king);
         }
@@ -233,15 +247,15 @@ namespace ProtectTheKing
         void Follow()
         {
             if (player == null) { Rest("Waiting"); return; }
-            if (Defend(player.position + Vector3.down, 8, true)) return;
             Vector2 at = AroundPlayer[Mathf.Min(spot, AroundPlayer.Length - 1)] + new Vector2(Sway(0.09f, 0), Sway(0.07f, 1)) * 0.7f;
             Vector3 outward = Outward(at, playerWay), slot = player.position + Vector3.down + outward;
+            if (Engage(player.position + Vector3.down, 8, true, slot)) return;
             Keep(slot, slot + playerVelocity * 0.6f, playerWay, playerVelocity.magnitude, outward, Sprint, 2.2f, "Following");
         }
 
         void Hold()
         {
-            if (Defend(post, 7, false)) return;
+            if (Engage(post, 7, false, post)) return;
             float away = Walker.Flat(post - Position).magnitude;
             walker.GoTo(post, Mathf.Clamp(1.5f + away, 2, Run));
             if (Time.time >= turnedUntil) walker.Face(Alarmed ? DangerPlace - Position : lookout + (post - OrderPoint) * 0.5f);
@@ -288,11 +302,18 @@ namespace ProtectTheKing
             Say("Scouting");
         }
 
+        /// From where to shoot at one: as near as he must, no nearer.
+        Vector3 Near(Threat t)
+        {
+            Vector3 from = Walker.Flat(Position - t.Position);
+            return from.sqrMagnitude > 18 * 18 ? t.Position + from.normalized * 15 : Position;
+        }
+
         void Retreat(King king)
         {
             if (king == null && player == null) { Give(Order.ProtectKing); return; }
             if (Defend(Position, 0, true, 2.6f)) return;
-            float across = (number % 6 - 2.5f) * 0.8f, back = number < 6 ? -3.5f : -5;
+            float across = (number % 6 - 2.5f) * 0.8f, back = -3.5f - number / 6 * 1.5f;
             Vector3 friend = king != null ? king.Position : player.position + Vector3.down;
             Vector3 goal = king != null ? king.Beside(across, back) : friend + Outward(new Vector2(across, back), playerWay);
             if (Walker.Flat(friend - Position).sqrMagnitude < 42) { Give(Order.ProtectKing); return; }
@@ -636,7 +657,14 @@ namespace ProtectTheKing
             if (!Standing(opponent) || Walker.Flat(opponent.Position - Position).magnitude > Arm + 0.8f) return;
             if (swift && Random.value < 0.4f) return; // slips away under his blade
             Sounds.Play(Noise.FleshHit, opponent.Position + Vector3.up, 0.6f);
-            opponent.TakeHit(duty == Duty.Banner || duty == Duty.Torch ? damage * 0.7f : damage, Position);
+            opponent.TakeHit(damage * (duty == Duty.Banner || duty == Duty.Torch || Marksman ? 0.7f : duty == Duty.Axeman ? 2 : 1), Position);
+            if (duty != Duty.Axeman) return;
+            // The long axe also catches those beside him.
+            for (int i = Threat.All.Count - 1; i >= 0; i--)
+            {
+                var t = Threat.All[i];
+                if (t != opponent && Standing(t) && t.ScaresKing && Walker.Flat(t.Position - Position).magnitude < Reach + t.Girth && Fronts(t.Position, 0.1f)) t.TakeHit(damage, Position);
+            }
         }
 
         // ---- Being struck
@@ -647,7 +675,7 @@ namespace ProtectTheKing
             bool mine = victim == Life, kings = !mine && duty == Duty.Shield && victim != null && victim.Who == Who.King && Walker.Flat(victim.Position - Position).sqrMagnitude < 12;
             // A sweep may hit whoever fights beside the victim.
             if (!mine && !kings && (threat != opponent || !striking)) return;
-            float chance = duty == Duty.Shield ? 0.9f : duty == Duty.Outer ? 0.4f : 0.3f;
+            float chance = duty == Duty.Shield ? 0.9f : duty == Duty.Outer ? 0.4f : Marksman ? 0.12f : 0.3f;
             if (landsAt > 0) chance *= 0.6f; // in the middle of his own blow
             if (Random.value > chance) return;
             blocks = threat;
@@ -706,7 +734,7 @@ namespace ProtectTheKing
             if (who != Life || !who.Standing) return;
             float now = Time.time;
             Vector3 away = Walker.Flat(Position - from).normalized;
-            if (hurt > 12) landsAt = 0;
+            if (hurt > 12) landsAt = shotAt = 0;
             if (now < winceAt || now < blockUntil) return;
             winceAt = now + 0.9f;
             nextBlow = Mathf.Max(nextBlow, now + 0.3f);

@@ -126,6 +126,9 @@ namespace ProtectTheKing
             waited = 0;
         }
 
+        /// One step without the game running, for pictures.
+        public void Rehearse(float dt) { Travel(dt); Move(dt); }
+
         /// Reads how it really moves.
         void Travel(float dt)
         {

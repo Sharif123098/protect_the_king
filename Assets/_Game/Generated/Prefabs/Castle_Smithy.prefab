@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &2667223726403342773
+--- !u!1 &367107842275757073
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,11 +8,11 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5848438068285801894}
-  - component: {fileID: 8483427918219250117}
-  - component: {fileID: 628818272610158439}
-  - component: {fileID: 839637654974796911}
-  - component: {fileID: 8945616761595435216}
+  - component: {fileID: 3377381221557880259}
+  - component: {fileID: 7674625809462926598}
+  - component: {fileID: 6728790923341924227}
+  - component: {fileID: 6210969193263731071}
+  - component: {fileID: 3308788229839630460}
   m_Layer: 0
   m_Name: Castle_Smithy
   m_TagString: Untagged
@@ -20,13 +20,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 82
   m_IsActive: 1
---- !u!4 &5848438068285801894
+--- !u!4 &3377381221557880259
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2667223726403342773}
+  m_GameObject: {fileID: 367107842275757073}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -35,21 +35,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &8483427918219250117
+--- !u!33 &7674625809462926598
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2667223726403342773}
+  m_GameObject: {fileID: 367107842275757073}
   m_Mesh: {fileID: 4300000, guid: 68dd7969076c9dd4090629ac633103c0, type: 2}
---- !u!23 &628818272610158439
+--- !u!23 &6728790923341924227
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2667223726403342773}
+  m_GameObject: {fileID: 367107842275757073}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -74,7 +74,7 @@ MeshRenderer:
   - {fileID: 2100000, guid: dbc2b493531c5344f85864c5688265b9, type: 2}
   - {fileID: 2100000, guid: 965224637509ca24787fde060eea6f06, type: 2}
   - {fileID: 2100000, guid: f08005055adb6774b8d7cd4b19858a9e, type: 2}
-  - {fileID: 2100000, guid: ab8138c897c2fdd4690fd79fb2ec6f1a, type: 2}
+  - {fileID: 2100000, guid: 1fabad1906b841a49a49837205c042af, type: 2}
   - {fileID: 2100000, guid: 92c80c0d26945b34a9d0c7d295afeb60, type: 2}
   - {fileID: 2100000, guid: c308058fe19e91945b8a535cbaeec91d, type: 2}
   - {fileID: 2100000, guid: c8bc57404c7970e4c98325aafd294396, type: 2}
@@ -102,13 +102,13 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!64 &839637654974796911
+--- !u!64 &6210969193263731071
 MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2667223726403342773}
+  m_GameObject: {fileID: 367107842275757073}
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -124,13 +124,13 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300000, guid: 68dd7969076c9dd4090629ac633103c0, type: 2}
---- !u!205 &8945616761595435216
+--- !u!205 &3308788229839630460
 LODGroup:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2667223726403342773}
+  m_GameObject: {fileID: 367107842275757073}
   serializedVersion: 3
   m_LocalReferencePoint: {x: 0, y: 1.6094172, z: 0.014611244}
   m_Size: 12.520697
@@ -141,6 +141,6 @@ LODGroup:
   - screenRelativeHeight: 0.015
     fadeTransitionWidth: 0
     renderers:
-    - renderer: {fileID: 628818272610158439}
+    - renderer: {fileID: 6728790923341924227}
   m_Enabled: 1
   m_GlobalIlluminationLOD: 0

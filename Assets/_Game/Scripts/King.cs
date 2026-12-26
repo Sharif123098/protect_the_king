@@ -21,6 +21,8 @@ namespace ProtectTheKing
         Vector3 heading = Vector3.forward;
         float nextThink, nextLook, calmAt, lookUntil, nextGlance = 5, manner = 1;
         float fleeAt, nearAt, boldUntil, winceAt;
+        Cart cart;
+        float boltUntil, nextBolt;
         bool onPath, started, lonely, toEnd, looking, atPlayer, fleeing;
         Stance stance;
 
@@ -38,9 +40,16 @@ namespace ProtectTheKing
         /// One short line for the screen, such as "Waiting for his guards".
         public string Doing { get; private set; } = "";
 
+        /// He sits in his cart.
+        public bool Rides => cart != null && cart.Carries;
+
         static bool HasPath => RoyalPath.Instance != null && RoyalPath.Instance.Count > 1;
 
         public void Halt(bool halted) { Halted = halted; nextThink = 0; }
+
+        string hindered;
+        /// Something keeps the cart from going on: what the screen says about it, or null.
+        public void Hinder(string by) { hindered = by; nextThink = 0; }
 
         /// A place on the ground beside him, in metres to his right and ahead of him.
         public Vector3 Beside(float right, float ahead)
@@ -69,7 +78,30 @@ namespace ProtectTheKing
             if (Instance == this) Instance = null;
         }
 
-        void Start() => walker.SetPriority(10);
+        void Start()
+        {
+            walker.SetPriority(10);
+            cart = Cart.Instance;
+            if (cart != null && HasPath && Mathf.Max(PathIndex, RoyalPath.Instance.Nearest(Position)) < cart.LastStop) GetIn();
+        }
+
+        void GetIn()
+        {
+            cart.Carry(true);
+            walker.Setup(1.05f, 2.4f, 3.2f, 1.9f);
+            walker.Yield(false);
+            nextBolt = Time.time + 10;
+        }
+
+        /// At the gate of the castle he leaves the cart and walks to his throne on his own feet.
+        void GetOut()
+        {
+            Vector3 beside = Guard.WalkOut(Position, -transform.right, 2.1f, false);
+            cart.Carry(false);
+            walker.Setup(0.45f, 1.8f, 12, 6);
+            walker.Yield(true);
+            if (TryGetComponent<UnityEngine.AI.NavMeshAgent>(out var agent) && agent.enabled) agent.Warp(beside); else transform.position = beside;
+        }
 
         /// Stands at a point of the path, ready to go on from there.
         public void Begin(int index)
@@ -78,6 +110,7 @@ namespace ProtectTheKing
             PathIndex = index;
             heading = path.Direction(index + 1);
             onPath = started = true;
+            if (cart != null && !Rides && index < cart.LastStop) GetIn();
             transform.SetPositionAndRotation(path[index], Quaternion.LookRotation(heading));
         }
 
@@ -105,12 +138,14 @@ namespace ProtectTheKing
             PathIndex = Mathf.Max(PathIndex, path.Nearest(Position, PathIndex, 6));
 
             if (State == KingState.Arrived) return;
+            if (Rides && PathIndex >= cart.LastStop) GetOut();
             float company = Company();
             bool afraid = Afraid();
             Glance(afraid);
-            if (afraid) { Cower(path); return; }
+            if (afraid) { if (Rides) CowerInCart(path); else Cower(path); return; }
             fleeing = false;
             Pose(Stance.Easy);
+            if (hindered != null) { Stand(KingState.Waiting, hindered); return; }
             if (Halted) { Stand(KingState.Waiting, "Waiting on your word"); return; }
             if (!started) { Stand(KingState.Waiting, "Waiting for you"); return; }
             if (lonely) { Stand(KingState.Waiting, "Waiting for his guards"); return; }
@@ -125,12 +160,40 @@ namespace ProtectTheKing
             State = KingState.Walking;
             Vector3 danger = Guard.DangerPlace - Position;
             bool careful = Guard.Alarmed && danger.sqrMagnitude < 3600 && Vector3.Dot(danger, heading) > 0;
-            Doing = careful ? "Walking carefully" : "Walking to the castle";
+            Doing = Rides ? careful ? "Driving carefully" : "Driving to the castle" : careful ? "Walking carefully" : "Walking to the castle";
             // Never quite the same pace, and slower where his scouts have seen something.
-            float mood = careful ? 0.5f : 0.84f + 0.24f * Mathf.PerlinNoise(Time.time * 0.12f, 3.7f);
+            float mood = careful ? 0.5f : (0.84f + 0.24f * Mathf.PerlinNoise(Time.time * 0.12f, 3.7f)) * Guard.MarchPace;
             manner = Mathf.MoveTowards(manner, mood, 0.08f);
             walker.Face(Vector3.zero);
             walker.GoTo(path[aim], speed * manner * Mathf.Lerp(0.55f, 1, company));
+        }
+
+        /// Ducks behind the boards. When something comes too near, the horse may bolt a stretch along the road.
+        void CowerInCart(RoyalPath path)
+        {
+            float now = Time.time;
+            fleeing = false;
+            var near = Threat.Nearest(Position, Close, true);
+            bool attacked = near != null || now < life.HurtAt + 3;
+            Pose(attacked ? Stance.Crouched : Stance.Wary);
+            if (now < boltUntil)
+            {
+                State = KingState.Afraid;
+                Doing = "The horse bolts!";
+                walker.Face(Vector3.zero);
+                walker.GoTo(path[PathIndex + 5], 6.4f);
+                return;
+            }
+            if (attacked) cart.Scare();
+            // Only where the road ahead is free, and not away from everybody.
+            if (attacked && now >= nextBolt && !Halted && hindered == null && PathIndex < cart.LastStop - 12)
+            {
+                nextBolt = now + Random.Range(9f, 20f);
+                bool free = true;
+                foreach (var t in Threat.All) free &= !t.ScaresKing || t.Hidden || (t.Position - Position).sqrMagnitude > 400 || Vector3.Dot(Walker.Flat(t.Position - Position).normalized, heading) < 0.45f;
+                if (free && Random.value < 0.6f) { boltUntil = now + Random.Range(1.6f, 3); Sounds.Play(Noise.HorseCall, Position + Vector3.up * 2 + heading * 3, 1.4f); nextThink = 0; }
+            }
+            Stand(KingState.Afraid, attacked ? "Ducking in his cart" : "Afraid of an enemy");
         }
 
         /// Makes himself small behind his shields. When something gets too close he runs a few metres away from it.
@@ -191,6 +254,7 @@ namespace ProtectTheKing
             if (who != life) return;
             State = KingState.Afraid;
             Doing = "Dead";
+            if (Rides) cart.Carry(false);
             walker.Lie(true);
             if (figure != null) figure.Play(Gesture.Die);
             Sounds.Play(Noise.ManFalls, Position);
@@ -202,7 +266,7 @@ namespace ProtectTheKing
             Doing = doing;
             toEnd = false;
             walker.Stop();
-            walker.Face(state == KingState.Afraid && Guard.Alarmed ? Guard.DangerPlace - Position : heading);
+            walker.Face(Rides ? Vector3.zero : state == KingState.Afraid && Guard.Alarmed ? Guard.DangerPlace - Position : heading);
         }
 
         /// Looks at the player when he is near, otherwise now and then at something beside the path.

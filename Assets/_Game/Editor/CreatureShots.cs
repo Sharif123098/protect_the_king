@@ -106,6 +106,7 @@ namespace ProtectTheKing.EditorTools
                     camera.transform.LookAt(look);
                     ground.transform.position = go.transform.position + Vector3.down * 0.05f;
                     camera.Render();
+                    if (i == 0) camera.Render(); // the first picture is not complete
                     RenderTexture.active = target;
                     sheet.ReadPixels(new Rect(0, 0, W, H), i % Columns * W, (rows - 1 - i / Columns) * H);
                     RenderTexture.active = null;

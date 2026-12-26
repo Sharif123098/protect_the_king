@@ -4,8 +4,8 @@ using UnityEngine.AI;
 
 namespace ProtectTheKing
 {
-    /// Whom the number keys 1 to 4 choose, in this order. The banner bearer belongs to the shield guards.
-    public enum Group { Shield, Outer, Torch, Scout }
+    /// Whom the number keys 1 to 6 choose, in this order. Banner bearer and axemen belong to the shield guards.
+    public enum Group { Shield, Outer, Torch, Scout, Marksmen, Riders }
 
     /// The player's orders: choosing groups of guards, giving orders by key or wheel, and what the commander looks at. Sits on the Player.
     [DefaultExecutionOrder(-50)]
@@ -13,9 +13,9 @@ namespace ProtectTheKing
     {
         /// The entries of the wheel, clockwise from the top.
         public enum Pick { None = -1, Scout, Attack, Hold, KingWalk, FallBack, KingWait, Follow, Protect }
-        public const int Picks = 8, Groups = 4;
+        public const int Picks = 8, Groups = 6;
 
-        static readonly string[] names = { "Shield guards", "Outer guards", "Torchbearers", "Scouts" };
+        static readonly string[] names = { "Shield guards", "Outer guards", "Torchbearers", "Scouts", "Marksmen", "Riders" };
         public static string NameOf(Group group) => names[(int)group];
         public static Group GroupOf(Duty duty)
         {
@@ -24,6 +24,9 @@ namespace ProtectTheKing
                 case Duty.Outer: return Group.Outer;
                 case Duty.Torch: return Group.Torch;
                 case Duty.Scout: return Group.Scout;
+                case Duty.Archer:
+                case Duty.Gunner: return Group.Marksmen;
+                case Duty.Rider: return Group.Riders;
                 default: return Group.Shield;
             }
         }
@@ -57,8 +60,8 @@ namespace ProtectTheKing
         public bool IsChosen(Group group) => chosen[(int)group];
         /// guard: his place in Guard.All.
         public bool IsChosen(int guard) => guard >= 0 && guard < Guard.All.Count && IsChosen(GroupOf(Guard.All[guard].Duty));
-        /// All four groups or none of them: an order then goes to everyone.
-        public bool Everyone => chosen[0] == chosen[1] && chosen[1] == chosen[2] && chosen[2] == chosen[3];
+        /// All groups or none of them: an order then goes to everyone.
+        public bool Everyone { get { foreach (bool one in chosen) if (one != chosen[0]) return false; return true; } }
 
         readonly bool[] chosen = new bool[Groups];
         readonly OrderMarker[] markers = new OrderMarker[4];

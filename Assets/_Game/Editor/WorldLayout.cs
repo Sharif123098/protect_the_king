@@ -51,15 +51,51 @@ namespace ProtectTheKing.EditorTools
         public static readonly List<Vector2> Route = new List<Vector2>();   // about 2 m apart
         public static readonly float[] PathHeights;
 
-        public enum Biome { Broadleaf, Pine, Dead, Swamp, Meadow, Rocky }
+        public enum Biome { Broadleaf, Pine, Dead, Swamp, Meadow, Rocky, Thicket, Burnt, Graves, Ruined }
         static readonly (Vector2 at, Biome biome)[] BiomeSeeds;
+
+        /// What the road passes through, stretch by stretch, in walking order: x, z of the middle of each.
+        static readonly (float x, float z, Biome biome)[] Stretches =
+        {
+            (548, 505, Biome.Meadow), (505, 618, Biome.Broadleaf), (412, 705, Biome.Thicket), (415, 805, Biome.Rocky), (530, 832, Biome.Pine), (628, 770, Biome.Dead), (752, 688, Biome.Broadleaf),
+            (848, 795, Biome.Swamp), (812, 925, Biome.Ruined), (700, 992, Biome.Thicket), (585, 1070, Biome.Swamp), (606, 1208, Biome.Ruined), (722, 1236, Biome.Pine), (820, 1162, Biome.Meadow),
+            (950, 1155, Biome.Broadleaf), (1070, 1055, Biome.Graves), (1008, 942, Biome.Burnt), (1085, 822, Biome.Thicket), (1220, 800, Biome.Rocky), (1328, 915, Biome.Pine), (1285, 1045, Biome.Dead),
+            (1212, 1160, Biome.Broadleaf), (1245, 1240, Biome.Graves), (1340, 1276, Biome.Ruined), (1450, 1205, Biome.Thicket), (1560, 1198, Biome.Pine), (1645, 1300, Biome.Swamp), (1610, 1400, Biome.Rocky),
+            (1510, 1434, Biome.Burnt), (1412, 1440, Biome.Ruined), (1398, 1520, Biome.Dead)
+        };
+
+        /// How the land beside the road is shaped. Metres: height of banks and knolls, depth of gullies, small bumps; Flat = share of the ground that is levelled into a bog.
+        struct Form { public float Bank, Knoll, Gully, Rough, Flat; public Color Tint; }
+        /// Tint: the colour the ground textures are multiplied with; its alpha is how wet the ground is.
+        static readonly Dictionary<Biome, Form> Forms = new Dictionary<Biome, Form>
+        {
+            [Biome.Broadleaf] = new Form { Bank = 0.9f, Knoll = 1.6f, Rough = 0.8f, Tint = new Color(1.05f, 0.92f, 0.7f, 0.1f) },
+            [Biome.Pine] = new Form { Bank = 1.3f, Knoll = 3.2f, Rough = 0.6f, Tint = new Color(0.62f, 0.72f, 0.74f, 0.05f) },
+            [Biome.Dead] = new Form { Gully = 2.6f, Knoll = 0.8f, Rough = 0.9f, Tint = new Color(1.18f, 1.05f, 0.95f, 0) },
+            [Biome.Swamp] = new Form { Flat = 0.95f, Rough = 0.35f, Tint = new Color(0.5f, 0.66f, 0.4f, 0.9f) },
+            [Biome.Meadow] = new Form { Flat = 0.35f, Knoll = 0.7f, Rough = 0.3f, Tint = new Color(1.2f, 1.08f, 0.58f, 0) },
+            [Biome.Rocky] = new Form { Bank = 2.3f, Knoll = 4, Gully = 1, Rough = 2, Tint = new Color(0.9f, 0.94f, 1.08f, 0.15f) },
+            [Biome.Thicket] = new Form { Bank = 3.4f, Knoll = 1.8f, Rough = 0.9f, Tint = new Color(0.62f, 0.86f, 0.48f, 0.3f) },
+            [Biome.Burnt] = new Form { Gully = 1.7f, Rough = 0.6f, Tint = new Color(0.34f, 0.31f, 0.31f, 0) },
+            [Biome.Graves] = new Form { Knoll = 2.4f, Bank = 0.5f, Rough = 0.5f, Tint = new Color(0.86f, 0.8f, 1.02f, 0.2f) },
+            [Biome.Ruined] = new Form { Bank = 1.6f, Knoll = 1.2f, Rough = 0.5f, Tint = new Color(0.8f, 1, 0.98f, 0.25f) }
+        };
+
+        /// Beside these places the land keeps its own shape, because something is built there: x, z.
+        static readonly float[] Built =
+        {
+            576,540, 537,584, 403,790, 620,801, 668,714, 770,691, 849,880, 778,954, 573,1056, 560,1116, 613,1219, 820,1157, 960,1160, 1056,1012, 1006,927, 1069,833, 1213,798, 1312,1009, 1230,1088,
+            1236,1238, 1305,1272, 1446,1205, 1653,1343, 1519,1433, 1407,1455, 1410,1527
+        };
 
         /// Fog thickness by place: x, z, radius, multiplier.
         public static readonly Vector4[] FogZones =
         {
-            new Vector4(430, 330, 190, 0.75f), new Vector4(400, 780, 130, 0.7f), new Vector4(780, 860, 90, 0.7f), new Vector4(600, 1090, 170, 2.1f), new Vector4(960, 1200, 120, 0.6f),
-            new Vector4(1140, 960, 110, 1.7f), new Vector4(1300, 1000, 90, 0.75f), new Vector4(1230, 1230, 120, 1.9f), new Vector4(1480, 1200, 100, 0.7f), new Vector4(1660, 1340, 110, 0.65f),
-            new Vector4(1470, 1440, 100, 1.8f), new Vector4(1570, 1700, 190, 0.65f), new Vector4(960, 650, 130, 1.6f), new Vector4(540, 560, 90, 1.5f)
+            new Vector4(430, 330, 190, 0.75f), new Vector4(400, 690, 60, 1.7f), new Vector4(400, 790, 80, 0.6f), new Vector4(530, 832, 70, 1.3f), new Vector4(640, 750, 60, 2.1f), new Vector4(748, 690, 60, 0.7f),
+            new Vector4(850, 790, 65, 1.9f), new Vector4(805, 930, 60, 0.75f), new Vector4(700, 1000, 60, 1.5f), new Vector4(575, 1080, 90, 2.5f), new Vector4(612, 1210, 60, 0.8f), new Vector4(730, 1230, 60, 1.6f),
+            new Vector4(830, 1160, 65, 0.6f), new Vector4(960, 1160, 60, 1.2f), new Vector4(1070, 1050, 55, 2.2f), new Vector4(1008, 935, 65, 0.65f), new Vector4(1085, 822, 60, 1.8f), new Vector4(1220, 800, 70, 0.7f),
+            new Vector4(1330, 915, 65, 1.4f), new Vector4(1290, 1040, 55, 0.7f), new Vector4(1225, 1200, 75, 2.4f), new Vector4(1340, 1276, 55, 1), new Vector4(1450, 1205, 60, 1.7f), new Vector4(1560, 1200, 60, 0.65f),
+            new Vector4(1650, 1310, 60, 2), new Vector4(1605, 1400, 55, 0.65f), new Vector4(1500, 1435, 60, 1.3f), new Vector4(1405, 1470, 60, 2.2f), new Vector4(1570, 1700, 190, 0.65f)
         };
 
         // The path: x, z. It doubles back, climbs, drops into hollows and follows water.
@@ -115,19 +151,18 @@ namespace ProtectTheKing.EditorTools
 
             AroundRiver = Buckets(RiverPoints.Select(p => new Vector2(p.x, p.z)).ToArray(), ValleyReach);
 
-            var seeds = new System.Random(77);
-            var types = new[] { Biome.Broadleaf, Biome.Pine, Biome.Broadleaf, Biome.Rocky, Biome.Pine, Biome.Meadow, Biome.Broadleaf, Biome.Dead, Biome.Pine };
-            BiomeSeeds = Enumerable.Range(0, 46).Select(i => (new Vector2((float)seeds.NextDouble() * Size.x, (float)seeds.NextDouble() * Size.z), types[seeds.Next(types.Length)]))
-                .Concat(new[] { (new Vector2(560, 1095), Biome.Swamp), (new Vector2(640, 1060), Biome.Swamp), (new Vector2(1225, 1230), Biome.Dead), (new Vector2(1160, 1290), Biome.Dead),
-                                (new Vector2(930, 1180), Biome.Meadow), (new Vector2(1320, 960), Biome.Rocky), (new Vector2(400, 780), Biome.Rocky), (new Vector2(1500, 1190), Biome.Pine),
-                                (new Vector2(560, 560), Biome.Broadleaf), (new Vector2(900, 620), Biome.Swamp) }).ToArray();
-
             Route.AddRange(Wander(Curve(RouteControls, 2, 2)));
             var raw = new float[Route.Count];
             for (int i = 0; i < raw.Length; i++) raw[i] = Ground(Route[i].x, Route[i].y);
             PathHeights = PathProfile(raw);
             NearPath = Buckets(Route.ToArray(), -1);
             AroundPath = Buckets(Route.ToArray(), PathReach);
+
+            // Along the road the stretches are chosen by hand; further away the forest is mixed at random.
+            var seeds = new System.Random(77);
+            var types = new[] { Biome.Broadleaf, Biome.Pine, Biome.Broadleaf, Biome.Rocky, Biome.Pine, Biome.Meadow, Biome.Thicket, Biome.Dead, Biome.Pine };
+            BiomeSeeds = Enumerable.Range(0, 60).Select(i => (at: new Vector2((float)seeds.NextDouble() * Size.x, (float)seeds.NextDouble() * Size.z), biome: types[seeds.Next(types.Length)]))
+                .Where(b => PathDistance(b.at.x, b.at.y, out _) > 115).Concat(Stretches.Select(t => (new Vector2(t.x, t.z), t.biome))).ToArray();
         }
 
         // ---------------------------------------------------------------- building blocks
@@ -378,8 +413,8 @@ namespace ProtectTheKing.EditorTools
         public static Vector2 PathDirection(int i) =>
             (Route[Mathf.Min(i + 2, Route.Count - 1)] - Route[Mathf.Max(i - 2, 0)]).normalized;
 
-        /// Half the width of the trodden path: it narrows and widens along the way.
-        public static float PathHalfWidth(int i) => 1.7f + 1.5f * Noise(Route[i].x, Route[i].y, 0.02f, 210);
+        /// Half the width of the trodden path: a broad road here, a narrow trail there.
+        public static float PathHalfWidth(int i) => 1.4f + 2 * Noise(Route[i].x, Route[i].y, 0.02f, 210);
 
         /// Distance to the nearest river centre line; also gives the water height and half width there.
         public static float RiverDistance(float x, float z, out float water, out float halfWidth)
@@ -412,17 +447,72 @@ namespace ProtectTheKing.EditorTools
             return d - lake.Radius * (0.72f + 0.62f * Noise(rim.x, rim.y, 0.018f, 400) + 0.12f * Noise(rim.x, rim.y, 0.06f, 420));
         }
 
+        /// Borders between two kinds of forest are ragged, never a straight line.
+        static Vector2 Ragged(float x, float z) => new Vector2(x + (Noise(x, z, 0.012f, 500) - 0.5f) * 90 + (Noise(x, z, 0.05f, 510) - 0.5f) * 30, z + (Noise(x, z, 0.012f, 520) - 0.5f) * 90 + (Noise(x, z, 0.05f, 530) - 0.5f) * 30);
+
         public static Biome BiomeAt(float x, float z)
         {
-            float wx = x + (Noise(x, z, 0.012f, 500) - 0.5f) * 130 + (Noise(x, z, 0.05f, 510) - 0.5f) * 30, wz = z + (Noise(x, z, 0.012f, 520) - 0.5f) * 130 + (Noise(x, z, 0.05f, 530) - 0.5f) * 30;
+            var p = Ragged(x, z);
             float best = float.MaxValue;
             var biome = Biome.Broadleaf;
             foreach (var s in BiomeSeeds)
             {
-                float dx = s.at.x - wx, dz = s.at.y - wz, d = dx * dx + dz * dz;
+                float d = (s.at - p).sqrMagnitude;
                 if (d < best) { best = d; biome = s.biome; }
             }
             return biome;
+        }
+
+        /// The shape and colour of the land, blended softly where two kinds of forest meet.
+        static Form FormAt(float x, float z, float softness)
+        {
+            var p = Ragged(x, z);
+            float nearest = float.MaxValue, weights = 0;
+            foreach (var s in BiomeSeeds) nearest = Mathf.Min(nearest, (s.at - p).sqrMagnitude);
+            nearest = Mathf.Sqrt(nearest);
+            var sum = new Form();
+            foreach (var s in BiomeSeeds)
+            {
+                float behind = Vector2.Distance(s.at, p) - nearest;
+                if (behind > softness * 5) continue;
+                float w = Mathf.Exp(-behind / softness);
+                var f = Forms[s.biome];
+                sum.Bank += f.Bank * w; sum.Knoll += f.Knoll * w; sum.Gully += f.Gully * w; sum.Rough += f.Rough * w; sum.Flat += f.Flat * w; sum.Tint += f.Tint * w;
+                weights += w;
+            }
+            sum.Bank /= weights; sum.Knoll /= weights; sum.Gully /= weights; sum.Rough /= weights; sum.Flat /= weights; sum.Tint /= weights;
+            return sum;
+        }
+
+        /// Colour of the ground, 1 = as the texture; alpha = wetness.
+        public static Color GroundTint(float x, float z)
+        {
+            var tint = FormAt(x, z, 9).Tint;
+            float shade = 0.82f + 0.36f * Noise(x, z, 0.05f, 540), warm = (Noise(x, z, 0.022f, 550) - 0.5f) * 0.24f;
+            float inside = 1 - Smooth(-6, 14, Mathf.Min(VillageDistance(x, z), CastleDistance(x, z)));
+            var result = new Color(tint.r * shade * (1 + warm), tint.g * shade, tint.b * shade * (1 - warm), tint.a * Smooth(0.3f, 0.6f, Noise(x, z, 0.06f, 560)));
+            return Color.Lerp(result, new Color(1, 1, 1, 0), inside);
+        }
+
+        /// Banks, knolls, gullies and bogs beside the road. The road itself, its edges, water and everything built stay as they are.
+        static float Shaped(float x, float z, float h, float path, float d)
+        {
+            if (d < 4 || d > PathReach) return h;
+            float free = Smooth(4, 11, d) * (1 - Smooth(44, PathReach, d)) * Smooth(5, 22, WaterDistance(x, z)) * Smooth(14, 42, VillageDistance(x, z)) * Smooth(16, 44, CastleDistance(x, z));
+            for (int i = 0; i < Built.Length && free > 0; i += 2) free *= Smooth(18, 34, Mathf.Sqrt((Built[i] - x) * (Built[i] - x) + (Built[i + 1] - z) * (Built[i + 1] - z)));
+            foreach (var b in Bridges) free *= Smooth(b.HalfSpan + 8, b.HalfSpan + 24, Vector2.Distance(Route[b.RouteIndex], new Vector2(x, z)));
+            if (free <= 0.001f) return h;
+            var form = FormAt(x, z, 16);
+
+            // A bog lies a little lower than the road, wherever the land is not too steep for it.
+            float level = path - 0.55f + (Noise(x, z, 0.06f, 1190) - 0.5f) * 1.3f;
+            h = Mathf.Lerp(h, level, form.Flat * free * (1 - Smooth(24, 42, d)) * (1 - Smooth(5, 13, Mathf.Abs(h - path))));
+            // Banks rise beside the road, on one side here and on both there, so that it runs in a hollow.
+            h += form.Bank * free * Smooth(0.36f, 0.62f, Noise(x, z, 0.019f, 1200)) * (1 - 0.55f * Smooth(14, 32, d)) * (0.75f + 0.5f * Noise(x, z, 0.09f, 1205));
+            h += form.Knoll * free * Smooth(0.56f, 0.76f, Noise(x, z, 0.04f, 1210)) * Smooth(7, 16, d);
+            // Dry channels wind through the woods.
+            h -= form.Gully * free * (1 - Smooth(0.004f, 0.05f, Mathf.Abs(Noise(x, z, 0.017f, 1220) - 0.5f))) * Smooth(7, 13, d);
+            return h + (Noise(x, z, 0.085f, 1230) - 0.5f) * form.Rough * 1.8f * free;
         }
 
         // ---------------------------------------------------------------- height
@@ -508,7 +598,7 @@ namespace ProtectTheKing.EditorTools
                 if (weights > 0)
                 {
                     float path = sum / weights;
-                    h = Mathf.Lerp(path, h, Smooth(3.4f, Mathf.Min(PathReach - 4, 11 + 1.5f * Mathf.Abs(h - path)), d));
+                    h = Shaped(x, z, Mathf.Lerp(path, h, Smooth(3.4f, Mathf.Min(PathReach - 4, 11 + 1.5f * Mathf.Abs(h - path)), d)), path, d);
                 }
             }
             // Water beds are cut last, so they also pass under the bridges.

@@ -11,7 +11,8 @@ namespace ProtectTheKing.EditorTools
     static class Night
     {
         static readonly Color Fog = new Color(0.052f, 0.065f, 0.087f);
-        const float Moon = 0.2f, LampBoost = 1.35f, Lantern = 1.9f, LanternReach = 9;
+        public const float LampBoost = 1.35f;
+        const float Moon = 0.2f, Lantern = 1.9f, LanternReach = 9;
 
         [MenuItem("Tools/Protect the King/Darken the Night")]
         static void FromMenu()

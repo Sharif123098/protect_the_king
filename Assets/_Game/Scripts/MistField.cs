@@ -5,8 +5,10 @@ using UnityEngine.Rendering;
 /// and thicken where a fog bank travels, so that it can be seen rolling in. Only the nearest are drawn, all in one batch.
 public class MistField : MonoBehaviour
 {
-    const int Shown = 26, Roamers = 30, Capacity = 64;
-    const float Tile = 124; // m; the roaming patches live in a square of this size around the camera
+    const int Shown = 26, Roamers = 58, Capacity = 96;
+    const float Tile = 88; // m; the roaming patches live in a square of this size around the camera
+    /// How dense a patch is, how much paler than the fog, and how much of the lamps' light it catches.
+    const float Thick = 1.9f, Pale = 4, LampShare = 0.034f;
     const float Lift = 0.13f; // height of the centre, times the width
 
     [Tooltip("Fixed places: x, y, z of the centre, and width in metres")]
@@ -114,7 +116,7 @@ public class MistField : MonoBehaviour
         {
             var at = Roam(i, eye, out float edge);
             if (i == checking) hollows[i] = Mathf.Lerp(hollows[i], Hollow(at), 0.5f);
-            float thick = FogWeather.Bank(at.x, at.y) * 0.85f + 0.15f, width = 8 + 19 * Own(i, 2) * Own(i, 2) + 5 * thick;
+            float thick = FogWeather.Bank(at.x, at.y) * 0.78f + 0.22f, width = 8 + 19 * Own(i, 2) * Own(i, 2) + 5 * thick;
             Add(eye, at.x, Ground(at.x, at.y) + width * Lift, at.y, width, Own(i, 4), edge * thick * (0.35f + 0.65f * hollows[i]) * (0.55f + 0.5f * Own(i, 5)), far);
         }
     }
@@ -135,16 +137,26 @@ public class MistField : MonoBehaviour
         return Mathf.Clamp01(0.55f + (around - here) * 0.28f);
     }
 
-    /// See Mist.shader: scale x = width, y = opacity, z = 1 + seed.
+    /// See Mist.shader: the matrix carries width, opacity, seed and the light that falls on the patch.
     void Add(Vector3 eye, float x, float y, float z, float width, float seed, float opacity, float far)
     {
         float dx = x - eye.x, dz = z - eye.z, distance = Mathf.Sqrt(dx * dx + dz * dz);
         opacity *= 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(far * 0.6f, far, distance));
         if (opacity < 0.015f || count == Capacity) return;
+        var light = RenderSettings.fogColor.linear * Pale;
+        if (NightLights.Instance != null)
+        {
+            var lamps = Color.black;
+            NightLights.Instance.Warm(new Vector3(x, y, z), width * 0.4f, ref lamps);
+            light += lamps * LampShare;
+        }
         var matrix = Matrix4x4.zero;
         matrix.m00 = width;
-        matrix.m11 = opacity;
-        matrix.m22 = 1 + seed;
+        matrix.m10 = seed;
+        matrix.m11 = opacity * Thick;
+        matrix.m02 = light.r;
+        matrix.m12 = light.g;
+        matrix.m22 = 1 + light.b;
         matrix.m03 = x;
         matrix.m13 = y;
         matrix.m23 = z;

@@ -20,7 +20,9 @@ namespace ProtectTheKing.EditorTools
             ("Aldric", Duty.Shield, -1.5f, 0.6f), ("Bram", Duty.Shield, 1.5f, 0.6f), ("Osric", Duty.Banner, 0.9f, 4.4f),
             ("Cedric", Duty.Torch, -1.3f, 3), ("Doran", Duty.Torch, 1.2f, -2.8f),
             ("Edmund", Duty.Outer, -6, 5), ("Falk", Duty.Outer, 6, 6), ("Garrick", Duty.Outer, -6, -5), ("Hale", Duty.Outer, 6, -4),
-            ("Ivo", Duty.Scout, -1.5f, 11), ("Jarek", Duty.Scout, 1.6f, 13)
+            ("Ivo", Duty.Scout, -1.5f, 11), ("Jarek", Duty.Scout, 1.6f, 13),
+            ("Konrad", Duty.Archer, -2.2f, -4), ("Leofric", Duty.Archer, 2.2f, -4.6f), ("Merek", Duty.Gunner, -2.4f, 2.8f), ("Norbert", Duty.Gunner, 2.4f, 3.4f),
+            ("Oswin", Duty.Axeman, -2, -1.6f), ("Penn", Duty.Axeman, 2, -1.2f), ("Quentin", Duty.Rider, -1.6f, 16), ("Roland", Duty.Rider, 1.4f, -9)
         };
         const int Start = 4; // where the player stands on the path
 
@@ -40,17 +42,20 @@ namespace ProtectTheKing.EditorTools
             if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath);
             Kit.Ground = Terrain.activeTerrain;
             string result = Fill();
-            EditorSceneManager.SaveScene(scene);
+            if (!result.StartsWith("ERROR")) EditorSceneManager.SaveScene(scene);
             return result;
         }
 
         /// Fills the open scene. The caller saves it.
         public static string Fill()
         {
-            foreach (var root in SceneManager.GetActiveScene().GetRootGameObjects())
-                if (root.name == RootName || root.name == ScreenName) Object.DestroyImmediate(root);
+            var roots = SceneManager.GetActiveScene().GetRootGameObjects();
             var player = GameObject.FindWithTag("Player");
+            if (player == null) player = roots.SelectMany(r => r.GetComponentsInChildren<PlayerMovement>(true)).Select(p => p.gameObject).FirstOrDefault();
             if (player == null) return "ERROR no player in the scene";
+            player.SetActive(true); // a check that broke off may have left him switched off
+            foreach (var root in roots)
+                if (root.name == RootName || root.name == ScreenName) Object.DestroyImmediate(root);
 
             return Populate(player, EscortGround.Bake(), EscortGround.PathOnGround(), true);
         }
@@ -65,6 +70,7 @@ namespace ProtectTheKing.EditorTools
 
             var palette = MakeLooks();
             Sword.Build(player.GetComponentInChildren<Camera>().transform, palette[0]);
+            Arsenal.Build(player.GetComponentInChildren<Camera>().transform);
             Vector3 On(int index, float right, float ahead)
             {
                 var way = Way(points, index);
@@ -81,9 +87,23 @@ namespace ProtectTheKing.EditorTools
                 var (name, duty, right, ahead) = Squad[i];
                 var guard = Person(name, Role.Guard, i, On(kingAt, right, ahead), Way(points, kingAt), duty);
                 guard.AddComponent<Guard>().Setup(name, i, duty);
-                guard.AddComponent<Life>().Setup(Who.Guard, 100);
+                guard.AddComponent<Life>().Setup(Who.Guard, duty == Duty.Rider ? 160 : duty == Duty.Axeman ? 130 : duty == Duty.Archer || duty == Duty.Gunner ? 85 : 100);
+                if (duty == Duty.Rider)
+                {
+                    var horse = new GameObject("Horse").AddComponent<Horse>();
+                    horse.transform.SetParent(guard.transform, false);
+                    horse.Setup(i % 2 == 0 ? 0 : 1, true);
+                    horse.Build(palette[0]);
+                }
                 if (duty == Duty.Torch || duty == Duty.Scout) guard.AddComponent<CarriedLight>().Setup(duty == Duty.Torch);
             }
+            var cart = new GameObject("King's Cart").AddComponent<Cart>();
+            cart.transform.SetParent(escort, false);
+            cart.transform.SetPositionAndRotation(king.transform.position, king.transform.rotation);
+            cart.Build(palette, Mathf.Max(kingAt + 20, points.Length - 28));
+            var volley = escort.gameObject.AddComponent<Volley>();
+            volley.Build(palette);
+            escort.gameObject.AddComponent<Happenings>().Build(palette, volley.Disc);
             // Straw men beside the first stretch of the path, to try orders on.
             int dummies = 0;
             foreach (int at in new[] { 22, 30 })

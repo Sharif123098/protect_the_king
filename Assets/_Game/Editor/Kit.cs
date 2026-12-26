@@ -8,6 +8,9 @@ using Object = UnityEngine.Object;
 
 namespace ProtectTheKing.EditorTools
 {
+    /// The colours of lights: flames in three shades, and the cold ones that no flame makes.
+    enum Tone { Amber, Ember, Candle, Ghost, Bog, Violet, Moon }
+
     /// Places pack pieces and merges them into few, cheap meshes. Never edits the packs themselves.
     static class Kit
     {
@@ -18,6 +21,8 @@ namespace ProtectTheKing.EditorTools
         public static Terrain Ground;
         /// Every lamp in the world, so NightLights can switch off the distant ones.
         public static readonly List<Light> Lights = new List<Light>();
+        /// How each of them flickers, and how fast.
+        public static readonly Dictionary<Light, (LampHabit habit, float pace)> Habits = new Dictionary<Light, (LampHabit, float)>();
         /// Circles (x, z, radius) that trees and rocks must leave free.
         public static readonly List<Vector3> Clearings = new List<Vector3>();
         public static bool InClearing(float x, float z, float inset = 0)
@@ -30,18 +35,31 @@ namespace ProtectTheKing.EditorTools
             return false;
         }
 
-        static GameObject lampPrefab;
-        static Material glow;
+        static readonly Dictionary<Tone, GameObject> LampPrefabs = new Dictionary<Tone, GameObject>();
+        static readonly Dictionary<Tone, Material> Glows = new Dictionary<Tone, Material>();
         static Mesh flameMesh;
+
+        /// What a light of each tone shines like, and how its flame looks (above 1 it blooms).
+        static readonly Dictionary<Tone, (Color light, Color flame)> Tones = new Dictionary<Tone, (Color, Color)>
+        {
+            [Tone.Amber] = (new Color(1, 0.58f, 0.24f), new Color(2.6f, 0.72f, 0.1f)),
+            [Tone.Ember] = (new Color(1, 0.33f, 0.12f), new Color(2.5f, 0.34f, 0.05f)),
+            [Tone.Candle] = (new Color(1, 0.76f, 0.47f), new Color(2.6f, 1.3f, 0.42f)),
+            [Tone.Ghost] = (new Color(0.34f, 0.62f, 1), new Color(0.35f, 1.15f, 2.8f)),
+            [Tone.Bog] = (new Color(0.5f, 1, 0.36f), new Color(0.65f, 2.3f, 0.42f)),
+            [Tone.Violet] = (new Color(0.68f, 0.38f, 1), new Color(1.5f, 0.5f, 2.8f)),
+            [Tone.Moon] = (new Color(0.76f, 0.86f, 1), new Color(1.7f, 2, 2.5f))
+        };
 
         public static void Reset()
         {
             Prefabs.Clear();
             Instanced.Clear();
             Lights.Clear();
+            Habits.Clear();
             Clearings.Clear();
-            lampPrefab = null;
-            glow = null;
+            LampPrefabs.Clear();
+            Glows.Clear();
             flameMesh = null;
             AssetDatabase.DeleteAsset(Generated);
             foreach (var folder in new[] { "Meshes", "Materials", "Prefabs" }) EnsureFolder(Generated + "/" + folder);
@@ -86,6 +104,41 @@ namespace ProtectTheKing.EditorTools
             go.name = Load(path).name;
             go.transform.localScale *= scale;
             return go.transform;
+        }
+
+        /// A piece with detail levels, keeping only one of them, ready to be merged.
+        public static Transform Piece(string path, Transform parent, Vector3 position, Quaternion turn, float scale = 1, int level = 0)
+        {
+            var t = Put(path, parent, position, 0, scale);
+            t.localPosition = position;
+            t.localRotation = turn;
+            var group = t.GetComponentInChildren<LODGroup>();
+            if (group == null) return t;
+            var lods = group.GetLODs();
+            var keep = lods[Mathf.Min(level, lods.Length - 1)].renderers;
+            foreach (var r in lods.SelectMany(l => l.renderers))
+                if (r != null && !keep.Contains(r) && r.TryGetComponent<MeshFilter>(out var filter)) Object.DestroyImmediate(filter);
+            return t;
+        }
+
+        /// Gives the glowing parts of a pack piece (glass of lanterns, faces of pumpkins, tips of candles) the colour of a tone.
+        public static void Tint(Transform piece, Tone tone)
+        {
+            foreach (var r in piece.GetComponentsInChildren<MeshRenderer>())
+                r.sharedMaterials = r.sharedMaterials.Select(m => m == null ? null : m.name.StartsWith("Emiss") ? GlowOf(tone) : tone > Tone.Candle && m.name.StartsWith("EA_Halloween") ? Unlit(m) : m).ToArray();
+        }
+
+        /// A copy of a pack material without its own orange glow.
+        static Material Unlit(Material source)
+        {
+            string path = Generated + "/Materials/" + source.name + "_Unlit.mat";
+            var copy = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (copy != null) return copy;
+            copy = new Material(source);
+            copy.DisableKeyword("_EMISSION");
+            copy.SetColor("_EmissionColor", Color.black);
+            AssetDatabase.CreateAsset(copy, path);
+            return copy;
         }
 
         /// Same as Put, but standing on the terrain.
@@ -222,30 +275,39 @@ namespace ProtectTheKing.EditorTools
             return height;
         }
 
-        /// Warm light without shadows. Registered so that distant ones are switched off while playing.
-        public static Light PointLight(Transform parent, Vector3 position, float range, float intensity)
+        /// A number from 0 to 1 that belongs to a place, so that asking for it does not disturb the builders' own dice.
+        static float Chance(Vector3 at, float which) => Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f + which * 37.719f) * 43758.5453f, 1);
+
+        /// A light without shadows. Registered so that distant ones are switched off while playing.
+        /// Without a tone it is one of many shades of flame, no two quite the same; without a habit it burns in its own way.
+        public static Light PointLight(Transform parent, Vector3 position, float range, float intensity, Tone? tone = null, LampHabit? habit = null)
         {
             var light = Group("Light", parent, position).gameObject.AddComponent<Light>();
+            float hue = Chance(position, 1), roll = Chance(position, 2);
+            Color amber = Tones[Tone.Amber].light, flame = hue < 0.5f ? Color.Lerp(Tones[Tone.Ember].light, amber, 0.25f + hue * 1.5f) : Color.Lerp(amber, Tones[Tone.Candle].light, hue * 2 - 1);
             light.type = LightType.Point;
-            light.color = new Color(1f, 0.58f, 0.24f);
-            light.range = range;
-            light.intensity = intensity;
+            light.color = tone.HasValue ? Tones[tone.Value].light * Color.Lerp(Color.white, new Color(1, 0.86f, 0.86f), hue) : flame;
+            light.range = range * (0.88f + 0.28f * Chance(position, 3));
+            light.intensity = intensity * (0.72f + 0.56f * Chance(position, 4));
             light.shadows = LightShadows.None;
             Lights.Add(light);
+            bool walls = WorldLayout.VillageDistance(position.x, position.z) < 0 || WorldLayout.CastleDistance(position.x, position.z) < 0;
+            var own = walls ? roll < 0.5f ? LampHabit.Steady : roll < 0.75f ? LampHabit.Breathing : roll < 0.95f ? LampHabit.Gusty : LampHabit.Nervous
+                : roll < 0.24f ? LampHabit.Steady : roll < 0.4f ? LampHabit.Breathing : roll < 0.58f ? LampHabit.Nervous : roll < 0.86f ? LampHabit.Gusty : roll < 0.97f ? LampHabit.Dying : LampHabit.Strobe;
+            Habits[light] = (habit ?? own, 0.6f + 0.95f * Chance(position, 5));
             return light;
         }
 
-        /// Bright orange material for flames; the bloom effect makes it glow.
-        public static Material Glow
+        /// Bright material for flames; the bloom effect makes it glow.
+        public static Material Glow => GlowOf(Tone.Amber);
+
+        public static Material GlowOf(Tone tone)
         {
-            get
-            {
-                if (glow != null) return glow;
-                glow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-                glow.SetColor("_BaseColor", new Color(2.6f, 0.72f, 0.1f));
-                AssetDatabase.CreateAsset(glow, Generated + "/Materials/Glow.mat");
-                return glow;
-            }
+            if (Glows.TryGetValue(tone, out var glow)) return glow;
+            glow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            glow.SetColor("_BaseColor", Tones[tone].flame);
+            AssetDatabase.CreateAsset(glow, Generated + "/Materials/Glow_" + tone + ".mat");
+            return Glows[tone] = glow;
         }
 
         /// A glowing block, for lit windows.
@@ -261,14 +323,14 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// The flame of a lamp, torch or fire: three pointed tongues. Can be merged with other pieces.
-        public static Transform Flame(Transform parent, Vector3 position, float size)
+        public static Transform Flame(Transform parent, Vector3 position, float size, Tone tone = Tone.Amber)
         {
             if (flameMesh == null) flameMesh = BuildFlame();
             var flame = Group("Flame", parent, position);
             flame.rotation = Quaternion.Euler(0, position.x * 97 + position.z * 53, 0);
             flame.localScale = new Vector3(size, size * 1.7f, size);
             flame.gameObject.AddComponent<MeshFilter>().sharedMesh = flameMesh;
-            flame.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Glow;
+            flame.gameObject.AddComponent<MeshRenderer>().sharedMaterial = GlowOf(tone);
             return flame;
         }
 
@@ -302,10 +364,10 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// A 3.2 m wooden lantern post, standing at position. With light = false it only glows.
-        public static Transform Lamp(Transform parent, Vector3 position, float yaw, bool light = true)
+        public static Transform Lamp(Transform parent, Vector3 position, float yaw, bool light = true, Tone tone = Tone.Amber, float strength = 1)
         {
-            if (lampPrefab == null)
-                lampPrefab = Module("LampPost", root =>
+            if (!LampPrefabs.TryGetValue(tone, out var lampPrefab))
+                LampPrefabs[tone] = lampPrefab = Module("LampPost_" + tone, root =>
                 {
                     // Simple blocks: about 100 triangles instead of the 3,000 of the pack's carved post.
                     var wood = Load("Fences/big_fence").GetComponentInChildren<MeshRenderer>().sharedMaterial;
@@ -327,10 +389,10 @@ namespace ProtectTheKing.EditorTools
                     Beam(new Vector3(0.62f, 2.2f, 0), new Vector3(0.3f, 0.05f, 0.3f));
                     foreach (float x in new[] { -0.12f, 0.12f })
                         foreach (float z in new[] { -0.12f, 0.12f }) Beam(new Vector3(0.62f + x, 2.43f, z), new Vector3(0.03f, 0.44f, 0.03f));
-                    Flame(root, new Vector3(0.62f, 2.42f, 0), 0.17f);
+                    Flame(root, new Vector3(0.62f, 2.42f, 0), 0.17f, tone);
                 }, false, 0.02f);
             var lamp = Place(lampPrefab, parent, position, yaw);
-            if (light) PointLight(lamp, lamp.TransformPoint(new Vector3(0.62f, 2.3f, 0)), 20, 26);
+            if (light) PointLight(lamp, lamp.TransformPoint(new Vector3(0.62f, 2.3f, 0)), 20 * Mathf.Sqrt(strength), 26 * strength, tone == Tone.Amber ? (Tone?)null : tone);
             return lamp;
         }
 

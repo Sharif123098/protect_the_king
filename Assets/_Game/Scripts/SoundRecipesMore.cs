@@ -39,6 +39,7 @@ namespace ProtectTheKing
             if (version != 1) Throat(l * 0.25f, l * 0.6f, 0.35f, new Voice { Size = 1.1f * v, Front = 0.2f, Rough = 0.1f, Breath = 0.8f, Drive = 1.6f, Shiver = 0.04f, ShiverRate = 4 },
                 new Line(0, hz * 2.9f, l * 0.3f, hz * 3.4f, l * 0.6f, hz * 2.4f), new Line(0, 0.1f, l * 0.3f, 0.6f, l * 0.6f, 0.1f), new Line(0, 0, l * 0.3f, 1, l * 0.6f, 0));
             Gurgle(l * 0.1f, l * 0.75f, 0.3f, v);
+            Dull(2600);
             Forest(0.22f, 0.5f, 0.3f);
             Finish(0.29f);
         }

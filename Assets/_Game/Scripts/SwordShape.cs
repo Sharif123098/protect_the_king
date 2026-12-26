@@ -34,7 +34,13 @@ namespace ProtectTheKing
             s.Box(V(0, 0, 0.093f), V(0.0135f, 0.042f, 0.026f), Ink.Steel, null, -0.06f);
             s.Blade(0.08f, 0.76f, 0.88f, 0.0245f, 0.0058f, Ink.Pale, 0.68f);
 
-            // Palm and fingers in dark leather, steel plates over them.
+            Glove(s);
+            return Moved(s.Finish("Commander Hand", null));
+        }
+
+        /// Palm and fingers in dark leather, steel plates over them.
+        public static void Glove(Shape s)
+        {
             s.Group = 2;
             s.Box(V(-0.026f, -0.012f, -0.003f), V(0.024f, 0.078f, 0.092f), Ink.Boot);
             s.Box(V(0.004f, -0.034f, -0.006f), V(0.05f, 0.036f, 0.08f), Ink.Boot, null, -0.04f);
@@ -57,7 +63,6 @@ namespace ProtectTheKing
             s.Rod(V(0.014f, -0.036f, 0.012f), V(0.026f, -0.012f, 0.042f), 0.0145f, 0.0125f, Ink.Boot, 7);
             s.Rod(V(0.026f, -0.012f, 0.042f), V(0.016f, 0.017f, 0.052f), 0.0125f, 0.0105f, Ink.Boot, 7);
             s.Box(V(0.031f, -0.016f, 0.042f), V(0.008f, 0.024f, 0.02f), Ink.Steel, Quaternion.Euler(-40, 0, -14));
-            return Moved(s.Finish("Commander Hand", null));
         }
 
         /// From the wrist along z to beyond the elbow, y: the outer side of the arm.

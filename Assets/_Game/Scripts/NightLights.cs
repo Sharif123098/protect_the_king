@@ -205,6 +205,30 @@ public class NightLights : MonoBehaviour
         return light * alight[i];
     }
 
+    /// Adds what the lamps and torches around a patch of mist give it: a colour that fades with distance.
+    public void Warm(Vector3 place, float radius, ref Color sum)
+    {
+        if (places == null) return;
+        bool playing = Application.isPlaying;
+        for (int k = 0, all = playing ? near.Count : places.Length; k < all; k++)
+        {
+            int i = playing ? near[k] : k;
+            float share = Share(places[i] - place, reach[i] * 0.8f + radius);
+            if (share > 0) sum += colours[i] * (share * Mathf.Sqrt(strength[i]) * (playing ? shine[i] : 1));
+        }
+        foreach (var carried in CarriedLight.All)
+        {
+            float share = Share(carried.Place - place, carried.Light.range * 0.8f + radius);
+            if (share > 0 && carried.Light.enabled) sum += Halo(carried.Light.color) * (share * GlowOf(carried.Light));
+        }
+    }
+
+    static float Share(Vector3 way, float far)
+    {
+        float left = 1 - way.sqrMagnitude / (far * far);
+        return left <= 0 ? 0 : left * left;
+    }
+
     void DrawGlows(ScriptableRenderContext context, Camera camera)
     {
         if (glow == null || card == null || places == null || camera.cameraType == CameraType.Preview || camera.cameraType == CameraType.Reflection) return;

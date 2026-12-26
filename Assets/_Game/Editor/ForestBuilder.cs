@@ -13,32 +13,56 @@ namespace ProtectTheKing.EditorTools
     static class ForestBuilder
     {
         const string Nature = "Assets/EmaceArt/NecroPOLY Dark Corners/Prefabs/Assets/Nature/";
-        const string Plants = "Assets/TerrainSampleAssets/Prefabs/";
+        const string Plants = "Assets/TerrainSampleAssets/Prefabs/", Mounds = "../Halloween/Ground/";
 
         // Everything the terrain can plant, in prototype order.
-        const int Oak = 0, Tall = 1, Lush = 2, Twisted = 3, Skeleton = 4, BigLeaf = 5, Leaf = 6, Bush = 7, RootMat = 8, Clump = 9, Reed = 10, Stubs = 11, Shrub = 12, ReedRow = 13, HangingRoot = 14, Fruit = 15;
-        static readonly float[] Lean = { 6, 5, 6, 11, 9, 0, 0, 0, 0, 0, 7, 0, 0, 0, 8, 0 };
+        const int Oak = 0, Tall = 1, Lush = 2, Twisted = 3, Skeleton = 4, BigLeaf = 5, Leaf = 6, Bush = 7, RootMat = 8, Clump = 9, Reed = 10, Stubs = 11, Shrub = 12, ReedRow = 13, HangingRoot = 14, Fruit = 15,
+            Ivy = 16, Branch = 17, Stones = 18, Litter = 19, LitterB = 20, MudRow = 21, Hump = 22, HumpB = 23, RootDirt = 24, BigRoot = 25, ArchRoot = 26, Snag = 27, SnagB = 28;
+        static readonly float[] Lean = { 6, 5, 6, 11, 9, 0, 0, 0, 0, 0, 7, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 15 };
         /// Room each plant keeps to its neighbours, in metres at scale 1.
-        static readonly float[] Room = { 1.5f, 1.4f, 1.7f, 1.6f, 3.4f, 1.6f, 0.9f, 1.3f, 2, 0.9f, 0.22f, 0.6f, 0.45f, 0.7f, 1.7f, 1.2f };
+        static readonly float[] Room = { 1.5f, 1.4f, 1.7f, 1.6f, 3.4f, 1.6f, 0.9f, 1.3f, 2, 0.9f, 0.22f, 0.6f, 0.45f, 0.7f, 1.7f, 1.2f, 0.2f, 1, 1.5f, 0.9f, 0.9f, 0.9f, 1.2f, 1.3f, 2.2f, 3.2f, 2.4f, 0.9f, 1 };
 
-        // (kind, share) for each biome. Lush, Skeleton, RootMat, HangingRoot and Fruit are heavy models, so they stay rare.
+        // (kind, share) for each biome. Lush, Skeleton and all the roots are heavy models, so they stay rare.
         static readonly Dictionary<Biome, (int kind, float share)[]> TreeMix = new Dictionary<Biome, (int, float)[]>
         {
-            [Biome.Broadleaf] = new[] { (Oak, 0.6f), (Tall, 0.24f), (Lush, 0.11f), (Twisted, 0.05f) },
-            [Biome.Pine] = new[] { (Tall, 0.85f), (Oak, 0.08f), (Twisted, 0.07f) },
-            [Biome.Dead] = new[] { (Twisted, 0.7f), (Tall, 0.16f), (Oak, 0.1f), (Skeleton, 0.04f) },
-            [Biome.Swamp] = new[] { (Twisted, 0.38f), (Oak, 0.34f), (Tall, 0.2f), (Lush, 0.06f), (Skeleton, 0.02f) },
-            [Biome.Meadow] = new[] { (Oak, 0.56f), (Lush, 0.2f), (Tall, 0.18f), (Twisted, 0.06f) },
-            [Biome.Rocky] = new[] { (Tall, 0.46f), (Twisted, 0.3f), (Oak, 0.23f), (Skeleton, 0.01f) }
+            [Biome.Broadleaf] = new[] { (Oak, 0.6f), (Tall, 0.22f), (Lush, 0.1f), (Twisted, 0.05f), (Snag, 0.03f) },
+            [Biome.Pine] = new[] { (Tall, 0.87f), (Oak, 0.05f), (Snag, 0.05f), (SnagB, 0.03f) },
+            [Biome.Dead] = new[] { (Twisted, 0.62f), (Snag, 0.14f), (SnagB, 0.12f), (Tall, 0.07f), (Skeleton, 0.05f) },
+            [Biome.Swamp] = new[] { (Twisted, 0.42f), (Oak, 0.28f), (Tall, 0.12f), (Lush, 0.06f), (SnagB, 0.09f), (Skeleton, 0.03f) },
+            [Biome.Meadow] = new[] { (Oak, 0.5f), (Lush, 0.24f), (Tall, 0.14f), (Twisted, 0.08f), (Snag, 0.04f) },
+            [Biome.Rocky] = new[] { (Tall, 0.46f), (Twisted, 0.3f), (Oak, 0.18f), (SnagB, 0.05f), (Skeleton, 0.01f) },
+            [Biome.Thicket] = new[] { (Oak, 0.4f), (Lush, 0.19f), (Tall, 0.23f), (Twisted, 0.16f), (SnagB, 0.02f) },
+            [Biome.Burnt] = new[] { (Snag, 0.38f), (SnagB, 0.27f), (Twisted, 0.29f), (Skeleton, 0.06f) },
+            [Biome.Graves] = new[] { (Twisted, 0.52f), (Tall, 0.2f), (Oak, 0.12f), (Snag, 0.09f), (Skeleton, 0.07f) },
+            [Biome.Ruined] = new[] { (Oak, 0.4f), (Twisted, 0.28f), (Lush, 0.13f), (Tall, 0.15f), (Snag, 0.04f) }
         };
         static readonly Dictionary<Biome, (int kind, float share)[]> PlantMix = new Dictionary<Biome, (int, float)[]>
         {
-            [Biome.Broadleaf] = new[] { (Shrub, 0.3f), (Leaf, 0.03f), (Shrub, 0.27f), (Bush, 0.17f), (BigLeaf, 0.14f), (Stubs, 0.09f) },
-            [Biome.Pine] = new[] { (Stubs, 0.34f), (Shrub, 0.33f), (Leaf, 0.03f), (Shrub, 0.18f), (Bush, 0.12f) },
-            [Biome.Dead] = new[] { (Leaf, 0.04f), (Stubs, 0.5f), (Shrub, 0.41f), (RootMat, 0.05f) },
-            [Biome.Swamp] = new[] { (Reed, 0.42f), (Clump, 0.14f), (BigLeaf, 0.15f), (Leaf, 0.03f), (Clump, 0.13f), (ReedRow, 0.08f), (HangingRoot, 0.03f), (Fruit, 0.02f) },
-            [Biome.Meadow] = new[] { (Shrub, 0.55f), (Bush, 0.3f), (Leaf, 0.03f), (Shrub, 0.12f) },
-            [Biome.Rocky] = new[] { (Shrub, 0.44f), (Leaf, 0.03f), (Shrub, 0.27f), (Bush, 0.16f), (Stubs, 0.1f) }
+            [Biome.Broadleaf] = new[] { (Shrub, 0.42f), (Leaf, 0.03f), (Bush, 0.15f), (BigLeaf, 0.12f), (Stubs, 0.08f), (Litter, 0.1f), (Branch, 0.07f), (HumpB, 0.03f) },
+            [Biome.Pine] = new[] { (Stubs, 0.3f), (Shrub, 0.36f), (Branch, 0.12f), (Litter, 0.09f), (Stones, 0.05f), (Hump, 0.05f), (Bush, 0.03f) },
+            [Biome.Dead] = new[] { (Stubs, 0.32f), (Shrub, 0.18f), (Branch, 0.16f), (Hump, 0.13f), (HumpB, 0.09f), (RootDirt, 0.04f), (RootMat, 0.05f), (ArchRoot, 0.03f) },
+            [Biome.Swamp] = new[] { (Reed, 0.36f), (Clump, 0.2f), (BigLeaf, 0.13f), (MudRow, 0.1f), (ReedRow, 0.08f), (Branch, 0.05f), (HangingRoot, 0.03f), (ArchRoot, 0.03f), (Fruit, 0.02f) },
+            [Biome.Meadow] = new[] { (Shrub, 0.62f), (Bush, 0.22f), (Leaf, 0.03f), (LitterB, 0.08f), (Stones, 0.05f) },
+            [Biome.Rocky] = new[] { (Shrub, 0.4f), (Stones, 0.24f), (Bush, 0.1f), (Stubs, 0.1f), (LitterB, 0.12f), (Leaf, 0.04f) },
+            [Biome.Thicket] = new[] { (Shrub, 0.22f), (BigLeaf, 0.24f), (Bush, 0.2f), (Clump, 0.08f), (Branch, 0.08f), (Leaf, 0.05f), (Litter, 0.05f), (BigRoot, 0.02f), (ArchRoot, 0.03f), (Fruit, 0.03f) },
+            [Biome.Burnt] = new[] { (Stubs, 0.5f), (Hump, 0.18f), (Branch, 0.18f), (LitterB, 0.1f), (RootDirt, 0.04f) },
+            [Biome.Graves] = new[] { (Shrub, 0.24f), (HumpB, 0.22f), (Hump, 0.15f), (Stubs, 0.18f), (Branch, 0.09f), (Litter, 0.08f), (RootMat, 0.04f) },
+            [Biome.Ruined] = new[] { (Stones, 0.24f), (Shrub, 0.28f), (LitterB, 0.15f), (Bush, 0.12f), (BigLeaf, 0.08f), (Clump, 0.05f), (Branch, 0.05f), (BigRoot, 0.03f) }
+        };
+        /// Two colours of leaves and bark for each biome; one patch has the one, the next the other.
+        static readonly Dictionary<Biome, (Color, Color)> Shades = new Dictionary<Biome, (Color, Color)>
+        {
+            [Biome.Broadleaf] = (new Color(1, 1, 1), new Color(1.35f, 0.9f, 0.5f)), [Biome.Pine] = (new Color(0.55f, 0.78f, 0.84f), new Color(0.75f, 0.9f, 0.72f)),
+            [Biome.Dead] = (new Color(1.2f, 1, 0.88f), new Color(0.7f, 0.6f, 0.58f)), [Biome.Swamp] = (new Color(0.55f, 0.8f, 0.45f), new Color(0.85f, 0.92f, 0.42f)),
+            [Biome.Meadow] = (new Color(1.35f, 1.05f, 0.45f), new Color(1.4f, 0.72f, 0.4f)), [Biome.Rocky] = (new Color(0.88f, 1, 1.15f), new Color(1, 1, 1)),
+            [Biome.Thicket] = (new Color(0.6f, 1.08f, 0.5f), new Color(0.82f, 1.12f, 0.48f)), [Biome.Burnt] = (new Color(0.24f, 0.22f, 0.22f), new Color(0.42f, 0.33f, 0.29f)),
+            [Biome.Graves] = (new Color(0.92f, 0.82f, 1.12f), new Color(1.38f, 1.32f, 1.36f)), [Biome.Ruined] = (new Color(0.78f, 1.08f, 0.95f), new Color(1.05f, 0.95f, 0.78f))
+        };
+        /// How big trees grow, compared with the usual, and how thick the forest is.
+        static readonly Dictionary<Biome, (float size, float crowd)> Growth = new Dictionary<Biome, (float, float)>
+        {
+            [Biome.Broadleaf] = (1, 1), [Biome.Pine] = (1.16f, 1.15f), [Biome.Dead] = (0.85f, 0.9f), [Biome.Swamp] = (0.86f, 0.9f), [Biome.Meadow] = (0.95f, 0.42f),
+            [Biome.Rocky] = (0.9f, 0.85f), [Biome.Thicket] = (1.12f, 1.55f), [Biome.Burnt] = (0.9f, 0.75f), [Biome.Graves] = (0.92f, 0.6f), [Biome.Ruined] = (1.05f, 0.75f)
         };
 
         static Terrain ground;
@@ -92,7 +116,20 @@ namespace ProtectTheKing.EditorTools
                 TreePrefab("EA_Swamp_Grass_02a_PRE", 0, 0, 0.05f),
                 TreePrefab("EA_Swamp_Grass_01j_PRE", 0, 0, 0.05f),
                 TreePrefab("EA_Environment_Nature_Root_2c_PRE", 0, 0, 0.08f),
-                TreePrefab("EA_Swamp_LeafFruits_01a_PRE", 0, 0, 0.06f)
+                TreePrefab("EA_Swamp_LeafFruits_01a_PRE", 0, 0, 0.06f),
+                TreePrefab("EA_Nature_Ivy_01a_PRE", 0, 0, 0.06f, 5.4f),
+                TreePrefab("EA_Swamp_Grass_02b_PRE", 0, 0, 0.05f),
+                TreePrefab("EA_Swamp_Stones_02a_PRE", 0, 0, 0.05f),
+                TreePrefab("EA_Swamp_Grass_04a_PRE", 0, 0, 0.05f),
+                TreePrefab("EA_Swamp_Grass_04c_PRE", 0, 0, 0.05f),
+                TreePrefab("EA_Swamp_Grass_Mud_01i_PRE", 0, 0, 0.05f),
+                TreePrefab(Mounds + "EA_Swamp_Grass_Hill_Dead_01a_PRE", 0, 0, 0.05f),
+                TreePrefab(Mounds + "EA_Swamp_Grass_Hill_Dead_01c_PRE", 0, 0, 0.05f),
+                TreePrefab(Mounds + "EA_Swamp_Dirt_Root_Half_04b_PRE", 0, 0, 0.08f),
+                TreePrefab("EA_Nature_Tree_Root_1b_PRE", 0, 0, 0.08f),
+                TreePrefab("EA_Swamp_Root_04d_PRE", 0, 0, 0.08f),
+                SnagPrefab("Snag_Tall", 5.6f, 0.36f, 4),
+                SnagPrefab("Snag_Broken", 5.1f, 0.5f, 11)
             };
             // ForestRenderer draws these; the terrain itself only gets invisible stand-ins with the same collision.
             terrain.terrainData.treePrototypes = prefabs.Select(p => new TreePrototype { prefab = CollisionOnly(p) }).ToArray();
@@ -100,13 +137,15 @@ namespace ProtectTheKing.EditorTools
 
             PlantInsideWalls();
             PlantGiants(75);
-            Grow(0, 45, 15500);   // what the player walks through
+            Grow(0, 45, 17500);   // what the player walks through
+            Understorey(4200);
+            HangIvy(1500);
             Grow(45, 110, 14500);
             Grow(110, 190, 6000);
             Grow(190, 2000, 4000);
             int trees = planted.Count;
             PlantShores(3200);
-            GrowPlants(17000);
+            GrowPlants(22000);
 
             terrain.terrainData.SetTreeInstances(planted.ToArray(), true);
             terrain.gameObject.AddComponent<ForestRenderer>().Assign(prefabs, Lean);
@@ -120,15 +159,7 @@ namespace ProtectTheKing.EditorTools
             float d = Smooth(-0.32f, 0.42f, (broad - 0.5f) * 1.1f + (middle - 0.5f) * 1.7f + (fine - 0.5f) * 0.9f) * 0.65f + 0.35f;
             if (Noise(x, z, 0.027f, 830) < 0.27f) d *= 0.15f; // small glade
             if (Noise(x, z, 0.034f, 840) > 0.66f) d = Mathf.Max(d, 0.4f) * 1.9f; // sudden thicket
-            switch (biome)
-            {
-                case Biome.Pine: return d * 1.05f;
-                case Biome.Dead: return d * 0.9f;
-                case Biome.Swamp: return d * 0.9f;
-                case Biome.Meadow: return d * 0.45f;
-                case Biome.Rocky: return d * 0.85f;
-                default: return d;
-            }
+            return d * Growth[biome].crowd;
         }
 
         /// Families of trees: a parent somewhere, its children of mixed ages around it, never twice the same shape.
@@ -146,7 +177,7 @@ namespace ProtectTheKing.EditorTools
 
                 int kind = Pick(TreeMix[biome]);
                 bool slim = kind == Tall && (biome == Biome.Pine || biome == Biome.Rocky); // conifer-like shape
-                float roll = Random.value, age = roll < 0.22f ? Random.Range(0.42f, 0.7f) : roll < 0.78f ? Random.Range(0.8f, 1.12f) : Random.Range(1.12f, 1.42f);
+                float roll = Random.value, age = (roll < 0.22f ? Random.Range(0.42f, 0.7f) : roll < 0.78f ? Random.Range(0.8f, 1.12f) : Random.Range(1.12f, 1.42f)) * Growth[biome].size;
                 int count = kind == Skeleton ? 1 : 1 + Mathf.Min(30, Mathf.FloorToInt(-Mathf.Log(1 - Random.value * 0.999f) * (density > 1 ? 11 : 6)));
                 float spread = Random.Range(2.6f, 5) + Mathf.Sqrt(count) * Random.Range(0.8f, 2.3f), stretch = Random.Range(1, 2.4f), angle = Random.value * Mathf.PI * 2;
                 if (ridge) { angle = ridgeAngle; stretch = Random.Range(2.5f, 5); count += 3; } // a line of trees along the crest
@@ -168,6 +199,44 @@ namespace ProtectTheKing.EditorTools
                     if (own == Skeleton) scale = Random.Range(0.7f, 1.05f);
                     TryTree(own, cx, cz, Mathf.Clamp(scale, 0.28f, 1.55f), slim && own == Tall, density > 1 ? 0.8f : 1);
                 }
+            }
+        }
+
+        /// The second storey: saplings and crooked little trees that fill the gaps between the big ones, so that the forest is a wall and not a park.
+        static void Understorey(int target)
+        {
+            target += planted.Count;
+            for (int tries = 0; tries < 200000 && planted.Count < target; tries++)
+            {
+                float reach = Random.value;
+                var p = Route[Random.Range(first, last + 1)] + Random.insideUnitCircle.normalized * (4 + 30 * reach);
+                var biome = BiomeAt(p.x, p.y);
+                if (Random.value > Density(p.x, p.y, biome)) continue;
+                int kind = Pick(TreeMix[biome]);
+                if (kind == Skeleton || kind == Lush) kind = Oak;
+                for (int i = Random.Range(1, 5); i > 0; i--)
+                    TryTree(Random.value < 0.25f ? Twisted : kind, p.x + Gauss() * 2.2f, p.y + Gauss() * 2.2f, Random.Range(0.2f, 0.46f), false, 0.4f, true);
+            }
+        }
+
+        /// Ivy and moss hang from the trees beside the road.
+        static void HangIvy(int target)
+        {
+            int trees = planted.Count;
+            target += trees;
+            for (int tries = 0; tries < 90000 && planted.Count < target; tries++)
+            {
+                var tree = planted[Random.Range(0, trees)];
+                if (tree.prototypeIndex > Skeleton || tree.heightScale < 0.75f) continue;
+                var p = new Vector2(tree.position.x * Size.x, tree.position.z * Size.z);
+                float path = PathDistance(p.x, p.y, out int i);
+                if (path > 26 || path < 4) continue;
+                var biome = BiomeAt(p.x, p.y);
+                float share = biome == Biome.Thicket || biome == Biome.Swamp ? 1 : biome == Biome.Ruined || biome == Biome.Broadleaf ? 0.45f : biome == Biome.Dead || biome == Biome.Graves ? 0.2f : 0;
+                if (Random.value > share || Steepness(p.x, p.y) > 14) continue;
+                var at = p + (Random.value < 0.6f ? (Route[i] - p).normalized : Random.insideUnitCircle.normalized) * Random.Range(0.7f, 1.6f);
+                float scale = Random.Range(0.75f, 1.15f);
+                Add(Ivy, at.x, at.y, scale, scale * Random.Range(0.92f, 1.2f), 0.1f);
             }
         }
 
@@ -197,7 +266,7 @@ namespace ProtectTheKing.EditorTools
             if (!Allowed(x, z, out float path) || WaterDistance(x, z) < 1.5f) return false;
             // The forest closes in on the path in some stretches and keeps well away in others.
             if (path < 3.6f + 4 * Smooth(0.52f, 0.78f, Noise(x, z, 0.017f, 850)) || kind == Skeleton && path < 11) return false;
-            if (kind == Lush && scale > 1.2f && path < 4.5f) return false;
+            if (kind == Lush && scale > 1.2f && path < 4.5f || kind >= Snag && path < 4.4f) return false;
             float steep = Steepness(x, z);
             if (steep > 28 && Random.value < Smooth(28, 37, steep) * 0.96f) return false;
             if (!underGiant)
@@ -248,7 +317,7 @@ namespace ProtectTheKing.EditorTools
                 var p = Route[Random.Range(first, last + 1)] + Random.insideUnitCircle.normalized * (3 + 42 * reach * reach);
                 if (Noise(p.x, p.y, 0.04f, 860) < Random.Range(0.2f, 0.5f)) continue; // a few gaps between the patches
                 int kind = Pick(PlantMix[BiomeAt(p.x, p.y)]);
-                bool heavy = kind == RootMat || kind == HangingRoot || kind == Fruit;
+                bool heavy = kind == RootMat || kind == HangingRoot || kind == Fruit || kind >= RootDirt;
                 float spread = Random.Range(0.9f, 3.4f);
                 for (int i = heavy ? 1 : Random.Range(1, 9); i > 0; i--)
                     TryPlant(kind, p.x + Gauss() * spread, p.y + Gauss() * spread, 1.5f);
@@ -287,10 +356,10 @@ namespace ProtectTheKing.EditorTools
 
         static void TryPlant(int kind, float x, float z, float waterMargin)
         {
-            if (!Allowed(x, z, out float path) || path < (kind == Bush || kind == RootMat || kind == BigLeaf || kind == HangingRoot ? 5.5f : 3.7f)) return;
-            if (WaterDistance(x, z) < waterMargin || Steepness(x, z) > 36) return;
+            if (!Allowed(x, z, out float path) || path < (kind == Bush || kind == RootMat || kind == BigLeaf || kind == HangingRoot || kind == RootDirt || kind == ArchRoot ? 5.5f : kind == BigRoot ? 9 : kind == Hump || kind == HumpB || kind == Stones ? 5 : 3.7f)) return;
+            if (WaterDistance(x, z) < waterMargin || Steepness(x, z) > (kind >= Branch ? 22 : 36)) return;
             float scale = kind == BigLeaf ? Random.Range(0.35f, 0.9f) : kind == Reed ? Random.Range(0.4f, 1.05f) : kind == Clump ? Random.Range(0.3f, 0.75f) : kind == Bush ? Random.Range(0.3f, 1) :
-                kind == Shrub ? Random.Range(0.45f, 1.7f) : kind == RootMat ? Random.Range(0.5f, 0.9f) : Random.Range(0.45f, 1.1f);
+                kind == Shrub ? Random.Range(0.45f, 1.7f) : kind == RootMat || kind == RootDirt ? Random.Range(0.5f, 0.9f) : kind == BigRoot || kind == ArchRoot ? Random.Range(0.4f, 0.75f) : kind == Branch ? Random.Range(0.5f, 1.4f) : Random.Range(0.45f, 1.1f);
             float room = Room[kind] * scale;
             if (!Fits(x, z, room) || !OpenGround(x, z)) return;
             Add(kind, x, z, scale * (kind == Reed ? Random.Range(0.35f, 0.6f) : Random.Range(0.85f, 1.2f)), scale * Random.Range(0.75f, 1.2f), room);
@@ -353,6 +422,9 @@ namespace ProtectTheKing.EditorTools
         static void Add(int kind, float x, float z, float width, float height, float room)
         {
             Take(x, z, room);
+            var shades = Shades[BiomeAt(x, z)];
+            var shade = Noise(x, z, 0.028f, 960) < 0.5f ? shades.Item1 : shades.Item2;
+            bool wild = VillageDistance(x, z) > 0 && CastleDistance(x, z) > 0;
             planted.Add(new TreeInstance
             {
                 prototypeIndex = kind,
@@ -360,7 +432,7 @@ namespace ProtectTheKing.EditorTools
                 widthScale = width,
                 heightScale = height,
                 rotation = Random.Range(0, Mathf.PI * 2),
-                color = Color.white,
+                color = wild ? (Color32)(shade * (170 / 255f)) : new Color32(255, 255, 255, 255), // see ForestRenderer: 170 = the model's own colour
                 lightmapColor = Color.white
             });
         }
@@ -414,10 +486,11 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// A cheaper copy of a pack plant: instanced material, simple trunk collider, earlier LOD switches.
-        static GameObject TreePrefab(string path, float colliderRadius, float colliderHeight, float cull)
+        static GameObject TreePrefab(string path, float colliderRadius, float colliderHeight, float cull, float hang = 0)
         {
             var go = new GameObject(System.IO.Path.GetFileName(path).Replace("_PRE", ""));
-            Kit.Put(Nature + path, go.transform, Vector3.zero);
+            var model = path.StartsWith(Mounds) ? Nature.Replace("Nature/", "Halloween/Ground/") + path.Substring(Mounds.Length) : Nature + path;
+            Kit.Put(model, go.transform, Vector3.up * hang);
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
             // Terrain trees need the LODGroup on the root; the pack keeps it on a child.
             var packGroup = go.GetComponentInChildren<LODGroup>();
@@ -447,6 +520,60 @@ namespace ProtectTheKing.EditorTools
                 capsule.center = Vector3.up * (colliderHeight / 2 - 0.3f);
             }
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, Kit.Generated + "/Prefabs/" + go.name + ".prefab");
+            Object.DestroyImmediate(go);
+            return prefab;
+        }
+
+        /// A dead trunk, broken off high up, with a few stumps of branches. Made here: no pack has one, and it costs almost nothing.
+        static GameObject SnagPrefab(string name, float height, float girth, int seed)
+        {
+            var random = new System.Random(seed);
+            float Some(float low, float high) => Mathf.Lerp(low, high, (float)random.NextDouble());
+            var points = new List<Vector3>();
+            var uv = new List<Vector2>();
+            void Limb(Vector3 foot, Vector3 tip, float thick, float thin, int sides, bool jagged)
+            {
+                var along = Quaternion.FromToRotation(Vector3.up, tip - foot);
+                var middle = Vector3.Lerp(foot, tip, 0.45f) + new Vector3(Some(-0.12f, 0.12f), 0, Some(-0.12f, 0.12f)) * height * 0.3f;
+                var rings = new[] { (at: foot, r: thick * 1.5f), (at: Vector3.Lerp(foot, middle, 0.22f), r: thick), (at: middle, r: Mathf.Lerp(thick, thin, 0.5f)), (at: tip, r: thin) };
+                var ends = Enumerable.Range(0, sides).Select(_ => jagged ? Some(-0.05f, 0.75f) : 0).ToArray();
+                Vector3 P(int ring, int side) => rings[ring].at + along * (Quaternion.Euler(0, side * 360f / sides, 0) * Vector3.forward * rings[ring].r + Vector3.up * (ring == 3 ? ends[side % sides] : 0));
+                void Face(Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc) { points.AddRange(new[] { a, b, c }); uv.AddRange(new[] { ua, ub, uc }); }
+                for (int ring = 0; ring < 3; ring++)
+                    for (int s = 0; s < sides; s++)
+                    {
+                        float v0 = rings[ring].at.y * 0.35f, v1 = rings[ring + 1].at.y * 0.35f, u0 = s * 0.25f, u1 = u0 + 0.25f;
+                        Face(P(ring, s), P(ring + 1, s + 1), P(ring + 1, s), new Vector2(u0, v0), new Vector2(u1, v1), new Vector2(u0, v1));
+                        Face(P(ring, s), P(ring, s + 1), P(ring + 1, s + 1), new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1));
+                    }
+                // Rotten and hollow on top.
+                for (int s = 0; s < sides; s++) Face(P(3, s), P(3, s + 1), tip - along * Vector3.up * 0.3f, Vector2.zero, Vector2.right * 0.2f, Vector2.up * 0.2f);
+            }
+            Limb(Vector3.down * 0.5f, new Vector3(Some(-0.5f, 0.5f), height - 0.8f, Some(-0.5f, 0.5f)), girth, girth * 0.5f, 6, true);
+            for (int i = 0; i < 4; i++)
+            {
+                float y = height * Some(0.35f, 0.8f), length = Some(0.7f, 1.9f);
+                var way = Quaternion.Euler(0, i * 95 + Some(0, 60), 0) * new Vector3(0, Some(0.2f, 0.9f), 1);
+                Limb(new Vector3(0, y, 0), new Vector3(0, y, 0) + way * length, girth * 0.26f, 0.03f, 4, false);
+            }
+            var mesh = new Mesh { name = name, vertices = points.ToArray(), uv = uv.ToArray(), triangles = Enumerable.Range(0, points.Count).ToArray() };
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, Kit.Generated + "/Meshes/" + name + ".asset");
+
+            var go = new GameObject(name);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = Kit.InstancedCopy(Kit.Load("Miscellaneous/tree").GetComponentInChildren<MeshRenderer>().sharedMaterials[0]);
+            var group = go.AddComponent<LODGroup>();
+            group.SetLODs(new[] { new LOD(0.07f, new Renderer[] { renderer }) });
+            group.RecalculateBounds();
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.radius = girth;
+            capsule.height = 4;
+            capsule.center = Vector3.up * 1.7f;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, Kit.Generated + "/Prefabs/" + name + ".prefab");
             Object.DestroyImmediate(go);
             return prefab;
         }
@@ -582,101 +709,107 @@ namespace ProtectTheKing.EditorTools
 
         // ---------------------------------------------------------------- lamps
 
-        /// Lights that lead through the fog. The gaps differ, but the glow of the next one is nearly always just in sight.
+        /// What burns beside the road in each stretch, and in which colours: (lamp, colour, share).
+        static readonly Dictionary<Biome, (LampKind kind, Tone tone, float share)[]> LampMix = new Dictionary<Biome, (LampKind, Tone, float)[]>
+        {
+            [Biome.Broadleaf] = new[] { (LampKind.Post, Tone.Amber, 0.32f), (LampKind.Hook, Tone.Candle, 0.2f), (LampKind.Stump, Tone.Amber, 0.16f), (LampKind.Double, Tone.Amber, 0.1f), (LampKind.Candles, Tone.Candle, 0.12f), (LampKind.Brazier, Tone.Ember, 0.1f) },
+            [Biome.Pine] = new[] { (LampKind.Hook, Tone.Moon, 0.24f), (LampKind.Post, Tone.Candle, 0.26f), (LampKind.Tall, Tone.Moon, 0.12f), (LampKind.Stump, Tone.Candle, 0.18f), (LampKind.Wisp, Tone.Moon, 0.1f), (LampKind.Brazier, Tone.Amber, 0.1f) },
+            [Biome.Dead] = new[] { (LampKind.Cage, Tone.Ember, 0.26f), (LampKind.Crooked, Tone.Ember, 0.22f), (LampKind.Brazier, Tone.Ember, 0.18f), (LampKind.Candles, Tone.Violet, 0.12f), (LampKind.Post, Tone.Ember, 0.22f) },
+            [Biome.Swamp] = new[] { (LampKind.Wisp, Tone.Bog, 0.36f), (LampKind.Hook, Tone.Bog, 0.24f), (LampKind.Cage, Tone.Bog, 0.14f), (LampKind.Post, Tone.Bog, 0.14f), (LampKind.Candles, Tone.Candle, 0.12f) },
+            [Biome.Meadow] = new[] { (LampKind.Pumpkins, Tone.Ember, 0.34f), (LampKind.Pumpkin, Tone.Amber, 0.3f), (LampKind.Post, Tone.Amber, 0.2f), (LampKind.Hook, Tone.Candle, 0.16f) },
+            [Biome.Rocky] = new[] { (LampKind.Brazier, Tone.Ember, 0.34f), (LampKind.Bowl, Tone.Amber, 0.24f), (LampKind.Hook, Tone.Candle, 0.24f), (LampKind.Wisp, Tone.Moon, 0.18f) },
+            [Biome.Thicket] = new[] { (LampKind.Wisp, Tone.Ghost, 0.28f), (LampKind.Stump, Tone.Bog, 0.18f), (LampKind.Hook, Tone.Ghost, 0.2f), (LampKind.Pumpkin, Tone.Ember, 0.16f), (LampKind.Candles, Tone.Candle, 0.18f) },
+            [Biome.Burnt] = new[] { (LampKind.Brazier, Tone.Ember, 0.5f), (LampKind.Cage, Tone.Ember, 0.2f), (LampKind.Bowl, Tone.Ember, 0.3f) },
+            [Biome.Graves] = new[] { (LampKind.Street, Tone.Ghost, 0.24f), (LampKind.Crooked, Tone.Violet, 0.16f), (LampKind.Candles, Tone.Violet, 0.24f), (LampKind.Candles, Tone.Candle, 0.14f), (LampKind.Wisp, Tone.Ghost, 0.22f) },
+            [Biome.Ruined] = new[] { (LampKind.Torch, Tone.Violet, 0.26f), (LampKind.Torch, Tone.Ghost, 0.22f), (LampKind.Bowl, Tone.Violet, 0.16f), (LampKind.Torch, Tone.Amber, 0.18f), (LampKind.Wisp, Tone.Violet, 0.08f), (LampKind.Candles, Tone.Moon, 0.1f) }
+        };
+        static bool Small(LampKind k) => k == LampKind.Candles || k == LampKind.Pumpkin || k == LampKind.Wisp || k == LampKind.Stump || k == LampKind.Bowl || k == LampKind.Hook || k == LampKind.Pumpkins;
+
+        /// Lights that lead through the fog, never evenly: a few small ones close together, then some lamps, then a long way with nothing
+        /// but the torches of the guards. After each dark stretch a stronger light shows where the road goes on.
         static void BuildLamps(Transform parent)
         {
             var group = Kit.Group("Path Lamps", parent);
-            var wood = Kit.Load("Fences/big_fence").GetComponentInChildren<MeshRenderer>().sharedMaterial;
-            // A lantern left on a stump, and a fire basket on three poles.
-            var stump = Kit.Module("Forest_StumpLantern", root =>
-            {
-                Kit.Put("Miscellaneous/trunk", root, Vector3.down * 0.15f);
-                Box(root, wood, new Vector3(0.05f, 0.74f, 0), new Vector3(0.26f, 0.05f, 0.26f), Quaternion.identity);
-                Box(root, wood, new Vector3(0.05f, 1.12f, 0), new Vector3(0.28f, 0.06f, 0.28f), Quaternion.identity);
-                foreach (float x in new[] { -0.1f, 0.1f })
-                    foreach (float z in new[] { -0.1f, 0.1f }) Box(root, wood, new Vector3(0.05f + x, 0.93f, z), new Vector3(0.03f, 0.36f, 0.03f), Quaternion.identity);
-                Kit.Flame(root, new Vector3(0.05f, 0.9f, 0), 0.15f);
-            }, true, 0.02f);
-            var brazier = Kit.Module("Forest_Brazier", root =>
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    var turn = Quaternion.Euler(0, i * 120 + 20, 0);
-                    Box(root, wood, turn * new Vector3(0, 0.62f, 0.16f), new Vector3(0.09f, 1.5f, 0.09f), turn * Quaternion.Euler(-14, 0, 0));
-                    Box(root, wood, turn * new Vector3(0, 1.22f, 0.24f), new Vector3(0.5f, 0.22f, 0.05f), turn * Quaternion.Euler(18, 0, 0));
-                }
-                Kit.Flame(root, new Vector3(0, 1.42f, 0), 0.34f);
-            }, true, 0.02f);
-
+            RoadLights.Reset();
             var others = Kit.Lights.Where(l => l != null && l.range > 8).Select(l => new Vector2(l.transform.position.x, l.transform.position.z)).ToList();
             float metres = Vector2.Distance(Route[first], Route[first + 1]);
-            int lamps = 0;
+            int lamps = 0, left = 3, mode = 1, darks = 0; // mode 0 = cluster of small lights, 1 = lamps, 2 = dark
+            float at0 = first;
+            bool beacon = false;
             for (float at = first + 4; at < last - 3;)
             {
+                if (left-- <= 0)
+                {
+                    float roll = Random.value;
+                    mode = mode == 2 ? roll < 0.45f ? 0 : 1 : roll < 0.46f ? 2 : roll < 0.7f ? 0 : 1;
+                    left = mode == 0 ? Random.Range(2, 5) : mode == 1 ? Random.Range(1, 4) : 0;
+                    if (mode == 2)
+                    {
+                        at = Mathf.Max(at, at0 + Random.Range(36, 60f) / metres);
+                        beacon = true;
+                        darks++;
+                        continue;
+                    }
+                }
                 int wanted = (int)at;
-                bool placed = false;
-                // Some other light already shows the way here.
-                if (others.Any(o => Vector2.Distance(o, Route[wanted]) < 11)) placed = true;
+                bool placed = !beacon && others.Any(o => Vector2.Distance(o, Route[wanted]) < (mode == 0 ? 4 : 11)); // some other light already shows the way here
                 for (int tries = 0; tries < 90 && !placed; tries++)
                 {
                     int i = Mathf.Clamp(wanted + Mathf.RoundToInt(Random.Range(-1, 1f) * (2 + tries * 0.12f)), first, last);
                     var dir = PathDirection(i);
                     var side = new Vector2(dir.y, -dir.x) * (Random.value < 0.5f ? 1 : -1);
                     bool hard = tries > 45; // a tight spot: take what there is
-                    var p = Route[i] + side * Random.Range(2.9f, hard ? 7.5f : 4.3f);
-                    if (PathDistance(p.x, p.y, out _) < 2.8f || WaterDistance(p.x, p.y) < 1.5f || Steepness(p.x, p.y) > (hard ? 45 : 32) || !OpenGround(p.x, p.y)) continue;
+                    var p = Route[i] + side * Random.Range(3.7f, hard ? 9 : mode == 0 ? 7.5f : 5.2f);
+                    if (PathDistance(p.x, p.y, out _) < 3.6f || WaterDistance(p.x, p.y) < 1.5f || Steepness(p.x, p.y) > (hard ? 45 : 32) || !OpenGround(p.x, p.y)) continue;
                     if (Bridges.Any(b => Mathf.Abs(b.RouteIndex - i) < b.HalfSpan / 2 + 3)) continue;
                     if (Physics.CheckSphere(new Vector3(p.x, Kit.GroundAt(p.x, p.y) + 1.6f, p.y), hard ? 0.5f : 0.8f, ~0, QueryTriggerInteraction.Ignore)) continue;
-                    var foot = new Vector3(p.x, Kit.GroundAt(p.x, p.y), p.y);
-                    float yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg - 90 + Random.Range(-28, 28f), kind = Random.value;
-                    if (kind < 0.58f) Kit.Lamp(group, foot + Vector3.down * 0.1f, yaw).Rotate(Random.Range(-5, 5f), 0, Random.Range(-6, 3f)); // old posts no longer stand straight
-                    else
+                    var mix = LampMix[BiomeAt(p.x, p.y)];
+                    var pick = mix[0];
+                    for (int again = 0; again < 14; again++)
                     {
-                        bool low = kind < 0.8f;
-                        var t = Kit.Place(low ? stump : brazier, group, foot, yaw, Random.Range(0.9f, 1.15f));
-                        Kit.PointLight(t, foot + Vector3.up * (low ? 1.25f : 1.8f), low ? 14 : 19, low ? 15 : 26);
+                        float roll = Random.value;
+                        foreach (var m in mix) if ((roll -= m.share) < 0) { pick = m; break; }
+                        if (Small(pick.kind) == (mode == 0) && !beacon || beacon && !Small(pick.kind)) break;
                     }
-                    Take(p.x, p.y, 0.9f);
+                    float yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg - 90 + Random.Range(-28, 28f);
+                    var foot = new Vector3(p.x, Kit.GroundAt(p.x, p.y) - 0.08f, p.y);
+                    RoadLights.Place(pick.kind, pick.tone, group, foot, yaw, beacon ? 1.5f : Random.Range(0.6f, 1.2f));
+                    Take(p.x, p.y, RoadLights.Room(pick.kind) + 0.2f);
                     others.Add(p);
                     lamps++;
                     placed = true;
+                    beacon = false;
                 }
-                at += placed ? (Random.value < 0.15f ? Random.Range(9, 13f) : Random.Range(13, 19f)) * 2 / metres : 2;
+                if (placed) at0 = at;
+                at += placed ? (mode == 0 ? Random.Range(4, 10f) : Random.Range(16, 33f)) / metres : 2;
             }
 
-            // The longest stretch of path without any light, as a check.
+            // Stretches of the road without any light, as a check.
             float dark = 0, longest = 0;
             for (int i = first; i < last; i++)
             {
                 dark = others.Any(o => Vector2.Distance(o, Route[i]) < 12) ? 0 : dark + Vector2.Distance(Route[i], Route[i + 1]);
                 longest = Mathf.Max(longest, dark);
             }
-            Debug.Log("Path lamps: " + lamps + ", longest dark stretch " + longest.ToString("0") + " m");
-        }
-
-        static void Box(Transform parent, Material material, Vector3 at, Vector3 size, Quaternion turn)
-        {
-            var box = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
-            Object.DestroyImmediate(box.GetComponent<Collider>());
-            box.SetParent(parent, false);
-            box.localPosition = at;
-            box.localRotation = turn;
-            box.localScale = size;
-            box.GetComponent<MeshRenderer>().sharedMaterial = material;
+            Debug.Log("Path lamps: " + lamps + ", planned dark stretches " + darks + ", longest " + longest.ToString("0") + " m");
         }
 
         // ---------------------------------------------------------------- undergrowth
 
-        static readonly string[] Undergrowth = { "Grass_A", "GrassDry_C", "Fern_A", "Fern_C", "Bush_A", "Bush_B", "Plant_B" };
+        static readonly string[] Undergrowth = { "Grass_A", "GrassDry_C", "Fern_A", "Fern_C", "Bush_A", "Bush_B", "Plant_B", "BushDry_A", "Heather_A" };
         /// Chance per square metre of each plant above, in the thick of a patch.
         static readonly Dictionary<Biome, float[]> Cover = new Dictionary<Biome, float[]>
         {
-            [Biome.Broadleaf] = new[] { 0.62f, 0.02f, 0.26f, 0.24f, 0.09f, 0.06f, 0.05f },
-            [Biome.Pine] = new[] { 0.2f, 0.06f, 0.42f, 0.3f, 0.03f, 0, 0 },
-            [Biome.Dead] = new[] { 0.07f, 0.5f, 0.02f, 0.07f, 0, 0.04f, 0 },
-            [Biome.Swamp] = new[] { 0.55f, 0.16f, 0.08f, 0.42f, 0.03f, 0.06f, 0.24f },
-            [Biome.Meadow] = new[] { 0.92f, 0.38f, 0.04f, 0.05f, 0.05f, 0.07f, 0.2f },
-            [Biome.Rocky] = new[] { 0.26f, 0.28f, 0.05f, 0.12f, 0.05f, 0.08f, 0 }
+            [Biome.Broadleaf] = new[] { 0.62f, 0.02f, 0.3f, 0.26f, 0.1f, 0.06f, 0.05f, 0, 0 },
+            [Biome.Pine] = new[] { 0.12f, 0.05f, 0.5f, 0.34f, 0.03f, 0, 0, 0, 0 },
+            [Biome.Dead] = new[] { 0.05f, 0.55f, 0, 0.04f, 0, 0, 0, 0.12f, 0 },
+            [Biome.Swamp] = new[] { 0.6f, 0.12f, 0.08f, 0.44f, 0.03f, 0.06f, 0.26f, 0, 0 },
+            [Biome.Meadow] = new[] { 0.95f, 0.5f, 0.02f, 0.02f, 0.02f, 0.05f, 0.22f, 0.03f, 0.18f },
+            [Biome.Rocky] = new[] { 0.22f, 0.3f, 0.03f, 0.08f, 0.04f, 0.05f, 0, 0.04f, 0.16f },
+            [Biome.Thicket] = new[] { 0.5f, 0, 0.55f, 0.55f, 0.18f, 0.14f, 0.12f, 0, 0 },
+            [Biome.Burnt] = new[] { 0, 0.16f, 0, 0, 0, 0, 0, 0.12f, 0 },
+            [Biome.Graves] = new[] { 0.3f, 0.36f, 0.02f, 0.05f, 0, 0.04f, 0, 0.06f, 0.1f },
+            [Biome.Ruined] = new[] { 0.5f, 0.12f, 0.2f, 0.2f, 0.05f, 0.1f, 0.06f, 0, 0.03f }
         };
 
         static void BuildUndergrowth(Terrain terrain)

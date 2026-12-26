@@ -5,12 +5,24 @@ namespace ProtectTheKing
     /// How each kind hunts.
     public sealed partial class Creature
     {
-        enum Act { Wait, Rouse, Close, Strike, Scatter, Skulk, Watch, Slip, Back, Circle, Gone, Peek }
+        enum Act { Wait, Rouse, Close, Strike, Scatter, Skulk, Watch, Slip, Back, Circle, Gone, Peek, Feint, Lure, Pass, Trail }
+        /// Whom it likes best.
+        enum Taste { Anyone, King, Commander, Fire, Lonely, Weak }
+        /// How a wraith comes this time.
+        enum Visit { Beside, Afar, Around, Mock }
 
         Act act;
-        float actUntil, hunted, gazed, cameAt;
+        float actUntil, hunted, waited, gazed, cameAt; // hunted: since it lies in wait; waited: since the others sprang
         int side = 1, visits, bites; // bites: left before it scatters
         bool cried, raging;
+        Lair lair;
+        Taste taste;
+        Visit visit;
+        float brisk = 1, nerve, lunge, riseAt, groanAt; // brisk: its own speed; nerve: the part of the pack that must fall before it runs; lunge: speed of the leap it is in
+        int blows, rises;
+
+        float Rush => Self.rush * brisk * (raging ? 1.2f : 1);
+        float Pace => Self.pace * brisk;
         Vector3 drift, wish; // of the wraith
         float floor;
 
@@ -20,8 +32,14 @@ namespace ProtectTheKing
         void Settle()
         {
             cried = raging = false;
-            bites = Random.Range(2, 4);
-            hunted = gazed = 0;
+            bites = Random.Range(1, 4);
+            blows = rises = 0;
+            lunge = riseAt = 0;
+            brisk = Random.Range(0.9f, 1.1f);
+            nerve = Random.Range(0.45f, 0.85f);
+            taste = (Taste)Random.Range(0, 6);
+            groanAt = Time.time + Random.Range(2f, 9f);
+            hunted = waited = gazed = 0;
             side = Random.value < 0.5f ? -1 : 1;
             drift = wish = Vector3.zero;
             floor = Position.y;
@@ -33,6 +51,7 @@ namespace ProtectTheKing
                 Begin(Act.Slip, Random.Range(1f, 4f));
                 return;
             }
+            if (Kind == Kind.Zombie) { LieDown(); return; }
             body.Hide(true);
             body.SetEyes(false);
             if (Kind != Kind.Wraith) return;
@@ -47,11 +66,13 @@ namespace ProtectTheKing
             State = CreatureState.Attacking;
             body.Mood = CreatureMood.Hunt;
             body.SetEyes(true);
-            if (Kind == Kind.Stalker) { Begin(Act.Close, 9); return; }
+            if (Kind == Kind.Stalker || Kind == Kind.Zombie && (lair == Lair.Fog || lair == Lair.Trail)) { Begin(Act.Close, 9); return; } // on its feet already
             body.Play(CreatureMove.Emerge);
             busyUntil = Time.time + body.Length(CreatureMove.Emerge) * (Kind == Kind.Wraith ? 0.4f : 0.7f);
             if (Kind != Kind.Crawler || Random.value < 0.4f) Cry(calls);
+            if (Kind == Kind.Zombie && body.Buried) GraveEarth.Burst(Position, body);
             Begin(Act.Close, 9);
+            if (Kind == Kind.Crawler && band != null && band.size > 2 && band.lure == null && Random.value < 0.6f) { band.lure = this; Begin(Act.Lure, Random.Range(5f, 9f)); }
         }
 
         /// What a blow does to it, besides the wound.
@@ -61,7 +82,9 @@ namespace ProtectTheKing
             {
                 case Kind.Crawler:
                     if (landsAt > 0 && Random.value < 0.6f) break; // bites all the same
+                    if (!raging && nerve < 0.6f && Threat.Health < full * 0.5f) { raging = true; Cry(attacks, 1.3f); prey = Life.Nearest(from, 4) ?? prey; Begin(Act.Close, 6); break; } // goes for whoever did that
                     Flinch(0.4f);
+                    if (raging) break;
                     if (bites > 0 && Random.value < 0.4f) break;
                     goal = Away(from, Random.Range(8f, 14f), 80);
                     Begin(Act.Scatter, Random.Range(1.2f, 2.6f));
@@ -79,7 +102,11 @@ namespace ProtectTheKing
                     else if (pain > (raging ? 130 : 70)) { Flinch(0.6f); if (!raging) Retreat(from); }
                     break;
                 case Kind.Rootfiend:
-                    if (pain > 150 && landsAt == 0) Flinch(0.7f);
+                    if (!raging && Threat.Health < full * 0.4f) { raging = true; body.Play(CreatureMove.Scream); busyUntil = Time.time + body.Length(CreatureMove.Scream) * 0.8f; landsAt = 0; Cry(calls, 1.5f); }
+                    else if (pain > 150 && landsAt == 0) Flinch(0.7f);
+                    break;
+                case Kind.Zombie:
+                    if (pain > full * (body.Variant % 5 == 2 ? 0.45f : 0.25f) && (landsAt == 0 || Random.value < 0.4f)) Flinch(0.8f);
                     break;
                 default:
                     // Finishes its blow first, and does not go before it has struck, unless it is hurt badly.
@@ -101,52 +128,91 @@ namespace ProtectTheKing
                 return;
             }
             int left = band.size - band.lost;
-            if ((band.size > 2 && left * 3 <= band.size) || (band.lost > 0 && left == 1 && Threat.Health < full * 0.6f)) { Flee(); return; }
+            if (!raging && ((band.size > 2 && band.lost >= band.size * nerve) || (band.lost > 0 && left == 1 && Threat.Health < full * 0.6f))) { Flee(); return; }
 
             switch (act)
             {
                 case Act.Strike:
-                    if (--bites > 0) { Begin(Act.Close, 3); return; }
+                    if (raging || --bites > 0) { Begin(Act.Close, 3); return; }
                     goal = Away(king.Position, Random.Range(11f, 17f), 75);
                     Begin(Act.Scatter, Random.Range(2.2f, 3.6f));
                     break;
                 case Act.Scatter:
-                    walker.GoTo(goal, Self.rush * 1.1f, 0.8f);
+                    walker.GoTo(goal, Rush * 1.1f, 0.8f);
                     if (now < actUntil && !walker.Arrived) return;
                     walker.Stop();
                     if (!Noticed()) { Threat.Hidden = true; body.SetEyes(Random.value < 0.5f); }
                     prey = Choose(king);
                     if (prey != null) { walker.Face(prey.Position - Position); body.LookAt(prey.Position + Vector3.up * 1.2f); }
                     side = -side;
-                    Begin(Act.Skulk, Random.Range(0.4f, 2.8f));
+                    Begin(Act.Skulk, Random.value < 0.3f ? Random.Range(3.5f, 7f) : Random.Range(0.3f, 2.5f)); // now and then one waits so long that they forget it
+                    break;
+                case Act.Lure:
+                    Tease(king, now);
+                    break;
+                case Act.Feint:
+                    // It hissed and jumped, and was gone before the blow came.
+                    goal = Away(prey != null ? prey.Position : king.Position, Random.Range(7f, 11f), 100);
+                    Begin(Act.Scatter, Random.Range(0.8f, 1.8f));
                     break;
                 case Act.Skulk:
                     if (now < actUntil) return;
                     if (Random.value < 0.3f) Sounds.Play(Noise.Rustle, Position);
-                    bites = Random.Range(2, 4);
+                    bites = Random.Range(1, 4);
+                    if (Random.value < 0.35f) taste = (Taste)Random.Range(0, 6);
                     Begin(Act.Close, 9);
                     break;
                 default:
-                    Rush(king, now);
+                    Race(king, now);
                     break;
             }
         }
 
-        void Rush(King king, float now)
+        /// Shows itself on one side, hisses, runs to and fro, and never comes near enough. All look at it, and the others come from behind them.
+        void Tease(King king, float now)
+        {
+            var eye = Ambushes.Eye;
+            Vector3 watched = eye != null ? eye.position : king.Position;
+            if (now > actUntil || band.size - band.lost < 2 || Life.Nearest(Position, 3) != null) { Begin(Act.Close, 9); return; }
+            body.LookAt(watched);
+            if (now > groanAt) { groanAt = now + Random.Range(1.6f, 3.2f); Cry(calls, 1.2f); if (Random.value < 0.5f) { walker.Stop(); body.Play(CreatureMove.Scream); busyUntil = now + body.Length(CreatureMove.Scream) * 0.7f; side = -side; return; } }
+            Vector3 outward = Walker.Flat(Position - watched).normalized;
+            goal = watched + Quaternion.Euler(0, side * 28, 0) * outward * 9;
+            walker.GoTo(goal, Rush * 0.7f, 0.5f);
+            if (Blocked(now)) side = -side;
+        }
+
+        /// Where the others should come from: away from the one that all look at.
+        Vector3 Flank(Vector3 back)
+        {
+            var lure = band.lure;
+            if (lure == null || lure == this || lure.act != Act.Lure || !lure.Lives) return Quaternion.Euler(0, side * (25 + seed * 0.4f), 0) * back;
+            return Quaternion.Euler(0, side * seed * 0.5f, 0) * Walker.Flat(prey.Position - lure.Position).normalized;
+        }
+
+        void Race(King king, float now)
         {
             if (prey == null || !prey.Standing || now > actUntil) { prey = Choose(king); actUntil = now + 6; }
             if (prey == null) { Flee(); return; }
             Vector3 to = Walker.Flat(prey.Position - Position);
             float away = to.magnitude;
             body.LookAt(prey.Position + Vector3.up * 1.2f);
-            if (away < 2.9f && MayStrike()) { Strike(Random.value < 0.25f ? CreatureMove.Heavy : CreatureMove.Attack); return; }
+            float gap = Gap(prey, away);
+            if (gap < 2.9f && MayStrike())
+            {
+                if (blows < 6 && !raging && Random.value < 0.16f) { body.Play(CreatureMove.Scream); busyUntil = now + 0.55f; Cry(calls); Begin(Act.Feint, 0); return; }
+                Strike(Random.value < (raging ? 0.5f : 0.25f) ? CreatureMove.Heavy : CreatureMove.Attack);
+                return;
+            }
+            // From further off it leaps, and best of all from the side.
+            if (gap > 3.6f && gap < 5.4f && Random.value < (Vector3.Dot(prey.transform.forward, -to) < 0.4f * away ? 0.13f : 0.03f) && MayStrike()) { lunge = 9.5f; Strike(CreatureMove.Heavy); return; }
 
             Vector3 back = -to / Mathf.Max(away, 0.1f), across = new Vector3(back.z, 0, -back.x) * side;
             bool shy = Guard.FireNear(prey.Position, 3.5f, out var fire) && Vector3.Dot(fire - prey.Position, back) > 0;
-            if (away < 4 || (shy && away < 6)) goal = prey.Position + (back + across * 0.9f).normalized * 4.4f; // round him, looking for a gap
-            else if (away > 7) goal = prey.Position + Quaternion.Euler(0, side * (25 + seed * 0.4f), 0) * back * 4; // from its own side
+            if (away < 4 || (shy && away < 6 && !raging && taste != Taste.Fire)) goal = prey.Position + (back + across * 0.9f).normalized * 4.4f; // round him, looking for a gap
+            else if (away > 7) goal = prey.Position + Flank(back) * 4; // from its own side
             else goal = prey.Position + across * (Mathf.Sin(now * 5 + seed) * 1.6f);
-            walker.GoTo(goal, Self.rush * (0.88f + 0.24f * Mathf.PerlinNoise(now * 0.7f, seed)), 0.3f);
+            walker.GoTo(goal, Rush * (0.88f + 0.24f * Mathf.PerlinNoise(now * 0.7f, seed)), 0.3f);
             Doubt(now);
         }
 
@@ -159,20 +225,35 @@ namespace ProtectTheKing
             {
                 case Act.Strike:
                     if (raging && Random.value < 0.7f) Begin(Act.Close, 6);
+                    else if (Random.value < 0.35f) PassThrough(king);
                     else Retreat(prey != null ? prey.Position : king.Position);
                     break;
+                case Act.Pass:
+                    walker.GoTo(goal, Rush, 1);
+                    if (now < actUntil && !walker.Arrived) return;
+                    prey = Choose(king);
+                    if (Random.value < 0.5f) Begin(Act.Close, 7); else Begin(Act.Circle, Random.Range(1f, 3f));
+                    break;
                 case Act.Back:
-                    walker.GoTo(goal, Self.rush * 0.9f, 1);
+                    walker.GoTo(goal, Rush * 0.9f, 1);
                     if (now < actUntil && !walker.Arrived) return;
                     prey = Choose(king);
                     side = Random.value < 0.5f ? -1 : 1;
+                    if (!raging && Random.value < 0.22f) { Vanish(king); return; }
                     Begin(Act.Circle, Random.Range(1.5f, 4.5f));
                     break;
                 case Act.Circle:
-                    if (prey == null || !prey.Standing || now > actUntil) { prey = Choose(king); Begin(Act.Close, 7); return; }
+                    if (prey == null || !prey.Standing || now > actUntil)
+                    {
+                        prey = Choose(king);
+                        feints = !raging && Random.value < 0.3f;
+                        cried &= Random.value < 0.6f;
+                        Begin(Act.Close, 7);
+                        return;
+                    }
                     Vector3 outward = Walker.Flat(Position - prey.Position).normalized;
                     goal = prey.Position + Quaternion.Euler(0, side * 35, 0) * outward * 9;
-                    walker.GoTo(goal, Self.pace * 1.15f, 0.5f);
+                    walker.GoTo(goal, Pace * 1.15f, 0.5f);
                     body.LookAt(prey.Position + Vector3.up * 1.4f);
                     if (Blocked(now)) { side = -side; Begin(Act.Close, 7); }
                     break;
@@ -190,10 +271,14 @@ namespace ProtectTheKing
             float away = to.magnitude;
             body.LookAt(prey.Position + Vector3.up * 1.4f);
             if (!cried && away < 9) { cried = true; Cry(calls, 1.4f); }
-            if (away < 3.4f && MayStrike()) { Strike(Random.value < (raging ? 0.35f : 0.6f) ? CreatureMove.Heavy : CreatureMove.Attack); return; }
+            // A charge that is none: it breaks off before them, and everybody has already struck or ducked.
+            if (feints && away < 6) { feints = false; PassThrough(king); return; }
+            float gap = Gap(prey, away);
+            if (gap > 4.5f && gap < 6.5f && Random.value < 0.12f && MayStrike()) { lunge = 11; Strike(CreatureMove.Heavy); return; }
+            if (gap < 3.4f && MayStrike()) { Strike(Random.value < (raging ? 0.35f : 0.6f) ? CreatureMove.Heavy : CreatureMove.Attack); return; }
             if (now > actUntil) { prey = null; Begin(Act.Close, 7); return; }
             goal = prey.Position - to / Mathf.Max(away, 0.1f) * 1.4f;
-            walker.GoTo(goal, Self.rush * (raging ? 1.2f : 1), 0.3f);
+            walker.GoTo(goal, Rush, 0.3f);
             Doubt(now);
         }
 
@@ -203,10 +288,38 @@ namespace ProtectTheKing
             Begin(Act.Back, Random.Range(1.4f, 2.4f));
         }
 
+        bool feints;
+
+        /// Runs on through them and out on the other side.
+        void PassThrough(King king)
+        {
+            Vector3 middle = prey != null ? prey.Position : king.Position, way = Walker.Flat(middle - Position).normalized;
+            if (!OnGround(middle + Quaternion.Euler(0, side * Random.Range(12f, 40f), 0) * way * Random.Range(8f, 12f), 3, out goal)) { Retreat(middle); return; }
+            Begin(Act.Pass, Random.Range(1.6f, 2.6f));
+        }
+
+        /// Back into the fog, as if it had never been there. It takes its time before it comes again.
+        void Vanish(King king)
+        {
+            Vector3 from = Ambushes.Eye != null ? Ambushes.Eye.position : king.Position;
+            goal = Away(from, Ambushes.Ring * 1.3f, 40);
+            State = CreatureState.Stalking;
+            Threat.Hidden = true;
+            cried = false;
+            hunted = 0;
+            waited = 0;
+            band.patience = Random.Range(7f, 15f);
+            band.later = Mathf.Max(band.later, Random.Range(6f, 12f));
+            body.Mood = CreatureMood.Lurk;
+            body.SetEyes(false);
+            Begin(Act.Slip, Random.Range(3f, 5f));
+        }
+
         void Follow(King king, float now)
         {
             hunted += Beat;
-            if (hunted > band.patience || (band.sprung && hunted > 3))
+            if (band.sprung) waited += Beat;
+            if (hunted > band.patience || waited > band.later)
             {
                 prey = Choose(king);
                 Rise();
@@ -243,7 +356,7 @@ namespace ProtectTheKing
             bool seen = Ambushes.InView(Position, 1.5f);
             if (!seen) body.SetEyes(false);
             if (!seen && now > actUntil - 5 && !Ambushes.InView(goal, 1.5f) && (goal - Position).sqrMagnitude > 100) Lift(goal);
-            walker.GoTo(goal, Mathf.Max(Self.pace, king.Velocity.magnitude * 1.5f + 1), 0.8f);
+            walker.GoTo(goal, Mathf.Max(Pace, king.Velocity.magnitude * 1.5f + 1), 0.8f);
             if (!walker.Arrived && now < actUntil && !Blocked(now)) return;
             if ((Position - watched).magnitude > Ambushes.Ring * 1.4f) { goal = Vantage(king, watched); Begin(Act.Slip, 7); return; }
             walker.Stop();
@@ -291,14 +404,28 @@ namespace ProtectTheKing
                 return;
             }
             if (away > 32) { Flee(); return; }
-            if (act == Act.Strike) { Begin(Act.Skulk, Random.Range(0.7f, 1.8f)); prey = Choose(king); }
+            if (act == Act.Strike)
+            {
+                prey = Choose(king);
+                if (!raging && blows > 1 && Random.value < 0.18f) { Begin(Act.Watch, Random.Range(2.5f, 5f)); body.SetEyes(false); body.LookAhead(); }
+                else Begin(Act.Skulk, raging ? Random.Range(0.1f, 0.6f) : Random.Range(0.7f, 1.8f));
+            }
+            if (act == Act.Watch)
+            {
+                // Stands as if it were only a tree after all.
+                walker.Stop();
+                if (now < actUntil && (pain < 40 || now < struckAt + 2.5f)) return;
+                body.SetEyes(true);
+                Cry(calls);
+                Begin(Act.Close, 9);
+            }
             if (prey == null || !prey.Standing) prey = Choose(king);
             if (prey == null) { Flee(); return; }
             Vector3 to = Walker.Flat(prey.Position - Position);
             float gap = to.magnitude;
             body.LookAt(prey.Position + Vector3.up * 1.4f);
             if (act == Act.Skulk && now < actUntil) { walker.Stop(); walker.Face(to); return; }
-            if (gap < Self.reach * 0.9f)
+            if (Gap(prey, gap) < Self.reach * 0.9f)
             {
                 walker.Stop();
                 walker.Face(to);
@@ -306,7 +433,7 @@ namespace ProtectTheKing
                 return;
             }
             goal = prey.Position - to / gap * 1.8f;
-            walker.GoTo(goal, gap > 8 ? Self.rush : Self.pace, 0.4f);
+            walker.GoTo(goal, gap > 8 || raging ? Rush : Pace, 0.4f);
             Doubt(now);
         }
 
@@ -331,11 +458,18 @@ namespace ProtectTheKing
             if (prey == null || !prey.Standing) prey = Choose(king);
             if (prey == null || now > actUntil) { Fade(Random.Range(2.5f, 7f)); return; }
             Vector3 to = Walker.Flat(prey.Position - Position);
-            float away = to.magnitude;
+            float away = Mathf.Max(to.magnitude, 0.01f);
             body.LookAt(prey.Position + Vector3.up * 1.5f);
-            bool near = away < 1.7f; // her arms are no longer than that
+            if (visit == Visit.Mock && now > cameAt + 1.6f) { Fade(Random.Range(1f, 2.5f)); return; } // only to be seen
+            bool near = Gap(prey, away) < 1.7f; // her arms are no longer than that
+            if (visit == Visit.Around && now < cameAt + 3.2f && landsAt == 0)
+            {
+                wish = Quaternion.Euler(0, side * 78, 0) * to / away * (Self.rush * 0.8f) + to / away * ((away - 3.2f) * 1.4f);
+                if (OnGround(Position, 1.5f, out var below)) floor = below.y;
+                return;
+            }
             if (near && now - struckAt > 0.5f) { Strike(Random.value < 0.25f ? CreatureMove.Heavy : CreatureMove.Attack); wish = Vector3.zero; return; }
-            wish = near ? Vector3.zero : to / away * (away > 6 ? Self.rush : Self.pace);
+            wish = near ? Vector3.zero : to / away * (away > 6 ? Rush : Pace);
             if (OnGround(Position, 1.5f, out var ground)) floor = ground.y;
             // It passes over logs and between trunks, but not through houses and rocks.
             if (wish != Vector3.zero && Physics.Raycast(Position + Vector3.up * 1.2f, wish, out var hit, 2, ~0, QueryTriggerInteraction.Ignore) && Solid(hit))
@@ -347,7 +481,7 @@ namespace ProtectTheKing
 
         static bool Solid(RaycastHit hit)
         {
-            if (hit.collider is CharacterController || hit.collider is TerrainCollider) return false;
+            if (hit.collider is CharacterController || hit.collider is TerrainCollider || hit.collider.GetComponentInParent<Life>() != null) return false;
             var size = hit.collider.bounds.extents;
             return Mathf.Min(size.x, size.z) > 1;
         }
@@ -361,9 +495,12 @@ namespace ProtectTheKing
             if (chance < 0.4f && eye != null) { from = eye.position + Vector3.down * 1.7f; way = -eye.forward; }
             else if (chance < 0.7f) { from = king.Position; way = Quaternion.Euler(0, Random.Range(-80f, 80f), 0) * -king.Heading; }
             way = Quaternion.Euler(0, Random.Range(-35f, 35f), 0) * Walker.Flat(way).normalized;
-            if (!OnGround(from + way * Random.Range(1.9f, 3.2f), 1.2f, out var place)) return false;
+            float dice = Random.value;
+            visit = dice < 0.5f ? Visit.Beside : dice < 0.68f ? Visit.Afar : dice < 0.86f || visits < 2 ? Visit.Around : Visit.Mock;
+            if (visit == Visit.Afar) way = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * -way; // before their eyes, and it comes slowly
+            if (!OnGround(from + way * (visit == Visit.Afar ? Random.Range(6.5f, 9f) : Random.Range(1.9f, 3.2f)), 1.2f, out var place)) return false;
 
-            prey = Life.Nearest(place, 5) ?? prey; // whoever is right there
+            if (visit != Visit.Afar) prey = Life.Nearest(place, 5) ?? prey; // whoever is right there
             transform.SetPositionAndRotation(place, Quaternion.LookRotation(Walker.Flat(prey.Position - place) + Vector3.forward * 0.01f));
             floor = place.y;
             drift = wish = Vector3.zero;

@@ -189,7 +189,9 @@ namespace ProtectTheKing.EditorTools
             root.gameObject.AddComponent<FogWeather>().Assign(FogZones, FogDensity, RenderSettings.fogColor);
             var (mist, quad) = WaterBuilder.MistAssets();
             root.gameObject.AddComponent<MistField>().Assign(WaterBuilder.MistBanks(), mist, quad);
-            root.gameObject.AddComponent<NightLights>().Assign(Kit.Lights.Where(l => l != null).ToArray(), GlowMaterial(), quad);
+            var lamps = Kit.Lights.Where(l => l != null).ToArray();
+            root.gameObject.AddComponent<NightLights>().Assign(lamps, lamps.Select(l => Kit.Habits[l].habit).ToArray(), lamps.Select(l => Kit.Habits[l].pace).ToArray(), GlowMaterial(), quad);
+            root.gameObject.AddComponent<NightMoods>().Assign(moon);
         }
 
         static Material GlowMaterial()

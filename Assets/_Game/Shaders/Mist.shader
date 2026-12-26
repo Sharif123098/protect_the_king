@@ -1,6 +1,7 @@
 // Soft cards of drifting mist that always face the camera.
 // Mesh data: position = card centre, uv = corner 0..1, uv2 = (width, height, seed, opacity).
-// The object's scale carries more: x = size, y = opacity, z = 1 + seed. This lets MistField fade each instance without extra data.
+// The object's matrix carries more: m00 = size, m11 = opacity, m10 = seed, third column = light of the lamps around it (blue + 1).
+// This lets MistField fade and colour each instance without extra data. An ordinary, unscaled object gets none of it.
 Shader "ProtectTheKing/Mist"
 {
     Properties
@@ -52,6 +53,7 @@ Shader "ProtectTheKing/Mist"
                 float4 positionCS : SV_POSITION;
                 float4 uv : TEXCOORD0;   // xy = corner, zw = noise position
                 float3 data : TEXCOORD1; // opacity, eye depth, fog
+                half3 light : TEXCOORD2;
             };
 
             float PtkHash(float2 p)
@@ -73,11 +75,10 @@ Shader "ProtectTheKing/Mist"
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(input);
                 float4x4 m = GetObjectToWorldMatrix();
-                float size = length(float3(m._m00, m._m10, m._m20));
-                float fade = length(float3(m._m01, m._m11, m._m21));
-                float seed = length(float3(m._m02, m._m12, m._m22)) + input.card.z;
+                float size = m._m00, fade = m._m11, seed = m._m10 + input.card.z;
+                o.light = max(0, float3(m._m02, m._m12, m._m22 - 1.0));
 
-                float3 centre = mul(m, float4(input.positionOS.xyz, 1.0)).xyz;
+                float3 centre = input.positionOS.xyz + float3(m._m03, m._m13, m._m23);
                 float3 toCamera = _WorldSpaceCameraPos - centre;
                 float away = max(length(toCamera), 0.01);
                 float3 forward = toCamera / away;
@@ -104,12 +105,13 @@ Shader "ProtectTheKing/Mist"
                 float cloud = PtkNoise(input.uv.zw) * 0.65 + PtkNoise(input.uv.zw * 2.7 + _Time.y * _Drift) * 0.35;
                 float core = saturate(1.0 - dot(input.uv.xy, input.uv.xy));
                 float shape = core * core * smoothstep(0.15, 0.85, cloud + core * 0.25);
+                shape *= lerp(0.1, 1.0, smoothstep(-0.7, -0.05, input.uv.y)); // thins out towards the ground, so that no edge shows there
 
                 float behind = LinearEyeDepth(SampleSceneDepth(GetNormalizedScreenSpaceUV(input.positionCS)), _ZBufferParams);
-                float soft = saturate((behind - input.data.y) * 0.5);
+                float soft = saturate((behind - input.data.y) * 0.3);
 
-                float3 colour = (unity_FogColor.rgb * _Brighten + unity_AmbientSky.rgb * 0.35 + _MainLightColor.rgb * 0.035) * _Tint.rgb;
-                return half4(MixFog(colour, input.data.z), shape * soft * input.data.x);
+                float3 colour = (unity_FogColor.rgb * _Brighten + unity_AmbientSky.rgb * 0.35 + _MainLightColor.rgb * 0.035) * _Tint.rgb + input.light;
+                return half4(MixFog(colour, input.data.z), min(0.8, shape * soft * input.data.x));
             }
             ENDHLSL
         }

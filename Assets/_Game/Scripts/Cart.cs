@@ -38,6 +38,38 @@ namespace ProtectTheKing
         public Vector3 Heading => transform.forward;
         public int LastStop => lastStop;
 
+        /// A wheel is stuck between roots. The axemen push, and faster with the commander's help.
+        public bool Stuck { get; private set; }
+        public float Freed { get; private set; }
+        /// The commander stands where he can push.
+        public bool CanPush { get; private set; }
+
+        public bool Stick()
+        {
+            if (Stuck || !Carries || speed < 1 || king.PathIndex > lastStop - 10) return false;
+            Stuck = true;
+            Freed = 0;
+            jolt = 5;
+            king.Hinder("The cart is stuck");
+            horse.Scare(2);
+            Sounds.Play(Noise.WoodHit, transform.position, 1.5f);
+            Sounds.Play(Noise.HorseCall, horse.transform.position + Vector3.up * 2, 1);
+            return true;
+        }
+
+        void Loosen(float dt)
+        {
+            bool helps = CanPush && Input.GetKey(KeyCode.E);
+            if (!Guard.Alarmed) Freed += dt / 17;
+            if (helps) Freed += dt / 4.5f;
+            if (helps || Random.value < dt) joltSpeed += Random.Range(-28f, 28f) * (helps ? dt * 14 : 1);
+            if (Freed < 1 && Carries) return;
+            Stuck = CanPush = false;
+            king.Hinder(null);
+            Sounds.Play(Noise.CartRoll, transform.position, 1.5f);
+            CommandScreen.Say("The cart is free again");
+        }
+
         /// Builds cart, wheels and horse. The meshes join the figures' meshes, which the builder saves.
         public void Build(Material[] palette, int stop)
         {
@@ -58,6 +90,12 @@ namespace ProtectTheKing
             horse = animal.AddComponent<Horse>();
             horse.Setup(2, false);
             horse.Build(palette[0]);
+            // The others walk around it; the king's own way does not mind it.
+            var room = animal.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+            room.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
+            room.center = new Vector3(0, 0.9f, 0);
+            room.size = new Vector3(0.8f, 1.8f, 2.5f);
+            room.carving = false;
             lamp = new GameObject("Light").AddComponent<Light>();
             lamp.transform.SetParent(body, false);
             lamp.transform.localPosition = new Vector3(0, 2.25f, CartBody.Lamp.z + 0.5f);
@@ -119,6 +157,7 @@ namespace ProtectTheKing
             if (king == null) return;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
+            if (Stuck) Loosen(dt);
             if (Carries) Roll(dt); else speed = 0;
             Lie(dt);
             Harnessed(dt);
@@ -207,7 +246,9 @@ namespace ProtectTheKing
         void Player(float dt)
         {
             Vector3 way = player.position - transform.position;
-            CanSit = !Seated && Carries && !Journey.Over && Time.time > leftAt + 0.6f && way.sqrMagnitude < Reach * Reach * 1.4f && Side(player.position) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
+            bool near = !Seated && Carries && !Journey.Over && Time.time > leftAt + 0.6f && way.sqrMagnitude < Reach * Reach * 1.4f && Side(player.position) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
+            CanSit = near && !Stuck;
+            CanPush = near && Stuck;
             if (Seated)
             {
                 if (!Carries || Journey.Over || Input.GetKeyDown(KeyCode.E) || Input.GetButtonDown("Jump")) { StepOut(); return; }
@@ -233,6 +274,7 @@ namespace ProtectTheKing
             nextArrow = Time.time + ArrowEvery;
             nextShot = Time.time + ShotEvery;
             Sounds.Play(Noise.CartRoll, 0.6f);
+            CommandScreen.Say("E: get out. Arrows and powder fill up here.");
         }
 
         /// Carried along, and turned with the cart. The eye is a little lower than when he stands.

@@ -5,6 +5,8 @@ using UnityEngine.AI;
 namespace ProtectTheKing
 {
     public enum CreatureState { Asleep, Hidden, Stalking, Attacking, Fleeing, Dead }
+    /// Where one waits. Usual: as its kind does. Grave: under the earth. Corpse: on the ground like a dead man. Fog: on its feet out there, and on its way. Trail: behind the column, for a while.
+    public enum Lair { Usual, Grave, Corpse, Fog, Trail }
 
     /// The numbers that make one kind different from another.
     public readonly struct Nature
@@ -26,7 +28,8 @@ namespace ProtectTheKing
             new Nature("Crawler", 70, 0.45f, 1.1f, 0.4f, 30, 10, 5, 7.6f, 2, 16, 22, 1.5f),
             new Nature("Stalker", 420, 0.55f, 2.6f, 0.6f, 22, 7, 4.2f, 8.6f, 2.7f, 36, 50, 6),
             new Nature("Rootfiend", 800, 0.8f, 3.2f, 1.1f, 6, 2.8f, 2.5f, 3.7f, 3, 32, 54, 5),
-            new Nature("Wraith", 340, 0.4f, 2.2f, 0.4f, 8, 5, 2.4f, 4.6f, 2.4f, 20, 30, -4)
+            new Nature("Wraith", 340, 0.4f, 2.2f, 0.4f, 8, 5, 2.4f, 4.6f, 2.4f, 20, 30, -4),
+            new Nature("Zombie", 85, 0.4f, 1.8f, 0.35f, 7, 4, 1.15f, 1.9f, 1.8f, 17, 27, 2)
         };
         public static ref readonly Nature Of(Kind kind) => ref all[(int)kind];
     }
@@ -37,8 +40,12 @@ namespace ProtectTheKing
         public int size, lost;
         /// They attack; whoever still hides comes too.
         public bool sprung;
-        /// How long a stalker follows before it charges, in seconds.
-        public float patience = 30;
+        /// How many of its dead run, as a part of all.
+        public float runners = 0.2f;
+        /// How long a stalker follows before it charges, in seconds, and how long it still waits when the others have sprung.
+        public float patience = 30, later = 3;
+        /// One of a pack that shows itself on one side while the others come from the other.
+        public Creature lure;
     }
 
     /// The mind of a creature: where it lurks, whom it hunts, when it strikes. How each kind goes about it is in CreatureManners.cs.
@@ -70,8 +77,8 @@ namespace ProtectTheKing
         Vector3 goal, was;
         int stuck;
 
-        static readonly Noise[] calls = { Noise.CrawlerCall, Noise.StalkerCall, Noise.RootfiendCall, Noise.WraithCall }, attacks = { Noise.CrawlerAttack, Noise.StalkerAttack, Noise.RootfiendAttack, Noise.WraithAttack },
-            wounds = { Noise.CrawlerHurt, Noise.StalkerHurt, Noise.RootfiendHurt, Noise.WraithHurt }, deaths = { Noise.CrawlerDie, Noise.StalkerDie, Noise.RootfiendDie, Noise.WraithDie };
+        static readonly Noise[] calls = { Noise.CrawlerCall, Noise.StalkerCall, Noise.RootfiendCall, Noise.WraithCall, Noise.ZombieCall }, attacks = { Noise.CrawlerAttack, Noise.StalkerAttack, Noise.RootfiendAttack, Noise.WraithAttack, Noise.ZombieAttack },
+            wounds = { Noise.CrawlerHurt, Noise.StalkerHurt, Noise.RootfiendHurt, Noise.WraithHurt, Noise.ZombieHurt }, deaths = { Noise.CrawlerDie, Noise.StalkerDie, Noise.RootfiendDie, Noise.WraithDie, Noise.ZombieDie };
 
         ref readonly Nature Self => ref Nature.Of(body.Kind);
         void Cry(Noise[] noises, float volume = 1) => Sounds.Play(noises[(int)body.Kind], body.Head, volume);
@@ -94,10 +101,12 @@ namespace ProtectTheKing
         }
 
         /// Asleep, or a body that nobody looks at: may be used again.
-        public bool Spare => !gameObject.activeSelf || (State == CreatureState.Dead && !body.Seen);
+        public bool Spare => !gameObject.activeSelf || (State == CreatureState.Dead && !Stirs && !body.Seen);
+        /// It has fallen, but it will get up once more.
+        public bool Stirs => State == CreatureState.Dead && riseAt > 0;
 
         /// Puts it somewhere, unnoticed, as one of a band. It waits until the band attacks or somebody comes too near; a stalker follows the party instead.
-        public void Lurk(Vector3 place, Vector3 way, Band with)
+        public void Lurk(Vector3 place, Vector3 way, Band with, Lair where = Lair.Usual)
         {
             Meet();
             gameObject.SetActive(false);
@@ -106,7 +115,9 @@ namespace ProtectTheKing
             transform.SetPositionAndRotation(place, way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(way) : transform.rotation);
             gameObject.SetActive(true);
             if (walker != null) { walker.Lie(false); walker.SetPriority(Random.Range(20, 40)); }
-            full = Self.health * Ambushes.Toughness;
+            if (Kind == Kind.Zombie && TryGetComponent<NavMeshAgent>(out var agent)) agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance; // they are many
+            lair = where;
+            full = Self.health * Ambushes.Toughness * Sturdy();
             Threat.Setup(Self.title, full, true, Self.girth);
             body.Restore();
             band = with;
@@ -126,7 +137,7 @@ namespace ProtectTheKing
         /// Only its eyes open in the dark for some seconds, then it is gone again.
         public void Peek(Vector3 place, Vector3 at, float seconds)
         {
-            Lurk(place, at - place, null);
+            Lurk(place, at - place, new Band(), Kind == Kind.Zombie ? Lair.Fog : Lair.Usual);
             State = CreatureState.Hidden;
             body.SetEyes(true);
             body.LookAt(at + Vector3.up * 1.5f);
@@ -144,6 +155,7 @@ namespace ProtectTheKing
         public void Flee()
         {
             if (!Lives || State == CreatureState.Fleeing) return;
+            if (Kind == Kind.Zombie) { Crumble(); return; }
             goneAt = Time.time + (State == CreatureState.Hidden ? 0 : Random.Range(5f, 9f));
             State = CreatureState.Fleeing;
             landsAt = busyUntil = 0;
@@ -179,9 +191,11 @@ namespace ProtectTheKing
 
         void OnFell()
         {
+            if (body.Buried && State == CreatureState.Hidden) { Sleep(); return; } // never came out
             State = CreatureState.Dead;
             Threat.Hidden = false;
-            if (band != null) { band.lost++; band.sprung = true; }
+            riseAt = Rises() ? Time.time + body.Length(CreatureMove.Die) + Random.Range(1.5f, 5f) : 0;
+            if (band != null && riseAt == 0) { band.lost++; band.sprung = true; }
             landsAt = 0;
             body.LookAhead();
             body.Play(CreatureMove.Die);
@@ -204,6 +218,7 @@ namespace ProtectTheKing
         /// The body lies there until nobody looks. If somebody always looks, the ground takes it in the end.
         void Perish(float now)
         {
+            if (riseAt > 0 && now >= riseAt) { Return(); return; }
             if (now < goneAt) return;
             float late = now - goneAt - 40;
             if (!body.Seen || Kind == Kind.Wraith || late > 5) Sleep();
@@ -232,6 +247,7 @@ namespace ProtectTheKing
                 case Kind.Crawler: Crawl(king, now); break;
                 case Kind.Stalker: Stalk(king, now); break;
                 case Kind.Rootfiend: Root(king, away, now); break;
+                case Kind.Zombie: Shamble(king, away, now); break;
                 default: Haunt(king, now); break;
             }
         }
@@ -239,12 +255,13 @@ namespace ProtectTheKing
         void Run(King king, float away, float now)
         {
             bool late = now > goneAt;
+            if (Kind == Kind.Zombie) { walker.Stop(); if (late) Threat.TakeHit(Threat.Health + 1, Position); return; } // whatever held it up lets go of it
             if (late || away > 22) { body.SetEyes(false); Threat.Hidden = true; }
             if (now > goneAt + (Kind == Kind.Rootfiend ? 120 : 15) || ((late || away > 26) && (Kind == Kind.Wraith || !body.Seen || !Ambushes.InView(Position, 0.7f)))) { Sleep(); return; }
             if (walker == null) return;
             if (Kind == Kind.Rootfiend) { walker.Stop(); return; }
             if ((goal - Position).sqrMagnitude < 9 || Blocked(now)) goal = Away(king.Position, Random.Range(28f, 40f), 45);
-            walker.GoTo(goal, Self.rush * 1.1f, 1);
+            walker.GoTo(goal, Rush * 1.1f, 1);
         }
 
         // ---- Being noticed
@@ -252,11 +269,11 @@ namespace ProtectTheKing
         /// The escort knows of it from now on.
         void Reveal()
         {
-            if (!Threat.Hidden || State == CreatureState.Fleeing) return;
+            if (!Threat.Hidden || State == CreatureState.Fleeing || State == CreatureState.Dead) return;
             Threat.Hidden = false;
             Met = true;
             if (band != null) band.sprung = true;
-            if (State == CreatureState.Attacking) { body.SetEyes(true); return; }
+            if (State == CreatureState.Attacking) { body.SetEyes(true); body.Mood = CreatureMood.Hunt; return; }
             Rise();
         }
 
@@ -264,7 +281,7 @@ namespace ProtectTheKing
         bool Noticed()
         {
             Vector3 here = Position;
-            float far = Kind == Kind.Crawler ? 8 : 10.5f;
+            float far = Kind == Kind.Crawler ? 8 : Kind == Kind.Zombie ? 9 : 10.5f;
             foreach (var life in Life.All)
             {
                 if (!life.Standing) continue;
@@ -309,6 +326,8 @@ namespace ProtectTheKing
                 if (Kind == Kind.Rootfiend && life.Who == Who.King) worth += 1.4f;
                 if (Kind == Kind.Wraith && alone) worth += 0.5f;
                 if (life.Who == Who.Commander) worth += Kind == Kind.Wraith ? 0.8f : 0.3f;
+                if (Kind == Kind.Zombie) worth -= away * 0.09f; // too slow to be choosy
+                worth += Craves(life, alone);
                 if (life.Who == Who.King) worth += (Covered(life, to) ? 0.2f : 1.7f) + king.Progress; // they know whom they came for
                 foreach (var other in All)
                     if (other != this && other.prey == life && other.State == CreatureState.Attacking) worth -= 0.55f;
@@ -316,6 +335,27 @@ namespace ProtectTheKing
                 if (worth > most) { most = worth; best = life; }
             }
             return best;
+        }
+
+        /// Everyone has a taste of its own.
+        float Craves(Life life, bool alone)
+        {
+            switch (taste)
+            {
+                case Taste.Fire: return life.Who == Who.Guard && life.TryGetComponent<Guard>(out var guard) && guard.Duty == Duty.Torch ? 1.3f : 0;
+                case Taste.Lonely: return alone ? 0.9f : 0;
+                case Taste.Commander: return life.Who == Who.Commander ? 1.1f : 0;
+                case Taste.Weak: return (1 - life.Share) * 1.5f;
+                case Taste.King: return life.Who == Who.King ? 0.7f : 0;
+                default: return 0;
+            }
+        }
+
+        /// How far it still is to somebody. Who sits in the cart is as near as its side board.
+        float Gap(Life who, float away)
+        {
+            bool rides = who.Who == Who.King ? Cart.Instance != null && Cart.Instance.Carries : who.Position.y - Position.y > 0.6f;
+            return rides ? Mathf.Max(0, away - 0.95f) : away;
         }
 
         static bool Company(Life who)
@@ -357,6 +397,7 @@ namespace ProtectTheKing
             float now = Time.time, lands = body.ImpactTime(move);
             blow = move;
             struckAt = now;
+            blows++;
             landsAt = now + lands;
             busyUntil = now + body.Length(move);
             Reveal();
@@ -374,7 +415,7 @@ namespace ProtectTheKing
             if (prey == null) { walker.Stop(); return; }
             Vector3 to = Walker.Flat(prey.Position - Position);
             walker.Face(to);
-            if (landsAt > 0 && Kind != Kind.Rootfiend && to.magnitude > Self.reach * 0.7f) walker.GoTo(prey.Position - to.normalized * (Self.reach * 0.5f), Self.rush * 1.2f, 0.2f);
+            if (landsAt > 0 && Kind != Kind.Rootfiend && to.magnitude > Self.reach * 0.7f) walker.GoTo(prey.Position - to.normalized * (Self.reach * 0.5f), lunge > 0 ? lunge : Rush * 1.2f, 0.2f);
             else walker.Stop();
         }
 
@@ -382,16 +423,17 @@ namespace ProtectTheKing
         void Land()
         {
             bool heavy = blow == CreatureMove.Heavy, sweeps = Kind == Kind.Rootfiend;
+            lunge = 0;
             float damage = (heavy ? Self.heavy : Self.damage) * Ambushes.Fury;
             for (int i = Life.All.Count - 1; i >= 0; i--)
             {
                 var life = Life.All[i];
                 if (!life.Standing || (!sweeps && life != prey)) continue;
                 Vector3 to = life.Position - Position;
-                if (Mathf.Abs(to.y) > 2.5f) continue;
+                if (Mathf.Abs(to.y) > 3) continue; // up in the cart too
                 to.y = 0;
                 float away = to.magnitude;
-                if (away > Self.reach + 0.4f || Vector3.Dot(transform.forward, to) < (sweeps && heavy ? 0.6f : 0) * away) continue;
+                if (Gap(life, away) > Self.reach + 0.4f || Vector3.Dot(transform.forward, to) < (sweeps && heavy ? 0.6f : 0) * away) continue;
                 life.TakeHit(damage, Position);
                 if (life.Standing && life.TryGetComponent<Walker>(out var victim)) victim.Shove(to.normalized * Self.shove);
             }
@@ -404,7 +446,7 @@ namespace ProtectTheKing
         {
             if (now < checkAt) return false;
             checkAt = now + 1.4f;
-            bool still = (Position - was).sqrMagnitude < 0.5f && Walker.Flat(goal - Position).sqrMagnitude > 4;
+            bool still = (Position - was).sqrMagnitude < (Kind == Kind.Zombie ? 0.1f : 0.5f) && Walker.Flat(goal - Position).sqrMagnitude > 4;
             was = Position;
             stuck = still ? stuck + 1 : 0;
             return still;

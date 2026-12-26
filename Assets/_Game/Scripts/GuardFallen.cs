@@ -28,7 +28,10 @@ namespace ProtectTheKing
         {
             if (who != Life) return;
             EndFight();
-            blockAt = 0;
+            blockAt = shotAt = reloadAt = lanceAt = 0;
+            mark = null;
+            EndPastime();
+            Unhorsed(Position + transform.forward * 3);
             down = true;
             fellAt = Time.time;
             Helped = 0;
@@ -100,7 +103,7 @@ namespace ProtectTheKing
         /// Goes to a fallen comrade and helps him up while no enemy is near. True while he does.
         bool Tend()
         {
-            bool free = opponent == null && !Alarmed && (Order == Order.ProtectKing || Order == Order.FollowMe || Order == Order.Scout) && Fallen.Count > 0;
+            bool free = opponent == null && !rides && !Alarmed && (Order == Order.ProtectKing || Order == Order.FollowMe || Order == Order.Scout) && Fallen.Count > 0;
             if (!free || patient == null || !patient.down || patient.helper != this)
             {
                 patient = free ? FindPatient() : null;
@@ -135,6 +138,6 @@ namespace ProtectTheKing
         }
 
         /// Metres to go, more for those whose place is with the king.
-        static float Way(Guard g, Guard lying) => (g.Position - lying.Position).magnitude + (g.duty == Duty.Shield ? 25 : g.duty == Duty.Banner ? 12 : 0);
+        static float Way(Guard g, Guard lying) => (g.Position - lying.Position).magnitude + (g.rides ? 90 : g.duty == Duty.Shield ? 25 : g.duty == Duty.Banner ? 12 : 0);
     }
 }

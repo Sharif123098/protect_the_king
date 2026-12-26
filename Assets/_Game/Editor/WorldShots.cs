@@ -29,9 +29,37 @@ namespace ProtectTheKing.EditorTools
 
         static string Target(string name) => (Application.isBatchMode ? "../" : "Temp/") + "ptk_" + name + ".png";
 
-        /// What the player sees, evenly along the whole path, in the real night light.
+        /// What the player sees, evenly along the whole path, in the real night light: each row of three in another mood, with the fog and mist of the place.
         [BridgeCommand("shots")]
-        public static string Shots() => Render(Enumerable.Range(0, 24).Select(i => Along(6 + i * (Route.Count - 22) / 23f)).ToArray(), Target("path"));
+        public static string Shots() => InTheNight(() => Render(Enumerable.Range(0, 24).Select(i => Along(6 + i * (Route.Count - 22) / 23f)).ToArray(), Target("path"), true));
+
+        /// The same between those places, looking a little to the side, where the forest and its oddments are.
+        [BridgeCommand("shots2")]
+        public static string MoreShots() => InTheNight(() => Render(Enumerable.Range(0, 24).Select(i => Along(6 + (i + 0.5f) * (Route.Count - 22) / 24f, 0.4f, i % 2 == 0 ? 38 : -38)).ToArray(), Target("side"), true));
+
+        /// The moods and the lamps change the scene's light, so everything is put back afterwards.
+        static string InTheNight(System.Func<string> render)
+        {
+            Color sky = RenderSettings.ambientSkyColor, side = RenderSettings.ambientEquatorColor, low = RenderSettings.ambientGroundColor, fog = RenderSettings.fogColor;
+            float density = RenderSettings.fogDensity;
+            var moon = RenderSettings.sun;
+            var moonColour = moon.color;
+            float moonLight = moon.intensity;
+            var lamps = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(l => l.type == LightType.Point).Select(l => (light: l, own: l.intensity)).ToArray();
+            try
+            {
+                foreach (var l in lamps) l.light.intensity = l.own * Night.LampBoost;
+                return render();
+            }
+            finally
+            {
+                foreach (var l in lamps) l.light.intensity = l.own;
+                NightMoods.Hide();
+                (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (sky, side, low);
+                (RenderSettings.fogColor, RenderSettings.fogDensity) = (fog, density);
+                (moon.color, moon.intensity) = (moonColour, moonLight);
+            }
+        }
 
         /// Close-ups and overviews under extra light. For batch runs on a test copy.
         public static void Details()
@@ -74,11 +102,16 @@ namespace ProtectTheKing.EditorTools
             Render(views.ToArray(), Target("landmarks"));
         }
 
-        static string Render((Vector3 position, Vector3 target)[] views, string file)
+        static string Render((Vector3 position, Vector3 target)[] views, string file, bool night = false)
         {
+            var moods = Object.FindFirstObjectByType<NightMoods>();
+            var weather = Object.FindFirstObjectByType<FogWeather>();
+            var mist = Object.FindFirstObjectByType<MistField>();
             var camera = new GameObject("Shot Camera") { hideFlags = HideFlags.HideAndDontSave }.AddComponent<Camera>();
             var target = new RenderTexture(W, H, 24);
-            int rows = (views.Length + 2) / 3;
+            int rows = (views.Length + 2) / 3, shown = 0;
+            void Mist(UnityEngine.Rendering.ScriptableRenderContext context, Camera c) { if (c == camera) mist.DrawFor(c, shown * 7); }
+            if (night) UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Mist;
             var sheet = new Texture2D(W * 3, H * rows, TextureFormat.RGB24, false);
             try
             {
@@ -92,18 +125,27 @@ namespace ProtectTheKing.EditorTools
                 {
                     camera.transform.position = views[i].position;
                     camera.transform.LookAt(views[i].target);
+                    if (night)
+                    {
+                        shown = i;
+                        moods.Show((NightMood)(i / 3 % 6));
+                        RenderSettings.fogDensity = weather.DensityFor(views[i].position, out var shade);
+                        RenderSettings.fogColor = shade;
+                        camera.farClipPlane = FogWeather.DistanceAt(RenderSettings.fogDensity) + 25;
+                    }
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     camera.Render();
                     RenderTexture.active = target;
                     sheet.ReadPixels(new Rect(0, 0, W, H), i % 3 * W, (rows - 1 - i / 3) * H); // Waits for the GPU to finish.
                     RenderTexture.active = null;
                     Debug.Log("PTK view " + i + " took " + watch.ElapsedMilliseconds + " ms");
-                                    }
+                }
                 sheet.Apply();
                 System.IO.File.WriteAllBytes(file, sheet.EncodeToPNG());
             }
             finally
             {
+                if (night) UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Mist;
                 RenderTexture.active = null;
                 camera.targetTexture = null;
                 Object.DestroyImmediate(camera.gameObject);
