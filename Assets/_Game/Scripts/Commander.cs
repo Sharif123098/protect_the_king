@@ -1,0 +1,282 @@
+using System;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace ProtectTheKing
+{
+    /// Whom the number keys 1 to 4 choose, in this order. The banner bearer belongs to the shield guards.
+    public enum Group { Shield, Outer, Torch, Scout }
+
+    /// The player's orders: choosing groups of guards, giving orders by key or wheel, and what the commander looks at. Sits on the Player.
+    [DefaultExecutionOrder(-50)]
+    public sealed class Commander : MonoBehaviour
+    {
+        /// The entries of the wheel, clockwise from the top.
+        public enum Pick { None = -1, Scout, Attack, Hold, KingWalk, FallBack, KingWait, Follow, Protect }
+        public const int Picks = 8, Groups = 4;
+
+        static readonly string[] names = { "Shield guards", "Outer guards", "Torchbearers", "Scouts" };
+        public static string NameOf(Group group) => names[(int)group];
+        public static Group GroupOf(Duty duty)
+        {
+            switch (duty)
+            {
+                case Duty.Outer: return Group.Outer;
+                case Duty.Torch: return Group.Torch;
+                case Duty.Scout: return Group.Scout;
+                default: return Group.Shield;
+            }
+        }
+
+        const float AimReach = 45, GroundReach = 40, SlowTime = 0.35f;
+        static readonly Color Gold = new Color(1.5f, 1.1f, 0.5f), Danger = new Color(1.7f, 0.35f, 0.2f);
+
+        [SerializeField] Camera eye;
+        public void Assign(Camera camera) => eye = camera;
+
+        public static Commander Instance { get; private set; }
+        /// Other groups are chosen now.
+        public static event Action ChosenChanged;
+        /// A short answer for the screen, such as "Scouts: hold here".
+        public static event Action<string> Said;
+
+        public bool WheelOpen { get; private set; }
+        public Pick Picked { get; private set; } = Pick.None;
+        /// The living threat near the middle of the view, which F would attack.
+        public Threat Aimed { get; private set; }
+        /// How many guards are chosen.
+        public int ChosenCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var guard in Guard.All) if (IsChosen(GroupOf(guard.Duty))) count++;
+                return count;
+            }
+        }
+        public bool IsChosen(Group group) => chosen[(int)group];
+        /// guard: his place in Guard.All.
+        public bool IsChosen(int guard) => guard >= 0 && guard < Guard.All.Count && IsChosen(GroupOf(Guard.All[guard].Duty));
+        /// All four groups or none of them: an order then goes to everyone.
+        public bool Everyone => chosen[0] == chosen[1] && chosen[1] == chosen[2] && chosen[2] == chosen[3];
+
+        readonly bool[] chosen = new bool[Groups];
+        readonly OrderMarker[] markers = new OrderMarker[4];
+        int nextMarker;
+        PlayerMovement movement;
+        float lookBefore, timeBefore, nextAim;
+        Vector2 pointer;
+
+        void Awake()
+        {
+            movement = GetComponent<PlayerMovement>();
+            if (eye == null) eye = GetComponentInChildren<Camera>();
+            if (eye == null) return;
+            SoundPlayer.Create(eye.transform);
+            gameObject.AddComponent<Wounds>();
+        }
+
+        void OnEnable() => Instance = this;
+
+        void OnDisable()
+        {
+            CloseWheel();
+            Aimed = null;
+            if (Instance == this) Instance = null;
+        }
+
+        void OnDestroy() { foreach (var marker in markers) if (marker != null) Destroy(marker.gameObject); }
+        void OnApplicationFocus(bool focused) { if (!focused) CloseWheel(); }
+
+        void Update()
+        {
+            if (eye == null) return;
+            if (Journey.Over) { CloseWheel(); Aimed = null; return; }
+            if (Time.unscaledTime >= nextAim) { nextAim = Time.unscaledTime + 0.1f; Aimed = FindAimed(); }
+
+            for (int i = 0; i < Groups; i++)
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Choose((Group)i, !chosen[i]);
+            if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Alpha0)) ChooseAll();
+
+            if (WheelOpen) { TurnWheel(); return; }
+            if (Time.timeScale == 0) return; // paused
+            if (Input.GetKeyDown(KeyCode.Q)) OpenWheel();
+            else if (Input.GetKeyDown(KeyCode.F)) { if ((Aimed = FindAimed()) != null) Attack(Aimed); else HoldThere(); }
+            else if (Input.GetKeyDown(KeyCode.G)) Do(Pick.Protect);
+            else if (Input.GetKeyDown(KeyCode.H)) Do(Pick.Follow);
+            else if (Input.GetKeyDown(KeyCode.X)) Do(King.Instance != null && King.Instance.Halted ? Pick.KingWalk : Pick.KingWait);
+        }
+
+        // ---- Choosing
+
+        void ChooseAll()
+        {
+            bool on = !(chosen[0] && Everyone);
+            for (int i = 0; i < Groups; i++) Choose((Group)i, on);
+        }
+
+        public void Choose(Group group, bool on)
+        {
+            chosen[(int)group] = on;
+            foreach (var guard in Guard.All)
+                if (GroupOf(guard.Duty) == group && guard.TryGetComponent<Figure>(out var figure)) figure.SetChosen(on);
+            ChosenChanged?.Invoke();
+        }
+
+        // ---- The wheel
+
+        void OpenWheel()
+        {
+            WheelOpen = true;
+            Picked = Pick.None;
+            pointer = Vector2.zero;
+            if (movement != null) { lookBefore = movement.lookSpeed; movement.lookSpeed = 0; }
+            timeBefore = Time.timeScale;
+            Time.timeScale = SlowTime;
+        }
+
+        void TurnWheel()
+        {
+            if (Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Escape)) { CloseWheel(); return; }
+            pointer = Vector2.ClampMagnitude(pointer + new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 0.18f, 1);
+            if (pointer.sqrMagnitude > 0.16f)
+                Picked = (Pick)(Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(pointer.x, pointer.y) * Mathf.Rad2Deg, 360) / 45) % Picks);
+            if (Input.GetKey(KeyCode.Q)) return;
+            var picked = Picked;
+            CloseWheel();
+            Do(picked);
+        }
+
+        void CloseWheel()
+        {
+            if (!WheelOpen) return;
+            WheelOpen = false;
+            Picked = Pick.None;
+            if (movement != null) movement.lookSpeed = lookBefore;
+            if (Mathf.Approximately(Time.timeScale, SlowTime)) Time.timeScale = timeBefore; // not when someone paused meanwhile
+        }
+
+        // ---- Orders
+
+        void Do(Pick pick)
+        {
+            switch (pick)
+            {
+                case Pick.Protect: Tell(Order.ProtectKing, "protect the king"); break;
+                case Pick.Follow: Tell(Order.FollowMe, "follow me"); break;
+                case Pick.FallBack: Tell(Order.FallBack, "fall back"); break;
+                case Pick.Hold: HoldThere(); break;
+                case Pick.Attack:
+                    var threat = FindAimed();
+                    if (threat == null) threat = Threat.Nearest(transform.position, AimReach);
+                    if (threat != null) Attack(threat); else Said?.Invoke("No enemy in sight");
+                    break;
+                case Pick.Scout:
+                    // Without a place the guards scout along the path, ahead of the king.
+                    if (King.Instance != null && RoyalPath.Instance != null) Tell(Order.Scout, "scout ahead");
+                    else if (LookedAt(out var ahead)) { Tell(Order.Scout, "scout there", ahead); ShowMarker(ahead, Gold); }
+                    else Said?.Invoke("Too far to see");
+                    break;
+                case Pick.KingWait: Halt(true); break;
+                case Pick.KingWalk: Halt(false); break;
+            }
+        }
+
+        void Halt(bool wait)
+        {
+            var king = King.Instance;
+            if (king == null) return;
+            king.Halt(wait);
+            Said?.Invoke(wait ? "The king waits" : "The king walks on");
+        }
+
+        void Attack(Threat threat)
+        {
+            Tell(Order.Attack, "attack", default, threat);
+            ShowMarker(threat.Position, Danger, threat.transform);
+        }
+
+        void HoldThere()
+        {
+            if (!LookedAt(out var place)) { Said?.Invoke("They cannot stand there"); return; }
+            Tell(Order.HoldHere, "hold there", place);
+            ShowMarker(place, Gold);
+        }
+
+        void Tell(Order order, string words, Vector3 place = default, Threat target = null)
+        {
+            if (Guard.All.Count == 0) return;
+            bool all = Everyone;
+            foreach (var guard in Guard.All)
+            {
+                if (!all && !IsChosen(GroupOf(guard.Duty))) continue;
+                guard.Give(order, place, target);
+                if (order != Order.Attack && guard.TryGetComponent<Figure>(out var figure)) figure.Play(Gesture.Salute);
+            }
+            Said?.Invoke(Receivers(", ") + ": " + words);
+        }
+
+        /// Who gets the next order, for the screen.
+        public string Receivers(string between)
+        {
+            if (Everyone) return "All guards";
+            string who = "";
+            for (int i = 0; i < Groups; i++)
+                if (chosen[i]) who += (who.Length > 0 ? between : "") + names[i];
+            return who;
+        }
+
+        void ShowMarker(Vector3 place, Color colour, Transform target = null)
+        {
+            if (markers[nextMarker] == null) markers[nextMarker] = OrderMarker.Create();
+            markers[nextMarker].Show(place, colour, target);
+            nextMarker = (nextMarker + 1) % markers.Length;
+        }
+
+        // ---- What the commander looks at
+
+        /// By angle only, so it costs no physics.
+        Threat FindAimed()
+        {
+            if (eye == null) return null;
+            Vector3 from = eye.transform.position, way = eye.transform.forward;
+            Threat best = null;
+            float closest = 1;
+            foreach (var threat in Threat.All)
+            {
+                if (!threat.Alive || threat.Hidden) continue;
+                Vector3 to = threat.Position + Vector3.up * 1.1f - from;
+                float along = Vector3.Dot(to, way);
+                if (along < 0.5f || along > AimReach) continue;
+                // Off the middle of the view, as a share of what still counts as aiming at him.
+                float off = (to - way * along).magnitude / Mathf.Max(0.9f, along * 0.07f);
+                if (off < closest) { closest = off; best = threat; }
+            }
+            return best;
+        }
+
+        /// Walkable ground where he looks. One ray, only when an order is given.
+        bool LookedAt(out Vector3 place)
+        {
+            place = default;
+            var ray = new Ray(eye.transform.position, eye.transform.forward);
+            float closest = float.MaxValue;
+            RaycastHit seen = default;
+            foreach (var hit in Physics.RaycastAll(ray, GroundReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.distance >= closest || hit.transform.IsChildOf(transform)) continue;
+                if (hit.collider.GetComponentInParent<Guard>() != null || hit.collider.GetComponentInParent<King>() != null) continue;
+                closest = hit.distance;
+                seen = hit;
+            }
+            if (closest == float.MaxValue) return false;
+
+            // Looking at a tree or wall means the ground in front of it.
+            bool flat = seen.normal.y > 0.6f;
+            Vector3 point = flat ? seen.point : seen.point - ray.direction * 0.5f;
+            if (NavMesh.SamplePosition(point, out var near, flat ? 2.5f : 5, NavMesh.AllAreas)) { place = near.position; return true; }
+            place = point;
+            return false;
+        }
+    }
+}

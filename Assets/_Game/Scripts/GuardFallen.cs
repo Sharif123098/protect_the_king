@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProtectTheKing
+{
+    /// What becomes of a guard who is struck down: he lies there until someone helps him up, or he is lost.
+    public sealed partial class Guard
+    {
+        /// Those who lie on the ground and can still be saved. Guard.All holds only those who stand.
+        public static readonly List<Guard> Fallen = new List<Guard>();
+        public static event Action<Guard> StruckDown, HelpedUp, GivenUp;
+
+        const float Patience = 100, TooFarOn = 60, HelpTime = 6.5f, Again = 0.45f, OutOfSight = 45; // seconds, metres from the king, seconds, share of his health, metres
+
+        CarriedLight carried;
+        Guard helper, patient;
+        float fellAt, helpedAt, upAt, nextKneel;
+        bool down;
+
+        public Life Life { get; private set; }
+        /// How far he has been helped up, 0 to 1.
+        public float Helped { get; private set; }
+        /// The middle of his body, also when he lies on his back.
+        public Vector3 Middle => down ? Position - transform.forward * 0.8f : Position;
+
+        void OnFell(Life who)
+        {
+            if (who != Life) return;
+            EndFight();
+            blockAt = 0;
+            down = true;
+            fellAt = Time.time;
+            Helped = 0;
+            helper = null;
+            patient = null;
+            Order = Order.ProtectKing;
+            OrderPoint = Vector3.zero;
+            Target = null;
+            All.Remove(this);
+            Fallen.Add(this);
+            placesChanged = true;
+            walker.Lie(true);
+            if (figure != null) { figure.SetChosen(false); figure.Play(Gesture.Die); }
+            if (carried != null) carried.Burn = 0.25f;
+            Sounds.Play(Noise.ManFalls, Position);
+            Say("Fallen");
+            StruckDown?.Invoke(this);
+        }
+
+        void OnRose(Life who)
+        {
+            if (who != Life || !down) return;
+            down = false;
+            Helped = 0;
+            helper = null;
+            upAt = Time.time + Figure.Length(Gesture.Die);
+            Fallen.Remove(this);
+            Register();
+            BeginDuty();
+            walker.Lie(false);
+            if (figure != null)
+            {
+                figure.Rise();
+                figure.SetChosen(Commander.Instance != null && Commander.Instance.IsChosen(Commander.GroupOf(duty)));
+            }
+            if (carried != null) carried.Burn = 1;
+            Sounds.Play(Noise.HelpUp, Position);
+            Say("Getting up");
+            HelpedUp?.Invoke(this);
+        }
+
+        /// Someone kneels beside him and does part of the work of getting him up.
+        public void Help(float share)
+        {
+            if (!down || !Fallen.Contains(this)) return;
+            helpedAt = Time.time;
+            Helped += share;
+            if (Helped >= 1) Life.Heal(Life.Full * Again);
+        }
+
+        void Lie()
+        {
+            float now = Time.time;
+            if (Helped > 0 && now > helpedAt + 0.7f) Helped = Mathf.Max(0, Helped - Time.deltaTime * 0.25f);
+            if (now < nextThink) return;
+            nextThink = now + 0.5f;
+            var king = King.Instance;
+            if (Fallen.Contains(this))
+            {
+                bool left = king != null && (king.Position - Position).sqrMagnitude > TooFarOn * TooFarOn;
+                if (now < helpedAt + 2 || (now < fellAt + Patience && !left)) return;
+                Fallen.Remove(this);
+                if (carried != null) carried.Burn = 0;
+                GivenUp?.Invoke(this);
+            }
+            else if (player == null || (player.position - Position).sqrMagnitude > OutOfSight * OutOfSight) gameObject.SetActive(false);
+        }
+
+        /// Goes to a fallen comrade and helps him up while no enemy is near. True while he does.
+        bool Tend()
+        {
+            bool free = opponent == null && !Alarmed && (Order == Order.ProtectKing || Order == Order.FollowMe || Order == Order.Scout) && Fallen.Count > 0;
+            if (!free || patient == null || !patient.down || patient.helper != this)
+            {
+                patient = free ? FindPatient() : null;
+                if (patient == null) return false;
+                patient.helper = this;
+                BeginDuty();
+            }
+            Vector3 beside = patient.Middle + patient.transform.right * (Vector3.Dot(Position - patient.Middle, patient.transform.right) < 0 ? -1.1f : 1.1f);
+            float away = Walker.Flat(beside - Position).magnitude;
+            Say("Helping");
+            if (away > 0.8f && !(walker.Arrived && away < 2.2f)) { walker.GoTo(beside, Run, 0.3f); return true; }
+            walker.Stop();
+            walker.Face(patient.Middle - Position);
+            if (Time.time >= nextKneel) { nextKneel = Time.time + Figure.Length(Gesture.Kneel) * 0.95f; if (figure != null) figure.Play(Gesture.Kneel); }
+            patient.Help(Beat / HelpTime);
+            return true;
+        }
+
+        /// The nearest fallen one nobody cares for, if no other guard is better placed to go.
+        Guard FindPatient()
+        {
+            foreach (var lying in Fallen)
+            {
+                if (lying.helper != null && lying.helper.patient == lying && All.Contains(lying.helper)) continue;
+                float mine = Way(this, lying);
+                if (mine > 45) continue;
+                bool best = true;
+                foreach (var g in All) best &= g == this || g.patient != null || Way(g, lying) >= mine;
+                if (best) return lying;
+            }
+            return null;
+        }
+
+        /// Metres to go, more for those whose place is with the king.
+        static float Way(Guard g, Guard lying) => (g.Position - lying.Position).magnitude + (g.duty == Duty.Shield ? 25 : g.duty == Duty.Banner ? 12 : 0);
+    }
+}

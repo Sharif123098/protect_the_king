@@ -1,0 +1,167 @@
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace ProtectTheKing
+{
+    /// Moves one character over the baked walkable ground. King, guards and creatures all use it.
+    [RequireComponent(typeof(NavMeshAgent))]
+    public sealed class Walker : MonoBehaviour
+    {
+        [SerializeField] float radius = 0.45f, height = 1.8f, acceleration = 12, turning = 6;
+
+        NavMeshAgent agent;
+        Figure figure;
+        Vector3 goal, spot, rest, facing; // asked for, its place on the walkable ground, where he came to stand
+        float pace = 3, near = 0.4f, still, retryAt, landAt;
+        bool going, sent, cut; // cut: the way ended before the goal
+
+        bool Ready => agent.enabled && agent.isOnNavMesh;
+        bool AtEnd => sent && !agent.pathPending && agent.remainingDistance <= near + 0.1f;
+
+        public Vector3 Velocity => agent != null && Ready ? agent.velocity : Vector3.zero;
+        public bool Arrived => !going || (Ready && AtEnd);
+        /// Who gives way: the higher number does (0 to 99).
+        public void SetPriority(int priority) => agent.avoidancePriority = priority;
+
+        /// Metres, metres per second squared, and how quickly it turns (6 is a man).
+        public void Setup(float radius, float height, float acceleration, float turning)
+        {
+            this.radius = radius;
+            this.height = height;
+            this.acceleration = acceleration;
+            this.turning = turning;
+            if (agent != null) Shape();
+        }
+
+        void Shape()
+        {
+            agent.radius = radius;
+            agent.height = height;
+            agent.acceleration = acceleration;
+        }
+
+        /// Lies on the ground: walks nowhere and is in nobody's way. Or is up again.
+        public void Lie(bool down)
+        {
+            Stop();
+            facing = Vector3.zero;
+            agent.enabled = !down;
+            enabled = !down;
+        }
+
+        /// A blow throws him back.
+        public void Shove(Vector3 push) { if (Ready) agent.velocity += Flat(push); }
+
+        void Awake()
+        {
+            agent = GetComponent<NavMeshAgent>();
+            figure = GetComponent<Figure>();
+            Shape();
+            agent.autoBraking = true;
+            agent.updateRotation = false;
+            agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
+        }
+
+        void OnDisable() => sent = false;
+
+        /// May be called often; a new way is only searched when the place has moved noticeably.
+        public void GoTo(Vector3 place, float speed, float closeEnough = 0.4f)
+        {
+            pace = speed;
+            near = Mathf.Max(0.05f, closeEnough);
+            if (!Ready) { goal = place; going = true; sent = false; return; }
+
+            agent.speed = pace;
+            agent.stoppingDistance = near;
+            Vector3 here = transform.position;
+            float away = Flat(place - here).magnitude, slack = Mathf.Max(0.25f, away * 0.08f);
+            bool moved = !sent || (place - goal).sqrMagnitude > slack * slack;
+            bool pushed = !going && Flat(here - rest).magnitude > 0.6f && Flat(here - spot).magnitude > near + 0.5f;
+            bool again = !going && cut && away > near + 1 && Time.time > retryAt;
+            if (!moved && !pushed && !again) return;
+            goal = place;
+            Send();
+        }
+
+        public void Stop()
+        {
+            going = sent = false;
+            if (Ready && (agent.hasPath || agent.pathPending)) agent.ResetPath();
+        }
+
+        /// Turn on the spot towards a level direction while standing. Zero lets the walking direction decide.
+        public void Face(Vector3 direction) => facing = Flat(direction);
+
+        void Update()
+        {
+            if (!Ready)
+            {
+                if (Time.time >= landAt) Land();
+                if (figure != null) figure.SetSpeed(0);
+                return;
+            }
+            if (going && !sent) Send();
+
+            Vector3 velocity = agent.velocity;
+            float speed = velocity.magnitude;
+            if (going && !agent.pathPending)
+            {
+                still = speed < 0.2f ? still + Time.deltaTime : 0;
+                if (still > 0 && AtEnd) Settle();
+                else if (still > 1.5f && Flat(spot - transform.position).sqrMagnitude < 2.25f) Settle(); // someone stands there
+                else if (still > 3) Send();
+            }
+
+            Vector3 look = Flat(velocity);
+            if (look.sqrMagnitude < 0.12f) look = facing;
+            if (look.sqrMagnitude > 0.0001f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 1 - Mathf.Exp(-turning * Time.deltaTime));
+            if (figure != null) figure.SetSpeed(speed);
+        }
+
+        void Send()
+        {
+            sent = true;
+            still = 0;
+            retryAt = Time.time + 2;
+            agent.speed = pace;
+            agent.stoppingDistance = near;
+            if ((NavMesh.SamplePosition(goal, out var hit, 4, agent.areaMask) || NavMesh.SamplePosition(goal, out hit, 25, agent.areaMask))
+                && agent.SetDestination(hit.position))
+            {
+                spot = hit.position;
+                going = true;
+            }
+            else if (!going || !agent.hasPath) // otherwise he finishes the way he is on
+            {
+                going = false;
+                spot = transform.position;
+                Settle();
+            }
+        }
+
+        void Settle()
+        {
+            cut = !going || agent.pathStatus != NavMeshPathStatus.PathComplete;
+            going = false;
+            rest = transform.position;
+            agent.ResetPath();
+        }
+
+        /// Puts him on the walkable ground if he stands beside it. Without any he simply stands still.
+        void Land()
+        {
+            landAt = Time.time + 0.5f;
+            if (!NavMesh.SamplePosition(transform.position, out var hit, 6, agent.areaMask)) return;
+            agent.enabled = false;
+            transform.position = hit.position;
+            agent.enabled = true;
+        }
+
+        public static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);
+
+        /// Turns a level direction part of the way towards another, also when they are opposite.
+        public static Vector3 Turn(Vector3 from, Vector3 to, float part) =>
+            Quaternion.AngleAxis(Vector3.SignedAngle(from, to, Vector3.up) * part, Vector3.up) * from.normalized;
+    }
+}

@@ -1,0 +1,337 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ProtectTheKing
+{
+    /// Crawler: a fast thing on all fours, comes in packs. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die.
+    public enum Kind { Crawler, Stalker, Rootfiend, Wraith }
+    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die }
+    /// Lurk: slow and watchful. Hunt: goes for someone.
+    public enum CreatureMood { Lurk, Hunt }
+
+    /// What a rig needs to know to move the body this frame.
+    public struct CreatureNow
+    {
+        public Vector3 velocity; // in body space: x to its right, z ahead, metres per second
+        public float turning; // degrees per second
+        public bool looks;
+        public Vector3 target; // in body space
+        public CreatureMood mood;
+        public CreatureMove move;
+        public float time; // seconds since the move began, -1: none
+        public float hidden; // 1: completely in its hiding pose, 0: awake
+        public float dead; // 0 to 1 while it dies, stays 1
+        public bool near; // close enough to the eye for small details
+    }
+
+    /// One kind of creature: its bones, its shape and how it moves. One object per living creature; Rest, Draw and the like may not depend on its state.
+    abstract class CreatureRig
+    {
+        public Transform root; // the creature: feet on the ground, looks along z
+        public Transform[] bones;
+
+        public abstract int Count { get; }
+        /// Rest place and turn of a bone in body space. Parents come before their children; -1: the body itself.
+        public abstract void Rest(int bone, out int parent, out Vector3 place, out Quaternion turn);
+        /// Draws the body in its rest pose with s.On(bone) or s.Bones. s.Fine is false for the simple version.
+        public abstract void Draw(Shape s, int variant);
+        /// Everything it can ever reach in any pose, in body space, for culling.
+        public abstract Bounds Reach { get; }
+        /// How big the whole creature is for a variant.
+        public virtual float Size(int variant) => 1;
+        /// Uses the ghost material instead of the solid one.
+        public virtual bool Ghostly => false;
+        /// The bone that carries the glowing eyes, their places in that bone's space, their size and colour.
+        public abstract void Eyes(int variant, out int bone, out Vector3[] places, out float size, out Color colour);
+        /// Seconds until a move lands (when an attack should hurt), and until it is over.
+        public abstract float Impact(CreatureMove move);
+        public abstract float Length(CreatureMove move);
+        /// Poses the bones. Called every frame while someone can see it.
+        public abstract void Step(float dt, in CreatureNow now);
+
+        public static CreatureRig For(Kind kind)
+        {
+            switch (kind)
+            {
+                case Kind.Crawler: return new CrawlerRig();
+                case Kind.Stalker: return new StalkerRig();
+                case Kind.Rootfiend: return new RootfiendRig();
+                default: return new WraithRig();
+            }
+        }
+    }
+
+    /// The visible body of a creature of the jungle. The brain only talks to this class; the rigs draw and move it.
+    public sealed class CreatureBody : MonoBehaviour
+    {
+        const float FarAway = 55, HalfRate = 25, Rough = 13; // metres from the eye
+
+        [SerializeField] Kind kind;
+        [SerializeField] int variant;
+        [SerializeField, HideInInspector] Transform frame;
+        [SerializeField, HideInInspector] Transform[] bones;
+        [SerializeField, HideInInspector] SkinnedMeshRenderer skin;
+        [SerializeField, HideInInspector] Renderer[] eyes;
+        [SerializeField, HideInInspector] Transform head;
+        [SerializeField, HideInInspector] Mesh near, far;
+        [SerializeField, HideInInspector] float eyeSize = 0.01f;
+
+        static Camera eye;
+        static int count;
+
+        CreatureRig rig;
+        CreatureNow now;
+        Vector3 was, target;
+        float yaw, waited, moveTime = -1, hidden, wantsHidden, hideSpeed = 1;
+        bool dead, settled, rough, started;
+        int turn;
+
+        public Kind Kind => kind;
+        public int Variant => variant;
+        /// Somebody can see it right now.
+        public bool Seen => skin != null && skin.isVisible;
+        /// Where its head is, to look at, to hear it from, to strike at.
+        public Vector3 Head => head != null ? head.position : transform.position + Vector3.up;
+        public CreatureMood Mood { get; set; }
+
+        CreatureRig Rig => rig ??= Wake();
+        public float ImpactTime(CreatureMove move) => Rig.Impact(move);
+        public float Length(CreatureMove move) => Rig.Length(move);
+
+        public void Setup(Kind what, int which) { kind = what; variant = which; }
+        public void LookAt(Vector3 place) { target = place; now.looks = true; }
+        public void LookAhead() => now.looks = false;
+        /// The two lights in the dark. They shine through the fog further than the body can be seen.
+        public void SetEyes(bool open) { if (eyes != null) foreach (var one in eyes) one.enabled = open; }
+
+        /// Goes into its hiding pose (a tree, flat on the ground, thin air), or comes out of it over some seconds. 0 seconds: at once.
+        public void Hide(bool hide, float seconds = 0)
+        {
+            wantsHidden = hide ? 1 : 0;
+            hideSpeed = seconds > 0 ? 1 / seconds : 1000;
+            if (seconds <= 0) hidden = wantsHidden;
+            settled = false;
+        }
+
+        public void Play(CreatureMove move)
+        {
+            if (dead) return;
+            now.move = move;
+            moveTime = 0;
+            settled = false;
+            if (move == CreatureMove.Die) { dead = true; SetEyes(false); }
+            if (move == CreatureMove.Emerge) Hide(false, Length(move));
+        }
+
+        /// As new, for one that is used again.
+        public void Restore()
+        {
+            dead = settled = started = false;
+            now = default;
+            moveTime = -1;
+            hidden = wantsHidden = 0;
+            Mood = CreatureMood.Lurk;
+            Vanish(false);
+            SetEyes(true);
+        }
+
+        void Awake() => turn = count++;
+        void OnEnable() => started = false;
+
+        CreatureRig Wake()
+        {
+            var made = CreatureRig.For(kind);
+            made.root = transform;
+            made.bones = bones;
+            return made;
+        }
+
+        void LateUpdate()
+        {
+            if (frame == null) return;
+            if (eyes.Length > 0 && eyes[0].enabled && ((Time.frameCount + turn) & 3) == 0) Widen();
+            if (settled) { if (((Time.frameCount + turn) & 7) == 0) Detail(Away()); return; }
+            float dt = Time.deltaTime;
+            if (moveTime >= 0 && (moveTime += dt) > Length(now.move) && !dead) moveTime = -1;
+            hidden = Mathf.MoveTowards(hidden, wantsHidden, hideSpeed * dt);
+            if (kind == Kind.Wraith)
+            {
+                bool gone = (hidden >= 1 && wantsHidden >= 1) || (dead && moveTime >= Length(CreatureMove.Die));
+                if (skin.forceRenderingOff != gone) Vanish(gone);
+                if (gone) { waited = 0; started = false; return; }
+            }
+            waited += dt;
+            float away = Away();
+            if (away > FarAway) { if (dead && moveTime > Length(CreatureMove.Die)) moveTime = Length(CreatureMove.Die); if (waited > 0.3f) started = false; return; }
+            Detail(away);
+            if (away > HalfRate && ((Time.frameCount + turn) & 1) == 0) return;
+            if (waited <= 0) return;
+
+            Vector3 here = transform.position;
+            float heading = transform.eulerAngles.y;
+            if (!started) { started = true; was = here; yaw = heading; now.velocity = Vector3.zero; now.turning = 0; }
+            Vector3 speed = Quaternion.Euler(0, -heading, 0) * ((here - was) / waited);
+            if (speed.sqrMagnitude > 400) speed = Vector3.zero; // it was put somewhere else
+            float blend = 1 - Mathf.Exp(-14 * waited);
+            now.velocity = Vector3.Lerp(now.velocity, speed, blend);
+            now.turning = Mathf.Lerp(now.turning, Mathf.DeltaAngle(yaw, heading) / waited, blend);
+            was = here;
+            yaw = heading;
+            now.target = transform.InverseTransformPoint(target);
+            now.mood = Mood;
+            now.time = moveTime;
+            now.hidden = hidden * hidden * (3 - 2 * hidden);
+            now.dead = dead ? Mathf.Clamp01(moveTime / Length(CreatureMove.Die)) : 0;
+            now.near = away < Rough;
+            Rig.Step(Mathf.Min(waited, 0.1f), now);
+            waited = 0;
+            settled = (dead && now.dead >= 1) || (hidden >= 1 && wantsHidden >= 1 && moveTime < 0 && kind == Kind.Rootfiend);
+        }
+
+        /// From afar the eyes would be a single pixel; they grow with distance, so that they can be seen in the dark before the body.
+        void Widen()
+        {
+            if (eye == null) eye = Camera.main;
+            if (eye == null) return;
+            var size = Vector3.one * Mathf.Clamp(Vector3.Distance(eye.transform.position, transform.position) * 0.002f / eyeSize, 1, 3.5f);
+            foreach (var one in eyes) one.transform.localScale = size;
+        }
+
+        void Vanish(bool gone)
+        {
+            skin.forceRenderingOff = gone;
+            foreach (var one in eyes) one.forceRenderingOff = gone;
+        }
+
+        void Detail(float away)
+        {
+            if (away < FarAway && away > (rough ? Rough - 1.5f : Rough) != rough) skin.sharedMesh = (rough = !rough) ? far : near;
+        }
+
+        float Away()
+        {
+            if (!skin.isVisible) return float.MaxValue;
+            if (eye == null) eye = Camera.main;
+            return eye == null ? 0 : Vector3.Distance(eye.transform.position, transform.position);
+        }
+
+        // ---------------------------------------------------------------- Building
+
+        /// Every mesh made so far, by name. Save these as assets; Clear before making new versions.
+        public static readonly Dictionary<string, Mesh> Meshes = new Dictionary<string, Mesh>();
+
+        /// [0] solid bodies, [1] ghosts, [2] eyes. Save the textures first, then the materials.
+        public static Material[] MakePalette(out Texture2D[] textures)
+        {
+            var colours = Figure.PaintPalette("Creature Palette");
+            var light = Figure.PaintLight("Creature Light");
+            textures = new[] { colours, light };
+            var solid = new Material(Shader.Find("Universal Render Pipeline/Simple Lit")) { name = "Creature" };
+            solid.SetTexture("_BaseMap", colours);
+            solid.SetColor("_BaseColor", Color.white);
+            solid.EnableKeyword("_EMISSION");
+            solid.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            solid.SetTexture("_EmissionMap", light);
+            solid.SetColor("_EmissionColor", Color.white);
+            return new[] { solid, WraithRig.GhostMaterial(colours, light), OrderMarker.GlowMaterial(Color.white) };
+        }
+
+        /// Makes the body as a child of this object. Call Setup first. Calling it again replaces the old body.
+        public void Build(Material[] palette)
+        {
+            var old = transform.Find("Body");
+            if (old != null) { if (Application.isPlaying) Destroy(old.gameObject); else DestroyImmediate(old.gameObject); }
+            rig = null;
+            var plan = CreatureRig.For(kind);
+            frame = new GameObject("Body").transform;
+            frame.SetParent(transform, false);
+            frame.localScale = Vector3.one * plan.Size(variant);
+
+            bones = new Transform[plan.Count];
+            var places = new Vector3[bones.Length];
+            var turns = new Quaternion[bones.Length];
+            var bind = new Matrix4x4[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                plan.Rest(i, out int parent, out places[i], out turns[i]);
+                bones[i] = new GameObject("Bone " + i).transform;
+                bones[i].SetParent(parent < 0 ? frame : bones[parent], false);
+                var back = parent < 0 ? Quaternion.identity : Quaternion.Inverse(turns[parent]);
+                bones[i].SetLocalPositionAndRotation(back * (places[i] - (parent < 0 ? Vector3.zero : places[parent])), back * turns[i]);
+                bind[i] = Matrix4x4.TRS(places[i], turns[i], Vector3.one).inverse;
+            }
+            near = Drawn(plan, true, bind);
+            far = Drawn(plan, false, bind);
+
+            skin = frame.gameObject.AddComponent<SkinnedMeshRenderer>();
+            skin.sharedMesh = near;
+            skin.bones = bones;
+            skin.rootBone = frame;
+            skin.localBounds = plan.Reach;
+            skin.updateWhenOffscreen = false;
+            skin.quality = SkinQuality.Bone2;
+            skin.skinnedMotionVectors = false;
+            Plain(skin, palette[plan.Ghostly ? 1 : 0]);
+
+            plan.Eyes(variant, out int bone, out var spots, out float size, out var colour);
+            eyeSize = size;
+            head = bones[bone];
+            string key = kind + " Eye " + variant;
+            if (!Meshes.TryGetValue(key, out var glow) || glow == null) Meshes[key] = glow = EyeMesh(key, size, colour);
+            eyes = new Renderer[spots.Length]; // one each, so that every eye grows in its own socket
+            for (int i = 0; i < spots.Length; i++)
+            {
+                var one = new GameObject("Eye");
+                one.transform.SetParent(head, false);
+                one.transform.localPosition = spots[i];
+                one.AddComponent<MeshFilter>().sharedMesh = glow;
+                eyes[i] = one.AddComponent<MeshRenderer>();
+                Plain(eyes[i], palette[2]);
+            }
+        }
+
+        Mesh Drawn(CreatureRig plan, bool fine, Matrix4x4[] bind)
+        {
+            string name = kind + " " + variant + (fine ? "" : " Far");
+            if (Meshes.TryGetValue(name, out var mesh) && mesh != null) return mesh;
+            var shape = new Shape(fine);
+            plan.Draw(shape, variant);
+            return Meshes[name] = shape.Finish(name, bind);
+        }
+
+        /// A small star with a soft halo, seen from every side.
+        static Mesh EyeMesh(string name, float size, Color colour)
+        {
+            var spots = new List<Vector3>();
+            var tints = new List<Color>();
+            var tris = new List<int>();
+            void Star(float r, Color tint)
+            {
+                int first = spots.Count;
+                foreach (var way in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back }) { spots.Add(way * r); tints.Add(tint); }
+                foreach (int up in new[] { 0, 1 })
+                    foreach (var (a, b) in new[] { (2, 4), (4, 3), (3, 5), (5, 2) }) { tris.Add(first + up); tris.Add(first + a); tris.Add(first + b); }
+            }
+            Star(size * 2.2f, new Color(colour.r, colour.g, colour.b, 0.22f));
+            Star(size * 1.3f, new Color(colour.r, colour.g, colour.b, 0.6f));
+            Star(size * 0.7f, Color.Lerp(colour, Color.white, 0.6f));
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(spots);
+            mesh.SetColors(tints);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        static void Plain(Renderer surface, Material material)
+        {
+            surface.sharedMaterial = material;
+            surface.shadowCastingMode = ShadowCastingMode.Off;
+            surface.receiveShadows = false;
+            surface.lightProbeUsage = LightProbeUsage.Off;
+            surface.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            surface.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+        }
+    }
+}

@@ -1,0 +1,110 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using static ProtectTheKing.EditorTools.WorldLayout;
+
+namespace ProtectTheKing.EditorTools
+{
+    /// Checks on the open World scene: can the route be walked, and how fast does it draw.
+    static class WorldChecks
+    {
+        [BridgeCommand("walk")]
+        public static string Walk()
+        {
+            var player = GameObject.FindWithTag("Player");
+            if (player != null) player.SetActive(false); // It would count as an obstacle at the start.
+            Physics.SyncTransforms();
+            var log = new StringBuilder();
+            int blocked = 0, steep = 0;
+            float previous = float.NaN, worst = 0;
+            var route = new List<Vector2>(Route);
+            for (int i = 0; i < route.Count; i++)
+            {
+                var p = route[i];
+                float ground = Kit.Ground.SampleHeight(new Vector3(p.x, 0, p.y));
+                if (!Physics.Raycast(new Vector3(p.x, ground + 5, p.y), Vector3.down, out var hit, 12)) { log.AppendLine("no floor at " + p); continue; }
+                var foot = hit.point + Vector3.up * 0.35f;
+                // The path is 5 m wide, so it counts as open if there is room anywhere across its middle.
+                var dir = PathDirection(Mathf.Min(i, Route.Count - 1));
+                var side = new Vector3(dir.y, 0, -dir.x);
+                bool open = new[] { 0f, 0.8f, -0.8f, 1.6f, -1.6f }.Any(s =>
+                    !Physics.CheckCapsule(foot + side * s + Vector3.up * 0.4f, foot + side * s + Vector3.up * 1.6f, 0.4f));
+                if (!open)
+                {
+                    blocked++;
+                    log.AppendLine("blocked at " + p + " by " + string.Join(", ", Physics.OverlapCapsule(foot + Vector3.up * 0.4f, foot + Vector3.up * 1.6f, 0.4f).Select(c => c.name)));
+                }
+                if (i > 0 && !float.IsNaN(previous))
+                {
+                    float slope = Mathf.Atan2(Mathf.Abs(hit.point.y - previous), Vector2.Distance(p, route[i - 1])) * Mathf.Rad2Deg;
+                    worst = Mathf.Max(worst, slope);
+                    if (slope > 40) { steep++; log.AppendLine("steep " + slope.ToString("0") + " degrees at " + p); }
+                }
+                previous = hit.point.y;
+            }
+            if (player != null) player.SetActive(true);
+            return "walk: " + route.Count + " points, blocked " + blocked + ", too steep " + steep + ", steepest " + worst.ToString("0") + " degrees\n" + log;
+        }
+
+        /// Draws 1080p frames without a pause at 16 places along the route, as a running game does.
+        /// Only nearby lamps are on, as NightLights does while playing.
+        [BridgeCommand("speed")]
+        public static string Speed()
+        {
+            var camera = new GameObject("Speed Camera") { hideFlags = HideFlags.HideAndDontSave }.AddComponent<Camera>();
+            var target = new RenderTexture(1920, 1080, 24);
+            var pixel = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            var times = new List<(double ms, int index)>();
+            float fog = RenderSettings.fogDensity;
+            var lamps = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(l => l.type == LightType.Point && l.enabled).ToList();
+            try
+            {
+                camera.enabled = false;
+                camera.fieldOfView = 65;
+                camera.nearClipPlane = 0.1f;
+                RenderSettings.fogDensity = fog * 0.7f; // A clear moment: more to draw than usual.
+                camera.farClipPlane = FogWeather.DistanceAt(RenderSettings.fogDensity) + 25;
+                camera.targetTexture = target;
+                camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+                const int places = 16, frames = 40, warmUp = 12;
+                for (int pass = 0; pass < 2; pass++) // The first pass only warms up shaders and textures.
+                    for (int place = 0; place < places; place++)
+                    {
+                        int i = place * (Route.Count - 12) / (places - 1);
+                        var d = PathDirection(i);
+                        var forward = new Vector3(d.x, 0, d.y);
+                        var start = new Vector3(Route[i].x, PathHeights[i] + 1.7f, Route[i].y);
+                        foreach (var l in lamps) l.enabled = (l.transform.position - start).sqrMagnitude < 55 * 55;
+                        var watch = new Stopwatch();
+                        for (int f = 0; f < warmUp + frames; f++)
+                        {
+                            camera.transform.SetPositionAndRotation(start + forward * (f * 0.06f), Quaternion.LookRotation(forward));
+                            camera.Render();
+                            if (f != warmUp - 1 && f != warmUp + frames - 1) continue;
+                            RenderTexture.active = target;
+                            pixel.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); // Waits for the graphics card.
+                            RenderTexture.active = null;
+                            if (f == warmUp - 1) watch.Start();
+                        }
+                        if (pass == 1) times.Add((watch.Elapsed.TotalMilliseconds / frames, i));
+                    }
+            }
+            finally
+            {
+                RenderSettings.fogDensity = fog;
+                foreach (var l in lamps) l.enabled = true;
+                RenderTexture.active = null;
+                camera.targetTexture = null;
+                Object.DestroyImmediate(camera.gameObject);
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(pixel);
+            }
+            return "speed at 1080p: average " + times.Average(t => t.ms).ToString("0.0") + " ms, slowest place " + times.Max(t => t.ms).ToString("0.0") + " ms\nby place: " +
+                   string.Join(" ", times.Select(t => t.index + "=" + t.ms.ToString("0.0")));
+        }
+    }
+}

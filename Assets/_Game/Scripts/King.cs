@@ -1,0 +1,265 @@
+using UnityEngine;
+
+namespace ProtectTheKing
+{
+    public enum KingState { Walking, Waiting, Afraid, Arrived }
+
+    /// Walks the royal path by himself. Stops on the commander's word, when he is left alone, or when danger is near; then he keeps behind his shields.
+    [RequireComponent(typeof(Walker))]
+    public sealed class King : MonoBehaviour
+    {
+        [SerializeField] float speed = 3;
+
+        const float Fear = 18, Calm = 3, Greeting = 12; // metres, seconds, metres
+        const float Close = 6.5f, Lurking = 11, Courage = 15; // metres, metres, seconds
+        const int Ahead = 3; // points of the path, about 6 m
+
+        Walker walker;
+        Figure figure;
+        Life life;
+        Transform player;
+        Vector3 heading = Vector3.forward;
+        float nextThink, nextLook, calmAt, lookUntil, nextGlance = 5, manner = 1;
+        float fleeAt, nearAt, boldUntil, winceAt;
+        bool onPath, started, lonely, toEnd, looking, atPlayer, fleeing;
+        Stance stance;
+
+        public static King Instance { get; private set; }
+        public KingState State { get; private set; } = KingState.Waiting;
+        /// The commander told him to wait.
+        public bool Halted { get; private set; }
+        /// Index on the RoyalPath he has reached, and how much of the way is done (0 to 1).
+        public int PathIndex { get; private set; }
+        public float Progress => HasPath ? PathIndex / (RoyalPath.Instance.Count - 1f) : 0;
+        public Vector3 Position => transform.position;
+        /// Level direction in which he travels, also while he stands.
+        public Vector3 Heading => heading;
+        public Vector3 Velocity => walker != null ? walker.Velocity : Vector3.zero;
+        /// One short line for the screen, such as "Waiting for his guards".
+        public string Doing { get; private set; } = "";
+
+        static bool HasPath => RoyalPath.Instance != null && RoyalPath.Instance.Count > 1;
+
+        public void Halt(bool halted) { Halted = halted; nextThink = 0; }
+
+        /// A place on the ground beside him, in metres to his right and ahead of him.
+        public Vector3 Beside(float right, float ahead)
+        {
+            Vector3 place = Position + heading * ahead + new Vector3(heading.z, 0, -heading.x) * right;
+            if (onPath && HasPath) place.y = RoyalPath.Instance[PathIndex + Mathf.RoundToInt(ahead / 2)].y;
+            return place;
+        }
+
+        void Awake()
+        {
+            Instance = this;
+            walker = GetComponent<Walker>();
+            figure = GetComponent<Figure>();
+            life = GetComponent<Life>();
+            if (life != null) life.Softens = (hurt, from) => Guard.Shields(Position, from) ? hurt * 0.25f : hurt;
+            Vector3 forward = Walker.Flat(transform.forward);
+            if (forward.sqrMagnitude > 0.01f) heading = forward.normalized;
+        }
+
+        void OnEnable() { Instance = this; Life.Hurt += OnHurt; Life.Fell += OnFell; }
+        void OnDisable()
+        {
+            Life.Hurt -= OnHurt;
+            Life.Fell -= OnFell;
+            if (Instance == this) Instance = null;
+        }
+
+        void Start() => walker.SetPriority(10);
+
+        /// Stands at a point of the path, ready to go on from there.
+        public void Begin(int index)
+        {
+            var path = RoyalPath.Instance;
+            PathIndex = index;
+            heading = path.Direction(index + 1);
+            onPath = started = true;
+            transform.SetPositionAndRotation(path[index], Quaternion.LookRotation(heading));
+        }
+
+        void Update()
+        {
+            if (life != null && !life.Standing) return;
+            if (Time.time >= nextThink)
+            {
+                nextThink = Time.time + 0.2f;
+                Think();
+            }
+            if (onPath && HasPath) heading = Walker.Turn(heading, RoyalPath.Instance.Direction(PathIndex + 1), 1 - Mathf.Exp(-2 * Time.deltaTime));
+        }
+
+        void Think()
+        {
+            if (!HasPath) { Stand(KingState.Waiting, "Waiting"); return; }
+            var path = RoyalPath.Instance;
+            if (!onPath)
+            {
+                onPath = true;
+                PathIndex = path.Nearest(Position);
+                heading = path.Direction(PathIndex + 1);
+            }
+            PathIndex = Mathf.Max(PathIndex, path.Nearest(Position, PathIndex, 6));
+
+            if (State == KingState.Arrived) return;
+            float company = Company();
+            bool afraid = Afraid();
+            Glance(afraid);
+            if (afraid) { Cower(path); return; }
+            fleeing = false;
+            Pose(Stance.Easy);
+            if (Halted) { Stand(KingState.Waiting, "Waiting on your word"); return; }
+            if (!started) { Stand(KingState.Waiting, "Waiting for you"); return; }
+            if (lonely) { Stand(KingState.Waiting, "Waiting for his guards"); return; }
+
+            int aim = Mathf.Min(PathIndex + Ahead, path.Count - 1);
+            if (aim == path.Count - 1)
+            {
+                float left = Walker.Flat(path[aim] - Position).magnitude;
+                if (left < 1 || (toEnd && walker.Arrived && left < 8)) { Stand(KingState.Arrived, "Safe at the castle"); return; }
+                toEnd = true;
+            }
+            State = KingState.Walking;
+            Vector3 danger = Guard.DangerPlace - Position;
+            bool careful = Guard.Alarmed && danger.sqrMagnitude < 3600 && Vector3.Dot(danger, heading) > 0;
+            Doing = careful ? "Walking carefully" : "Walking to the castle";
+            // Never quite the same pace, and slower where his scouts have seen something.
+            float mood = careful ? 0.5f : 0.84f + 0.24f * Mathf.PerlinNoise(Time.time * 0.12f, 3.7f);
+            manner = Mathf.MoveTowards(manner, mood, 0.08f);
+            walker.Face(Vector3.zero);
+            walker.GoTo(path[aim], speed * manner * Mathf.Lerp(0.55f, 1, company));
+        }
+
+        /// Makes himself small behind his shields. When something gets too close he runs a few metres away from it.
+        void Cower(RoyalPath path)
+        {
+            float now = Time.time;
+            var near = Threat.Nearest(Position, Close, true);
+            if ((near != null || now < life.HurtAt + 1) && now >= fleeAt)
+            {
+                Vector3 away = Vector3.zero;
+                foreach (var t in Threat.All)
+                {
+                    if (!t.ScaresKing || t.Hidden) continue;
+                    Vector3 from = Walker.Flat(Position - t.Position);
+                    if (from.sqrMagnitude < 144) away += from / Mathf.Max(1, from.sqrMagnitude);
+                }
+                Vector3 back = Walker.Flat(path[PathIndex] - Position); // but not off into the forest
+                away = away.normalized + back * 0.12f;
+                if (away.sqrMagnitude > 0.05f)
+                {
+                    fleeing = true;
+                    fleeAt = now + Random.Range(1.4f, 2.2f);
+                    walker.GoTo(Guard.WalkOut(Position, away.normalized, Random.Range(3.5f, 5.5f)), 4.4f);
+                }
+            }
+            if (fleeing && !walker.Arrived)
+            {
+                State = KingState.Afraid;
+                Doing = "Running from an enemy";
+                toEnd = false;
+                Pose(Stance.Wary);
+                return;
+            }
+            fleeing = false;
+            bool attacked = near != null || now < life.HurtAt + 4;
+            Stand(KingState.Afraid, attacked ? "Hiding behind his shields" : "Afraid of an enemy");
+            Pose(attacked ? Stance.Crouched : Stance.Wary);
+        }
+
+        void Pose(Stance how)
+        {
+            if (stance == how) return;
+            stance = how;
+            if (figure != null) figure.SetStance(how);
+        }
+
+        void OnHurt(Life who, float hurt, Vector3 from)
+        {
+            if (who != life || !who.Standing || Time.time < winceAt) return;
+            winceAt = Time.time + 0.9f;
+            nextThink = 0;
+            if (figure != null) figure.Play(Gesture.Hit);
+            Sounds.Play(Noise.ManHurt, Position + Vector3.up * 1.5f);
+        }
+
+        void OnFell(Life who)
+        {
+            if (who != life) return;
+            State = KingState.Afraid;
+            Doing = "Dead";
+            walker.Lie(true);
+            if (figure != null) figure.Play(Gesture.Die);
+            Sounds.Play(Noise.ManFalls, Position);
+        }
+
+        void Stand(KingState state, string doing)
+        {
+            State = state;
+            Doing = doing;
+            toEnd = false;
+            walker.Stop();
+            walker.Face(state == KingState.Afraid && Guard.Alarmed ? Guard.DangerPlace - Position : heading);
+        }
+
+        /// Looks at the player when he is near, otherwise now and then at something beside the path.
+        void Glance(bool afraid)
+        {
+            if (figure == null) return;
+            float now = Time.time;
+            if (afraid && Guard.Alarmed) { figure.LookAt(Guard.DangerPlace + Vector3.up * 1.4f); looking = true; lookUntil = now + 0.5f; return; }
+            bool near = player != null && (player.position - Position).sqrMagnitude < 25;
+            if (looking)
+            {
+                if (now < lookUntil) { if (atPlayer && near) figure.LookAt(player.position + Vector3.up * 0.7f); return; }
+                looking = atPlayer = false;
+                figure.LookAhead();
+                nextGlance = now + Random.Range(3f, 9f);
+                return;
+            }
+            if (now < nextGlance) return;
+            looking = true;
+            atPlayer = near && Random.value < 0.6f;
+            lookUntil = now + Random.Range(1.2f, 2.8f);
+            Vector3 side = Quaternion.Euler(0, Random.Range(30f, 95f) * (Random.value < 0.5f ? -1 : 1), 0) * heading;
+            figure.LookAt(atPlayer ? player.position + Vector3.up * 0.7f : Position + side * 9 + Vector3.up * Random.Range(0.5f, 3f));
+        }
+
+        bool Afraid()
+        {
+            float now = Time.time;
+            if (now < nextLook) return now < calmAt;
+            nextLook = now + 0.33f;
+            bool was = now < calmAt;
+            float reach = now < boldUntil ? Lurking - 1 : was ? Fear + 2 : Fear;
+            var seen = Threat.Nearest(Position, reach, true);
+            if (seen != null) calmAt = now + Calm;
+            // Something that only lurks out there does not hold him for ever.
+            if (!was || (seen != null && (seen.Position - Position).sqrMagnitude < Lurking * Lurking)) nearAt = now;
+            if (was && now > nearAt + Courage) { boldUntil = now + 25; calmAt = 0; }
+            return now < calmAt;
+        }
+
+        /// How well he is accompanied, from 0 (almost alone) to 1. Also notices the player for the first time.
+        float Company()
+        {
+            float guard = float.MaxValue, friend = float.MaxValue;
+            foreach (var g in Guard.All) guard = Mathf.Min(guard, (g.Position - Position).sqrMagnitude);
+            guard = Mathf.Sqrt(guard);
+            if (player == null)
+            {
+                var found = GameObject.FindWithTag("Player");
+                if (found != null) player = found.transform;
+            }
+            if (player != null) friend = (player.position - Position).magnitude;
+
+            if (friend < Greeting) started = true;
+            if (guard < 12 || friend < 22) lonely = false;
+            else if (guard > 15 && friend > 26) lonely = true;
+            return Mathf.Max(Mathf.InverseLerp(14, 8, guard), Mathf.InverseLerp(25, 15, friend));
+        }
+    }
+}

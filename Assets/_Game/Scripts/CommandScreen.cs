@@ -1,0 +1,585 @@
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ProtectTheKing
+{
+    /// Everything drawn on the screen for the commander: the groups of guards and their orders, how king, guards and he himself fare, danger, the order wheel, hints and the end of the journey.
+    public sealed class CommandScreen : MonoBehaviour
+    {
+        const int Rows = Commander.Groups, MostMen = 4;
+        const float RowHeight = 25, HintTime = 20, SaidTime = 2.6f, KingBar = 316, OwnBar = 190, HelpBar = 170, DangerReach = 30;
+
+        static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Dim = new Color(0.62f, 0.64f, 0.66f), Gold = new Color(0.92f, 0.72f, 0.36f),
+            Danger = new Color(0.95f, 0.36f, 0.26f), Blood = new Color(0.72f, 0.24f, 0.19f), Night = new Color(0.02f, 0.03f, 0.045f, 0.62f), None = new Color(0, 0, 0, 0);
+
+        static readonly string[] Orders = { "Protect king", "Follow me", "Hold here", "Attack", "Scout ahead", "Fall back" }; // as in Order
+        static readonly string[] Entries = { "Scout\nahead", "Attack", "Hold\nhere", "King:\nwalk on", "Fall\nback", "King:\nwait", "Follow\nme", "Protect\nthe king" }; // as in Commander.Pick
+
+        sealed class Row
+        {
+            public int Count = -1;
+            public Order Order;
+            public string Doing;
+            public Text Number, Name, Told, Now;
+            public Image Back, Edge;
+            public int Men; // when they set out
+            public readonly Image[] Pips = new Image[MostMen]; // one for each man
+        }
+
+        readonly Row[] rows = new Row[Rows];
+        readonly Text[] entries = new Text[Commander.Picks];
+        Font font;
+        Font titleFont;
+        Texture2D wheelPicture, dotPicture, ringPicture, arcPicture;
+        Sprite wheelShape, dotShape, ringShape, arcShape;
+
+        Canvas still, live, fight, wheel, hints, end;
+        GameObject guardPanel, kingPanel;
+        Image bar, kingLife, ownLife, helped, arc, dot, ring, wedge, cover;
+        Text kingText, warning, said, wheelWho, helpText, endTitle, endReason, endKey;
+        CanvasGroup saidFade, hintFade, ownFade, helpFade, arcFade, endFade;
+
+        static readonly int[] tally = new int[6]; // as in Order
+        bool dirty = true, aiming, wheelShown;
+        Commander.Pick picked = Commander.Pick.None;
+        float nextCheck, hintsUntil, saidUntil, barAt = -1;
+        KingState kingState;
+        string kingDoing;
+        Life king, own;
+        Guard beside;
+        Threat nearest;
+        Transform eye;
+        float ownUntil, endedAt = -1, lifeAt = -1, ownAt = -1, helpedAt = -1, wokeAt;
+
+        void Awake()
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            wheelShape = Disc(256, 0.43f, out wheelPicture);
+            dotShape = Disc(16, 0, out dotPicture);
+            ringShape = Disc(48, 0.84f, out ringPicture);
+            arcShape = Disc(256, 0.965f, out arcPicture);
+            titleFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Times New Roman", "Liberation Serif" }, 46);
+            still = Layer("Still", 10);
+            live = Layer("Live", 11);
+            fight = Layer("Fight", 12);
+            hints = Layer("Hints", 13);
+            wheel = Layer("Wheel", 14);
+            end = Layer("End", 20);
+            BuildGuards();
+            BuildKing();
+            BuildMiddle();
+            BuildHints();
+            BuildFight();
+            BuildWheel();
+            BuildEnd();
+            wokeAt = Time.unscaledTime;
+            hintsUntil = Time.unscaledTime + HintTime;
+        }
+
+        void OnEnable()
+        {
+            Guard.Alarm += OnGuard;
+            Guard.Changed += OnGuard;
+            Commander.ChosenChanged += OnChosen;
+            Commander.Said += OnSaid;
+            Guard.StruckDown += OnDown;
+            Guard.HelpedUp += OnUp;
+            Guard.GivenUp += OnLost;
+            Journey.Rested += OnRested;
+            Journey.Ended += OnEnded;
+            dirty = true;
+        }
+
+        void Start()
+        {
+            // Journey has already decided where this try begins.
+            if (Journey.Began > 0) hintsUntil = 0;
+            cover.color = Journey.Began > 0 ? Color.black : None;
+            OnSaid(Journey.Began > 0 ? "Back at the resting place" : "Bring the king safely to his castle");
+        }
+
+        void OnDisable()
+        {
+            Guard.Alarm -= OnGuard;
+            Guard.Changed -= OnGuard;
+            Commander.ChosenChanged -= OnChosen;
+            Commander.Said -= OnSaid;
+            Guard.StruckDown -= OnDown;
+            Guard.HelpedUp -= OnUp;
+            Guard.GivenUp -= OnLost;
+            Journey.Rested -= OnRested;
+            Journey.Ended -= OnEnded;
+        }
+
+        void OnDestroy()
+        {
+            Destroy(wheelShape); Destroy(dotShape); Destroy(ringShape); Destroy(arcShape);
+            Destroy(wheelPicture); Destroy(dotPicture); Destroy(ringPicture); Destroy(arcPicture);
+            Destroy(titleFont);
+        }
+
+        void OnGuard(Guard guard) => dirty = true;
+        void OnChosen() { dirty = true; wheelShown = false; } // an open wheel shows its receivers anew
+
+        void OnDown(Guard guard) { dirty = true; OnSaid(guard.Title + " has fallen"); }
+        void OnUp(Guard guard) { dirty = true; OnSaid(guard.Title + " stands again"); }
+        void OnLost(Guard guard) { dirty = true; OnSaid(guard.Title + " is lost"); }
+        void OnRested() => OnSaid("Resting place reached. Everyone regains his strength.");
+
+        void OnSaid(string words)
+        {
+            said.text = words;
+            saidUntil = Time.unscaledTime + SaidTime + words.Length * 0.02f;
+        }
+
+        // ---- Keeping it up to date
+
+        void Update()
+        {
+            float now = Time.unscaledTime;
+            ShowEnd(now);
+            if (endedAt >= 0) return;
+            if (dirty || now >= nextCheck)
+            {
+                dirty = false;
+                nextCheck = now + 0.25f;
+                ShowGuards();
+                ShowKing();
+                FindNearest();
+            }
+            ShowFight(now);
+
+            var commander = Commander.Instance;
+            ShowAim(commander != null && commander.Aimed != null);
+            ShowWheel(commander);
+
+            Fade(saidFade, (saidUntil - now) / 0.6f);
+            if (Input.GetKeyDown(KeyCode.F1)) hintsUntil = hintsUntil > now + 1 ? now + 0.3f : now + HintTime;
+            Fade(hintFade, (hintsUntil - now) / 1.5f);
+            if (hints.enabled != hintFade.alpha > 0) hints.enabled = !hints.enabled;
+        }
+
+        static void Fade(CanvasGroup group, float alpha)
+        {
+            alpha = Mathf.Clamp01(alpha);
+            if (group.alpha != alpha) group.alpha = alpha;
+        }
+
+        void ShowGuards()
+        {
+            if (guardPanel.activeSelf != Guard.All.Count > 0) guardPanel.SetActive(!guardPanel.activeSelf);
+            var commander = Commander.Instance;
+            for (int i = 0; i < Rows; i++)
+            {
+                var row = rows[i];
+                int count = Sum(i, out var order, out string doing);
+                ShowMen(i, row);
+                if (row.Count != count)
+                {
+                    bool few = row.Count < 1, none = count == 0;
+                    row.Count = count;
+                    if (few || none)
+                    {
+                        row.Number.text = none ? "" : (i + 1).ToString();
+                        row.Name.text = row.Men == 0 ? "" : Commander.NameOf((Group)i);
+                        row.Name.color = none ? Dim : Bone;
+                        row.Told.text = row.Now.text = "";
+                        row.Doing = null;
+                    }
+                }
+                bool chosen = count > 0 && commander != null && commander.IsChosen((Group)i);
+                row.Edge.color = chosen ? Gold : None;
+                row.Back.color = chosen ? new Color(Gold.r, Gold.g, Gold.b, 0.16f) : None;
+                row.Number.color = chosen ? Gold : Dim;
+                if (count == 0) continue;
+
+                if (row.Doing == null || row.Order != order)
+                {
+                    row.Order = order;
+                    row.Told.text = Orders[(int)order];
+                    row.Told.color = order == Order.Attack ? Danger : Bone;
+                }
+                if (row.Doing != doing) row.Now.text = row.Doing = doing;
+            }
+        }
+
+        /// A dot for every man: pale while he is well, redder the worse he is hurt, a ring when he has fallen, a trace when he is lost.
+        void ShowMen(int group, Row row)
+        {
+            int man = 0;
+            foreach (var guard in Guard.All)
+                if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group)
+                    Pip(row.Pips[man++], dotShape, 9, guard.Life == null || guard.Life.Share > 0.85f ? Bone : Color.Lerp(Danger, Gold, guard.Life.Share * 1.3f - 0.3f));
+            foreach (var guard in Guard.Fallen)
+                if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group) Pip(row.Pips[man++], ringShape, 10, Danger);
+            row.Men = Mathf.Max(row.Men, man);
+            for (; man < MostMen; man++) Pip(row.Pips[man], dotShape, 5, man < row.Men ? new Color(1, 1, 1, 0.16f) : None);
+        }
+
+        static void Pip(Image pip, Sprite shape, float size, Color colour)
+        {
+            if (pip.sprite != shape) pip.sprite = shape;
+            if (pip.color != colour) pip.color = colour;
+            if (pip.rectTransform.sizeDelta.x != size) pip.rectTransform.sizeDelta = new Vector2(size, size);
+        }
+
+        /// What most of a group are told and do. Returns how many they are.
+        static int Sum(int group, out Order order, out string doing)
+        {
+            for (int o = 0; o < tally.Length; o++) tally[o] = 0;
+            int count = 0, most = 0;
+            foreach (var guard in Guard.All)
+            {
+                if ((int)Commander.GroupOf(guard.Duty) != group) continue;
+                count++;
+                tally[(int)guard.Order]++;
+            }
+            order = Order.ProtectKing;
+            for (int o = 0; o < tally.Length; o++) if (tally[o] > most) { most = tally[o]; order = (Order)o; }
+            doing = "";
+            most = 0;
+            foreach (var guard in Guard.All)
+            {
+                if ((int)Commander.GroupOf(guard.Duty) != group || guard.Order != order) continue;
+                int same = 0;
+                foreach (var other in Guard.All) if ((int)Commander.GroupOf(other.Duty) == group && other.Order == order && other.Doing == guard.Doing) same++;
+                if (same > most) { most = same; doing = guard.Doing ?? ""; }
+            }
+            return count;
+        }
+
+        void ShowKing()
+        {
+            var king = King.Instance;
+            if (kingPanel.activeSelf != (king != null)) kingPanel.SetActive(king != null);
+            if (kingText.enabled != (king != null)) kingText.enabled = bar.enabled = king != null;
+            ShowWarning(king);
+            if (king == null) return;
+            string doing = king.Doing;
+            if (kingDoing == null || king.State != kingState || kingDoing != doing)
+            {
+                kingState = king.State;
+                kingDoing = doing ?? "";
+                kingText.text = "The king:  " + (kingDoing.Length > 0 ? kingDoing : kingState.ToString());
+                kingText.color = kingState == KingState.Afraid ? Danger : kingState == KingState.Waiting ? Gold : Bone;
+            }
+            if (this.king == null) king.TryGetComponent(out this.king);
+            if (this.king != null) Fill(kingLife, this.king.Share, KingBar, ref lifeAt);
+            Fill(bar, Mathf.Clamp01(king.Progress), KingBar, ref barAt);
+        }
+
+        static void Fill(Image bar, float share, float width, ref float shown)
+        {
+            if (Mathf.Abs(share - shown) < 0.002f) return;
+            shown = share;
+            bar.rectTransform.sizeDelta = new Vector2(width * share, bar.rectTransform.sizeDelta.y);
+        }
+
+        void FindNearest() => nearest = eye != null ? Threat.Nearest(eye.position, DangerReach, true) : null;
+
+        /// His own health while it matters, where the nearest enemy is when he cannot see it, and the fallen guard beside him.
+        void ShowFight(float now)
+        {
+            if (eye == null && Camera.main != null) eye = Camera.main.transform;
+            var commander = Commander.Instance;
+            if (own == null && commander != null) commander.TryGetComponent(out own);
+            if (own != null)
+            {
+                if (own.Share < 0.995f || Guard.Alarmed) ownUntil = now + 2.5f;
+                Fill(ownLife, own.Share, OwnBar, ref ownAt);
+            }
+            Fade(ownFade, ownUntil - now);
+
+            float turn = 0;
+            if (nearest != null && nearest.Alive && !nearest.Hidden && eye != null)
+                turn = Vector3.SignedAngle(Walker.Flat(eye.forward), Walker.Flat(nearest.Position - eye.position), Vector3.up);
+            Fade(arcFade, Mathf.MoveTowards(arcFade.alpha, Mathf.Abs(turn) > 38 ? 0.6f : 0, Time.unscaledDeltaTime * 4));
+            if (turn != 0) arc.rectTransform.localRotation = Quaternion.Euler(0, 0, 14 - turn);
+
+            var near = Rescue.Instance != null ? Rescue.Instance.Near : null;
+            if (near != null && near != beside) helpText.text = "Hold E to help " + near.Title + " up";
+            beside = near;
+            Fade(helpFade, Mathf.MoveTowards(helpFade.alpha, near != null ? 1 : 0, Time.unscaledDeltaTime * 5));
+            if (near != null) Fill(helped, Mathf.Clamp01(near.Helped), HelpBar, ref helpedAt);
+        }
+
+        void OnEnded(Outcome how)
+        {
+            endedAt = Time.unscaledTime;
+            still.enabled = live.enabled = fight.enabled = hints.enabled = wheel.enabled = false;
+            var journey = Journey.Instance;
+            var king = King.Instance;
+            if (how == Outcome.Won)
+            {
+                int men = 0;
+                foreach (var row in rows) men += row.Men;
+                endTitle.text = "The king has reached his throne";
+                endReason.text = Guard.All.Count == men ? "All of his guards came home with him." : Guard.All.Count + " of " + men + " guards came home with him.";
+                endKey.text = "Enter:  set out once more";
+                return;
+            }
+            bool kings = journey.Victim != null && journey.Victim.Who == Who.King;
+            endTitle.text = kings ? "The king is dead" : "You have fallen";
+            float left = king != null && RoyalPath.Instance != null ? (RoyalPath.Instance.Count - king.PathIndex) * 0.002f : 0;
+            endReason.text = (kings ? "He died " : "The king is left without his commander, ") + left.ToString("0.0", CultureInfo.InvariantCulture) + " km from his throne.";
+            endKey.text = Journey.Resting > 0 ? "Enter:  try again from the last resting place" : "Enter:  try again";
+        }
+
+        /// The picture darkens slowly, then the words. A new try comes out of the dark the same way.
+        void ShowEnd(float now)
+        {
+            if (endedAt < 0)
+            {
+                if (!end.enabled) return;
+                float dark = Journey.Began > 0 ? Mathf.Clamp01(1.5f - (now - wokeAt)) : 0;
+                cover.color = new Color(0, 0, 0, dark);
+                if (dark <= 0) end.enabled = false;
+                return;
+            }
+            end.enabled = true;
+            bool leaving = Journey.Instance != null && Journey.Instance.Leaving;
+            bool won = Journey.Instance != null && Journey.Instance.Outcome == Outcome.Won; // then the throne may still be seen
+            float past = now - endedAt - (won ? 1.5f : 0), goal = leaving ? 1 : (won ? 0.6f : 0.84f) * Mathf.SmoothStep(0, 1, (past - 0.6f) / 2.4f);
+            if (cover.color.a < goal || !leaving) cover.color = new Color(0.008f, 0.01f, 0.014f, leaving ? Mathf.MoveTowards(cover.color.a, 1, Time.unscaledDeltaTime * 2) : goal);
+            Fade(endFade, leaving ? endFade.alpha - Time.unscaledDeltaTime * 3 : (past - 1.4f) / 1.4f);
+        }
+
+        void ShowWarning(King king)
+        {
+            bool on = Guard.Alarmed;
+            if (on && !warning.enabled)
+            {
+                bool ahead = king == null || Vector3.Dot(Guard.DangerPlace - king.Position, king.Heading) > 0, scout = Guard.Spotter != null && Guard.Spotter.Duty == Duty.Scout;
+                warning.text = ahead ? scout ? "Scouts see danger ahead" : "Danger ahead" : scout ? "Scouts see danger behind us" : "Danger behind us";
+            }
+            if (warning.enabled != on) warning.enabled = on;
+        }
+
+        void ShowAim(bool enemy)
+        {
+            if (enemy == aiming) return;
+            aiming = enemy;
+            dot.color = enemy ? Danger : new Color(Bone.r, Bone.g, Bone.b, 0.6f);
+            ring.enabled = enemy;
+        }
+
+        void ShowWheel(Commander commander)
+        {
+            bool open = commander != null && commander.WheelOpen;
+            if (open != wheelShown)
+            {
+                wheelShown = wheel.enabled = open;
+                if (open) wheelWho.text = commander.Receivers("\n");
+            }
+            if (!open || commander.Picked == picked) return;
+            if (picked >= 0) entries[(int)picked].color = Bone;
+            picked = commander.Picked;
+            wedge.enabled = picked >= 0;
+            if (picked < 0) return;
+            entries[(int)picked].color = Gold;
+            wedge.rectTransform.localRotation = Quaternion.Euler(0, 0, 22.5f - 45 * (int)picked);
+        }
+
+        // ---- Building it
+
+        static readonly Vector2 BottomLeft = Vector2.zero, TopRight = Vector2.one, Bottom = new Vector2(0.5f, 0), Top = new Vector2(0.5f, 1), Middle = new Vector2(0.5f, 0.5f), Left = new Vector2(0, 0.5f);
+
+        void BuildGuards()
+        {
+            guardPanel = Box("Guards", still.transform, BottomLeft, new Vector2(16, 16), new Vector2(434, Rows * RowHeight + 12), Night).gameObject;
+            for (int i = 0; i < Rows; i++)
+            {
+                var row = rows[i] = new Row();
+                float up = 22 + (Rows - 1 - i) * RowHeight;
+                row.Back = Box("Chosen", live.transform, BottomLeft, new Vector2(20, up), new Vector2(426, RowHeight - 1), None);
+                row.Edge = Box("Edge", live.transform, BottomLeft, new Vector2(18, up), new Vector2(3, RowHeight - 1), None);
+                row.Number = Label("Number", live.transform, BottomLeft, new Vector2(29, up), new Vector2(18, RowHeight), 15, TextAnchor.MiddleLeft, Dim);
+                row.Name = Label("Name", live.transform, BottomLeft, new Vector2(50, up), new Vector2(110, RowHeight), 15, TextAnchor.MiddleLeft, Bone);
+                for (int man = 0; man < MostMen; man++)
+                {
+                    row.Pips[man] = Box("Man", live.transform, BottomLeft, new Vector2(164 + man * 13, up + 12), new Vector2(9, 9), None, dotShape);
+                    row.Pips[man].rectTransform.pivot = Middle;
+                }
+                row.Told = Label("Order", live.transform, BottomLeft, new Vector2(218, up), new Vector2(110, RowHeight), 15, TextAnchor.MiddleLeft, Bone);
+                row.Now = Label("Doing", live.transform, BottomLeft, new Vector2(326, up), new Vector2(116, RowHeight), 14, TextAnchor.MiddleLeft, Dim);
+            }
+        }
+
+        void BuildKing()
+        {
+            var panel = Box("King", still.transform, Top, new Vector2(0, -12), new Vector2(392, 58), Night);
+            kingPanel = panel.gameObject;
+            kingText = Label("King", live.transform, Top, new Vector2(0, -14), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Bone);
+            kingLife = Bar("Life", -42, Blood);
+            bar = Bar("Way", -55, new Color(0.7f, 0.56f, 0.3f));
+            warning = Label("Warning", live.transform, Top, new Vector2(0, -74), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Danger);
+            warning.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
+            warning.enabled = false;
+
+            Image Bar(string name, float up, Color colour)
+            {
+                const float left = -142;
+                Label(name, panel.transform, Top, new Vector2(left - 24, up + 19), new Vector2(36, 16), 11, TextAnchor.MiddleLeft, Dim).text = name;
+                var back = Box(name + " Back", panel.transform, Top, new Vector2(left, up + 12), new Vector2(KingBar, 3), new Color(1, 1, 1, 0.14f));
+                var front = Box(name, live.transform, Top, new Vector2(left, up), new Vector2(0, 3), colour);
+                back.rectTransform.pivot = front.rectTransform.pivot = new Vector2(0, 1);
+                return front;
+            }
+        }
+
+        void BuildFight()
+        {
+            var mine = Box("Commander", fight.transform, Bottom, new Vector2(0, 22), new Vector2(OwnBar + 24, 32), Night);
+            ownFade = mine.gameObject.AddComponent<CanvasGroup>();
+            Label("Name", mine.transform, Top, new Vector2(0, -3), new Vector2(OwnBar, 16), 12, TextAnchor.MiddleCenter, Dim).text = "Commander";
+            ownLife = Track(mine.transform, new Vector2(0, -23), OwnBar, Blood);
+
+            var lift = Box("Help", fight.transform, Middle, new Vector2(0, -112), new Vector2(300, 46), new Color(Night.r, Night.g, Night.b, 0.78f));
+            helpFade = lift.gameObject.AddComponent<CanvasGroup>();
+            helpText = Label("Words", lift.transform, Top, new Vector2(0, -6), new Vector2(290, 24), 17, TextAnchor.MiddleCenter, Gold);
+            helped = Track(lift.transform, new Vector2(0, -36), HelpBar, Gold);
+
+            arc = Box("Danger", fight.transform, Middle, Vector2.zero, new Vector2(500, 500), Danger, arcShape);
+            arc.type = Image.Type.Filled;
+            arc.fillMethod = Image.FillMethod.Radial360;
+            arc.fillOrigin = (int)Image.Origin360.Top;
+            arc.fillAmount = 28f / 360;
+            arcFade = arc.gameObject.AddComponent<CanvasGroup>();
+            ownFade.alpha = helpFade.alpha = arcFade.alpha = 0;
+        }
+
+        /// A thin empty bar at the top middle of its parent, and what fills it from the left.
+        static Image Track(Transform parent, Vector2 at, float width, Color colour)
+        {
+            Box("Back", parent, Top, at, new Vector2(width, 3), new Color(1, 1, 1, 0.16f));
+            var front = Box("Fill", parent, Top, at - new Vector2(width / 2, 0), new Vector2(0, 3), colour);
+            front.rectTransform.pivot = new Vector2(0, 1);
+            return front;
+        }
+
+        void BuildEnd()
+        {
+            cover = Box("Dark", end.transform, Middle, Vector2.zero, Vector2.zero, None);
+            cover.rectTransform.anchorMin = Vector2.zero;
+            cover.rectTransform.anchorMax = Vector2.one;
+            var words = new GameObject("Words").AddComponent<RectTransform>();
+            words.SetParent(end.transform, false);
+            endFade = words.gameObject.AddComponent<CanvasGroup>();
+            endFade.alpha = 0;
+            endTitle = Label("Title", words, Middle, new Vector2(0, 46), new Vector2(1000, 60), 46, TextAnchor.MiddleCenter, Bone);
+            if (titleFont != null) endTitle.font = titleFont;
+            Box("Line", words, Middle, new Vector2(0, 4), new Vector2(90, 1), new Color(Gold.r, Gold.g, Gold.b, 0.7f));
+            endReason = Label("Reason", words, Middle, new Vector2(0, -28), new Vector2(1000, 30), 19, TextAnchor.MiddleCenter, Dim);
+            endKey = Label("Key", words, Middle, new Vector2(0, -104), new Vector2(1000, 30), 17, TextAnchor.MiddleCenter, Gold);
+        }
+
+        void BuildMiddle()
+        {
+            dot = Box("Dot", live.transform, Middle, Vector2.zero, new Vector2(5, 5), new Color(Bone.r, Bone.g, Bone.b, 0.6f), dotShape);
+            ring = Box("Ring", live.transform, Middle, Vector2.zero, new Vector2(26, 26), Danger, ringShape);
+            ring.enabled = false;
+            said = Label("Said", live.transform, Middle, new Vector2(0, -150), new Vector2(600, 28), 17, TextAnchor.MiddleCenter, Bone);
+            said.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
+            saidFade = said.gameObject.AddComponent<CanvasGroup>();
+            saidFade.alpha = 0;
+        }
+
+        void BuildHints()
+        {
+            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -12), new Vector2(302, 282), Night); // the commander's sword is in the lower corner
+            hintFade = panel.gameObject.AddComponent<CanvasGroup>();
+            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 270), 14, TextAnchor.MiddleLeft, Gold).text =
+                "Left mouse\nRight mouse\nE\n1 - 4\nT\nQ\nF\nG\nH\nX\nF1";
+            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(192, 270), 14, TextAnchor.MiddleLeft, Bone).text =
+                "strike\nblock\nhold: help a fallen guard up\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
+            foreach (var text in panel.GetComponentsInChildren<Text>()) text.lineSpacing = 1.45f;
+        }
+
+        void BuildWheel()
+        {
+            Box("Wheel", wheel.transform, Middle, Vector2.zero, new Vector2(460, 460), new Color(0.02f, 0.03f, 0.045f, 0.8f), wheelShape);
+            wedge = Box("Picked", wheel.transform, Middle, Vector2.zero, new Vector2(460, 460), new Color(Gold.r, Gold.g, Gold.b, 0.2f), wheelShape);
+            wedge.type = Image.Type.Filled;
+            wedge.fillMethod = Image.FillMethod.Radial360;
+            wedge.fillOrigin = (int)Image.Origin360.Top;
+            wedge.fillClockwise = true;
+            wedge.fillAmount = 1f / Commander.Picks;
+            wedge.enabled = false;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                float angle = i * Mathf.PI * 2 / entries.Length;
+                entries[i] = Label("Entry", wheel.transform, Middle, new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * 164, new Vector2(110, 50), 17, TextAnchor.MiddleCenter, Bone);
+                entries[i].text = Entries[i];
+            }
+            wheelWho = Label("Who", wheel.transform, Middle, new Vector2(0, -30), new Vector2(150, 64), 15, TextAnchor.MiddleCenter, Bone);
+            wheelWho.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
+            wheel.enabled = false;
+        }
+
+        Canvas Layer(string name, int order)
+        {
+            var layer = new GameObject(name);
+            layer.transform.SetParent(transform, false);
+            var canvas = layer.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = order;
+            var scaler = layer.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280, 720);
+            scaler.matchWidthOrHeight = 0.5f;
+            return canvas;
+        }
+
+        static T Place<T>(string name, Transform parent, Vector2 corner, Vector2 at, Vector2 size) where T : Graphic
+        {
+            var part = new GameObject(name).AddComponent<T>();
+            part.raycastTarget = false;
+            var box = part.rectTransform;
+            box.SetParent(parent, false);
+            box.anchorMin = box.anchorMax = box.pivot = corner;
+            box.anchoredPosition = at;
+            box.sizeDelta = size;
+            return part;
+        }
+
+        static Image Box(string name, Transform parent, Vector2 corner, Vector2 at, Vector2 size, Color colour, Sprite shape = null)
+        {
+            var image = Place<Image>(name, parent, corner, at, size);
+            image.sprite = shape;
+            image.color = colour;
+            return image;
+        }
+
+        Text Label(string name, Transform parent, Vector2 corner, Vector2 at, Vector2 size, int height, TextAnchor align, Color colour)
+        {
+            var text = Place<Text>(name, parent, corner, at, size);
+            text.font = font;
+            text.fontSize = height;
+            text.alignment = align;
+            text.color = colour;
+            text.supportRichText = false;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            return text;
+        }
+
+        /// A white disc with soft edges, or a ring when hole (share of the radius) is above zero.
+        static Sprite Disc(int size, float hole, out Texture2D picture)
+        {
+            picture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Disc", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            float middle = (size - 1) * 0.5f, outer = size * 0.5f - 1;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Mathf.Sqrt((x - middle) * (x - middle) + (y - middle) * (y - middle));
+                    float cover = Mathf.Clamp01(outer - r + 0.5f) * (hole > 0 ? Mathf.Clamp01(r - outer * hole + 0.5f) : 1);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(cover * 255));
+                }
+            picture.SetPixels32(pixels);
+            picture.Apply(false, true);
+            return Sprite.Create(picture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect);
+        }
+    }
+}
