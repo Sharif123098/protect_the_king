@@ -8,8 +8,9 @@ namespace ProtectTheKing
     sealed class SwordTrail
     {
         const int Steps = 14;
-        const float Lasts = 0.11f; // seconds
-        static readonly Color tint = new Color(0.85f, 0.72f, 0.58f);
+        /// How long it is seen, in seconds, its colour and how strong it is: another for every stroke.
+        public float Lasts = 0.11f, Strength = 0.16f;
+        public Color Tint = new Color(0.85f, 0.72f, 0.58f);
 
         readonly Vector3[] roots = new Vector3[Steps], tips = new Vector3[Steps];
         readonly float[] ages = new float[Steps];
@@ -66,8 +67,8 @@ namespace ProtectTheKing
             {
                 int k = Mathf.Min(i, count - 1);
                 float left = 1 - ages[k] / Lasts;
-                var colour = tint;
-                colour.a = i < count ? 0.16f * left * left : 0;
+                var colour = Tint;
+                colour.a = i < count ? Strength * left * left : 0;
                 spots[i * 2] = roots[k];
                 spots[i * 2 + 1] = tips[k];
                 colours[i * 2 + 1] = colour;

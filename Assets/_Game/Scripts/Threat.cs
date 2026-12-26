@@ -4,6 +4,16 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
+    /// One blow as it lands: where, which way it goes, with what, and whether it is the commander's own.
+    public readonly struct Blow
+    {
+        public readonly Vector3 place, way;
+        public readonly Weapon weapon;
+        public readonly bool mine;
+        public readonly float damage;
+        public Blow(Vector3 place, Vector3 way, Weapon weapon, float damage, bool mine) { this.place = place; this.way = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.forward; this.weapon = weapon; this.damage = damage; this.mine = mine; }
+    }
+
     /// Anything the guards may fight: the creatures of the jungle and the training dummies.
     public sealed class Threat : MonoBehaviour
     {
@@ -22,7 +32,21 @@ namespace ProtectTheKing
         public bool ScaresKing => scaresKing && Alive;
         /// Nobody has noticed it yet: neither guards, scouts nor the king know that it is there.
         public bool Hidden { get; set; }
+        /// Hidden, but its body lies or stands there in the open: the commander can strike it.
+        public bool Open { get; set; }
+        /// How high its body reaches above its feet, for shots. 0: as its girth tells.
+        public float Height { get; set; }
+        /// The part of a guard's blow that hurts it. The commander's own blows always count in full.
+        public float FromGuards { get; set; } = 1;
+        /// Looks at a blow before it hurts and says how much more or less it does: an unguarded back, a head.
+        public Func<Blow, float> Judges;
         public Vector3 Position => transform.position;
+        /// The body of a creature, or null.
+        public CreatureBody Body { get { if (!asked) { asked = true; body = GetComponent<CreatureBody>(); } return body; } }
+        CreatureBody body;
+        bool asked;
+        /// The commander's blade or shot can meet it. What hides only looks like a tree or like nothing.
+        public bool Strikeable(bool mine) => Alive && (!Hidden || mine && Open);
 
         /// How far its body reaches from its middle, in metres. Who fights it keeps that much more distance.
         public float Girth => girth;
@@ -43,9 +67,22 @@ namespace ProtectTheKing
         public void Stagger(Vector3 from) { if (Alive) Staggered?.Invoke(from); }
         public void WindUp(Life victim, float landsIn) { if (Alive) Winding?.Invoke(this, victim, landsIn); }
 
+        /// The simple blow of a guard, or of anything that does not know where it strikes.
         public void TakeHit(float damage, Vector3 from)
         {
+            Vector3 way = Position - from;
+            way.y = 0;
+            TakeHit(new Blow(Position + Vector3.up * 1.1f - (way.sqrMagnitude > 0.01f ? way.normalized : Vector3.zero) * (girth * 0.7f), way, Weapon.Sword, damage, false), from);
+        }
+
+        /// A blow at a place on its body, going some way. mine: the commander's own.
+        public void TakeHit(float damage, Vector3 place, Vector3 way, Weapon weapon, bool mine) => TakeHit(new Blow(place, way, weapon, damage, mine), place - way.normalized * 3);
+
+        void TakeHit(in Blow blow, Vector3 from)
+        {
             if (!Alive) return;
+            float damage = blow.damage * (blow.mine ? 1 : FromGuards);
+            if (Judges != null) damage *= Judges(blow);
             Health = Mathf.Max(0, Health - damage);
             Struck?.Invoke(from);
             if (!Alive) Fell?.Invoke();

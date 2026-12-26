@@ -3,40 +3,51 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    /// The king's cart with its horse. It goes where the king's Walker takes him; the commander may sit down beside him with E.
+    /// The king's carriage with its two horses. It goes where the king's Walker takes him.
+    /// The commander may climb on with E, walk about on it with WASD, stand on the balcony, visit the king, and drive.
     [DefaultExecutionOrder(50)] // after everybody has walked
     public sealed class Cart : MonoBehaviour
     {
-        const float Reach = 2.7f, ArrowEvery = 1.5f, ShotEvery = 4;
+        const float Reach = 1.5f, ArrowEvery = 1.5f, ShotEvery = 4, Trail = 1.9f, MostHitch = 24, Climb = 0.6f, Tired = 16;
 
         public static Cart Instance { get; private set; }
 
-        [SerializeField] Transform body, shafts;
+        [SerializeField] Transform body, shafts, backDoor, frontDoor;
         [SerializeField] Transform[] wheels = new Transform[4]; // front left, front right, rear left, rear right
-        [SerializeField] Horse horse;
-        [SerializeField] Light lamp;
-        [SerializeField] int lastStop; // the point of the path where the king gets out: the cart does not go into the castle
+        [SerializeField] Horse[] horses = new Horse[2];
+        [SerializeField] Light lamp, cabinLamp;
+        [SerializeField] Figure coachman;
+        [SerializeField] int lastStop; // the point of the path where the king gets out: the carriage does not go into the castle
 
         readonly float[] ground = new float[4]; // front, rear, left, right: height over the king's feet
+        readonly bool[] open = new bool[2];
         King king;
         Figure kingFigure;
         Transform player, eye;
         PlayerMovement movement;
         CharacterController walks;
-        Vector3 last;
+        Vector3 last, trailer, climbFrom;
+        Vector2 feet; // of the commander on the deck: right and ahead
         Quaternion lie = Quaternion.identity;
-        float seatYaw, rolled, horseYaw, speed, nextProbe, nextCreak, nextArrow, nextShot, leftAt = -10, jolt, joltSpeed;
-        int probe;
+        float deckYaw, rolled, horseYaw, steer, speed, nextProbe, nextCreak, nextArrow, nextShot, leftAt = -10, jolt, joltSpeed, climbed = 1, sat, wind = 1, nextTalk;
+        float backOpen, frontOpen, droveAt;
+        int probe, gear;
         bool ready;
 
         /// The king sits in it.
         public bool Carries { get; private set; }
-        /// The commander sits in it.
+        /// The commander is on it: on the balcony, in the cabin, or on the coachman's bench.
         public bool Seated { get; private set; }
-        /// He stands near enough to get in.
+        /// He holds the reins.
+        public bool Driving { get; private set; }
+        /// He stands near enough to climb on.
         public bool CanSit { get; private set; }
+        /// One line for the screen: what E does here, or null.
+        public string Prompt { get; private set; }
         public Vector3 Heading => transform.forward;
         public int LastStop => lastStop;
+        /// 0 to 1: how long the horses can still trot.
+        public float Wind => wind;
 
         /// A wheel is stuck between roots. The axemen push, and faster with the commander's help.
         public bool Stuck { get; private set; }
@@ -46,14 +57,16 @@ namespace ProtectTheKing
 
         public bool Stick()
         {
-            if (Stuck || !Carries || speed < 1 || king.PathIndex > lastStop - 10) return false;
+            if (Stuck || !Carries || speed < 0.8f || king.PathIndex > lastStop - 10) return false;
             Stuck = true;
             Freed = 0;
-            jolt = 5;
-            king.Hinder("The cart is stuck");
-            horse.Scare(2);
+            jolt = 4;
+            gear = 0;
+            king.Hinder("The carriage is stuck");
+            Scare(2);
             Sounds.Play(Noise.WoodHit, transform.position, 1.5f);
-            Sounds.Play(Noise.HorseCall, horse.transform.position + Vector3.up * 2, 1);
+            Sounds.Play(Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, 1);
+            if (Seated) Feel.Shake(0.5f);
             return true;
         }
 
@@ -62,48 +75,80 @@ namespace ProtectTheKing
             bool helps = CanPush && Input.GetKey(KeyCode.E);
             if (!Guard.Alarmed) Freed += dt / 17;
             if (helps) Freed += dt / 4.5f;
-            if (helps || Random.value < dt) joltSpeed += Random.Range(-28f, 28f) * (helps ? dt * 14 : 1);
+            if (helps || Random.value < dt) joltSpeed += Random.Range(-22f, 22f) * (helps ? dt * 14 : 1);
             if (Freed < 1 && Carries) return;
             Stuck = CanPush = false;
             king.Hinder(null);
             Sounds.Play(Noise.CartRoll, transform.position, 1.5f);
-            CommandScreen.Say("The cart is free again");
+            CommandScreen.Say("The carriage is free again");
+            if (helps) Renown.Earn(10, "Lent a hand");
         }
 
-        /// Builds cart, wheels and horse. The meshes join the figures' meshes, which the builder saves.
+        /// Builds carriage, wheels, doors and horses. The meshes join the figures' meshes, which the builder saves.
         public void Build(Material[] palette, int stop)
         {
             lastStop = stop;
             body = Part("Body", transform, CartBody.Body("Cart", true), palette[0]);
             shafts = Part("Shafts", body, CartBody.Shafts("Cart Shafts", true), palette[0]);
-            shafts.localPosition = new Vector3(0, 0.98f, CartBody.Front + 0.35f);
-            Mesh small = CartBody.Wheel("Cart Wheel Small", CartBody.FrontWheel, true), big = CartBody.Wheel("Cart Wheel Big", CartBody.RearWheel, true);
+            shafts.localPosition = new Vector3(0, 0.98f, CartBody.Hitch);
+            Mesh small = CartBody.Wheel("Cart Wheel Small", CartBody.FrontWheel, true), big = CartBody.Wheel("Cart Wheel Big", CartBody.RearWheel, true), door = CartBody.Door("Cart Door", true);
             for (int i = 0; i < 4; i++)
             {
                 bool front = i < 2;
                 wheels[i] = Part("Wheel", body, front ? small : big, palette[0]);
                 wheels[i].localPosition = new Vector3((i % 2 * 2 - 1) * CartBody.Half, front ? CartBody.FrontWheel : CartBody.RearWheel, front ? CartBody.Front : CartBody.Rear);
             }
-            var animal = new GameObject("King's Horse");
-            animal.transform.SetParent(transform, false);
-            animal.transform.localPosition = new Vector3(0, 0, CartBody.HorseAhead);
-            horse = animal.AddComponent<Horse>();
-            horse.Setup(2, false);
-            horse.Build(palette[0]);
+            backDoor = Part("Back Door", body, door, palette[0]);
+            backDoor.localPosition = CartBody.BackHinge;
+            frontDoor = Part("Front Door", body, door, palette[0]);
+            frontDoor.localPosition = CartBody.FrontHinge;
+            for (int i = 0; i < 2; i++)
+            {
+                var animal = new GameObject(i == 0 ? "King's Horse" : "King's Second Horse");
+                animal.transform.SetParent(transform, false);
+                animal.transform.localPosition = new Vector3((i * 2 - 1) * CartBody.Apart, 0, CartBody.HorseAhead);
+                horses[i] = animal.AddComponent<Horse>();
+                horses[i].Setup(i == 0 ? 2 : 1, false);
+                horses[i].Build(palette[0]);
+            }
+            gameObject.AddComponent<Reins>().Build(body, horses, palette[0]);
             // The others walk around it; the king's own way does not mind it.
-            var room = animal.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+            Room(gameObject, new Vector3(0, 1, (CartBody.Tail + CartBody.Nose) * 0.5f), new Vector3(CartBody.Side * 2, 2, CartBody.Nose - CartBody.Tail));
+            Room(shafts.gameObject, new Vector3(0, 0, CartBody.HorseAhead - CartBody.Hitch), new Vector3(1.9f, 2, 2.9f));
+            lamp = Shine("Light", new Vector3(0, CartBody.Lamp.y + 0.3f, CartBody.Lamp.z + 0.9f), 12);
+            cabinLamp = Shine("Cabin Light", CartBody.CabinLamp, 4.5f);
+        }
+
+        /// The man on the bench. He moves over when the commander drives.
+        public void Seat(Figure man)
+        {
+            coachman = man;
+            man.transform.SetParent(transform, false);
+            man.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            man.Sit(CartBody.CoachSeat, false);
+            if (TryGetComponent<Reins>(out var reins)) reins.Hold(man);
+        }
+
+        Light Shine(string name, Vector3 at, float range)
+        {
+            var light = new GameObject(name).AddComponent<Light>();
+            light.transform.SetParent(body, false);
+            light.transform.localPosition = at;
+            light.type = LightType.Point;
+            light.shadows = LightShadows.None;
+            light.color = new Color(1, 0.7f, 0.4f);
+            light.range = range;
+            light.intensity = 3;
+            return light;
+        }
+
+        static void Room(GameObject of, Vector3 middle, Vector3 size)
+        {
+            var room = of.AddComponent<UnityEngine.AI.NavMeshObstacle>();
             room.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
-            room.center = new Vector3(0, 0.9f, 0);
-            room.size = new Vector3(0.8f, 1.8f, 2.5f);
+            room.center = middle;
+            room.size = size;
             room.carving = false;
-            lamp = new GameObject("Light").AddComponent<Light>();
-            lamp.transform.SetParent(body, false);
-            lamp.transform.localPosition = new Vector3(0, 2.25f, CartBody.Lamp.z + 0.5f);
-            lamp.type = LightType.Point;
-            lamp.shadows = LightShadows.None;
-            lamp.color = new Color(1, 0.7f, 0.4f);
-            lamp.range = 11;
-            lamp.intensity = 4;
         }
 
         static Transform Part(string name, Transform parent, Mesh mesh, Material material)
@@ -159,10 +204,30 @@ namespace ProtectTheKing
             if (dt <= 0) return;
             if (Stuck) Loosen(dt);
             if (Carries) Roll(dt); else speed = 0;
+            if (Carries) parkedAt = Time.time; else if (!parked && Time.time > parkedAt + 2.5f && king.PathIndex > lastStop - 5) Park();
             Lie(dt);
             Harnessed(dt);
-            if (player != null) { Player(dt); if (Seated) Ride(); else KeepOut(); }
-            lamp.intensity = 4 * (0.8f + 0.35f * Mathf.PerlinNoise(Time.time * 2.6f, 7)) * NightLights.Left(lamp.transform.position);
+            if (player != null) { Player(dt); if (Seated) Ride(dt); else KeepOut(); }
+            Doors(dt);
+            float flicker = 0.8f + 0.35f * Mathf.PerlinNoise(Time.time * 2.6f, 7), left = NightLights.Left(lamp.transform.position);
+            lamp.intensity = 4 * flicker * left;
+            bool near = eye != null && (eye.position - transform.position).sqrMagnitude < 18 * 18;
+            if (cabinLamp.enabled != near) cabinLamp.enabled = near;
+            cabinLamp.intensity = 0.55f * (0.9f + 0.2f * Mathf.PerlinNoise(Time.time * 1.9f, 3));
+        }
+
+        float parkedAt;
+        bool parked;
+
+        /// It goes no further: from now on every way leads around it.
+        void Park()
+        {
+            parked = true;
+            foreach (var room in GetComponentsInChildren<UnityEngine.AI.NavMeshObstacle>())
+            {
+                room.carving = true;
+                room.carveOnlyStationary = false;
+            }
         }
 
         // ---- Moving
@@ -170,151 +235,326 @@ namespace ProtectTheKing
         void Roll(float dt)
         {
             Vector3 at = king.transform.position;
-            float yaw = king.transform.eulerAngles.y;
             if (!ready || (at - last).sqrMagnitude > 16)
             {
                 ready = true;
                 last = at;
-                horseYaw = yaw;
-                transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+                Vector3 way = RoyalPath.Instance != null && RoyalPath.Instance.Count > 1 ? RoyalPath.Instance.Direction(king.PathIndex) : king.transform.forward;
+                trailer = at - way * Trail;
+                horseYaw = Quaternion.LookRotation(way).eulerAngles.y;
+                transform.SetPositionAndRotation(at, Quaternion.LookRotation(way));
                 for (int i = 0; i < 4; i++) Probe(i, 1);
             }
-            transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            // The rear wheels do not slip sideways: they follow where the middle is pulled.
+            Vector3 pull = Walker.Flat(at - trailer);
+            if (pull.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(pull);
+            transform.position = at;
+            trailer = at - transform.forward * Trail;
+            king.transform.rotation = transform.rotation;
             float moved = Vector3.Dot(at - last, transform.forward);
             last = at;
             speed = Mathf.Lerp(speed, moved / dt, 1 - Mathf.Exp(-8 * dt));
             rolled += moved;
-            for (int i = 0; i < 4; i++) wheels[i].localRotation = Quaternion.Euler(rolled / (i < 2 ? CartBody.FrontWheel : CartBody.RearWheel) * Mathf.Rad2Deg % 360, 0, 0);
-            // Stones on the way shake it, the more the faster it goes.
-            float stones = (Mathf.PerlinNoise(rolled * 0.9f, 3) - 0.5f) * Mathf.Clamp(speed, 0, 6) * 0.9f;
-            joltSpeed += ((stones - jolt) * 160 - joltSpeed * 14) * Mathf.Min(dt, 0.03f);
-            jolt += joltSpeed * Mathf.Min(dt, 0.03f);
-            if (Mathf.Abs(speed) > 0.5f && Time.time >= nextCreak)
+            steer = Mathf.Lerp(steer, Mathf.Clamp(Mathf.DeltaAngle(transform.eulerAngles.y, horseYaw), -14, 14), 1 - Mathf.Exp(-4 * dt));
+            for (int i = 0; i < 4; i++) wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steer : 0, 0) * Quaternion.Euler(rolled / (i < 2 ? CartBody.FrontWheel : CartBody.RearWheel) * Mathf.Rad2Deg % 360, 0, 0);
+            // Stones on the way shake it, the more the faster it goes and the worse the road.
+            float going = RoyalPath.Instance != null ? 2 - RoyalPath.Instance.Going(king.PathIndex) : 1;
+            float stones = (Mathf.PerlinNoise(rolled * 0.9f, 3) - 0.5f) * Mathf.Clamp(speed, 0, 5) * 0.75f * going;
+            joltSpeed += ((stones - jolt) * 120 - joltSpeed * 12) * Mathf.Min(dt, 0.03f);
+            jolt = Mathf.Clamp(jolt + joltSpeed * Mathf.Min(dt, 0.03f), -5, 5);
+            if (Mathf.Abs(speed) > 0.4f && Time.time >= nextCreak)
             {
-                nextCreak = Time.time + Random.Range(0.7f, 1.3f) * Mathf.Lerp(1.2f, 0.6f, speed / 6);
-                Sounds.Play(Noise.CartRoll, transform.position + Vector3.up * 0.5f, Mathf.Clamp01(0.3f + speed * 0.12f));
+                nextCreak = Time.time + Random.Range(0.7f, 1.3f) * Mathf.Lerp(1.3f, 0.6f, speed / 5);
+                Sounds.Play(Noise.CartRoll, transform.position + Vector3.up * 0.5f, Mathf.Clamp01(0.35f + speed * 0.14f));
             }
         }
 
         /// One ray after the other, so that at most one is cast in a frame.
         void Lie(float dt)
         {
-            if (Carries && Time.time >= nextProbe) { nextProbe = Time.time + 0.05f; Probe(probe, 0.75f); probe = (probe + 1) % 4; }
+            if (Carries && Time.time >= nextProbe) { nextProbe = Time.time + 0.05f; Probe(probe, 0.6f); probe = (probe + 1) % 4; }
             float length = CartBody.Front - CartBody.Rear, wide = CartBody.Half * 2;
-            var to = Quaternion.Euler(-Mathf.Atan2(ground[0] - ground[1], length) * Mathf.Rad2Deg + jolt, 0, Mathf.Atan2(ground[3] - ground[2], wide) * Mathf.Rad2Deg + jolt * 0.6f);
-            lie = Quaternion.Slerp(lie, to, 1 - Mathf.Exp(-7 * dt));
+            var to = Quaternion.Euler(-Mathf.Atan2(ground[0] - ground[1], length) * Mathf.Rad2Deg + jolt * 0.5f, 0, Mathf.Atan2(ground[3] - ground[2], wide) * Mathf.Rad2Deg * 0.8f + jolt * 0.8f);
+            lie = Quaternion.Slerp(lie, to, 1 - Mathf.Exp(-5 * dt));
             float high = Mathf.Lerp(ground[1], ground[0], -CartBody.Rear / length);
             body.localRotation = lie;
-            body.localPosition = new Vector3(0, Mathf.Lerp(body.localPosition.y, high, 1 - Mathf.Exp(-9 * dt)), 0);
+            body.localPosition = new Vector3(0, Mathf.Lerp(body.localPosition.y, high, 1 - Mathf.Exp(-7 * dt)), 0);
             if (Carries && kingFigure != null) kingFigure.Sit(body.localPosition + lie * CartBody.KingSeat, false);
+            if (coachman != null) coachman.Sit(body.localPosition + lie * CartBody.CoachSeat, false);
         }
 
         void Probe(int i, float part)
         {
             Vector3 off = i == 0 ? new Vector3(0, 0, CartBody.Front) : i == 1 ? new Vector3(0, 0, CartBody.Rear) : new Vector3((i * 2 - 5) * CartBody.Half, 0, 0), at = transform.TransformPoint(off);
-            if (!Physics.Raycast(at + Vector3.up * 1.1f, Vector3.down, out var hit, 2.6f, ~(1 << 2), QueryTriggerInteraction.Ignore) || hit.normal.y < 0.6f || hit.collider is CharacterController) return;
-            ground[i] = Mathf.Lerp(ground[i], Mathf.Clamp(hit.point.y - transform.position.y, -0.8f, 0.8f), part);
+            if (!Physics.Raycast(at + Vector3.up * 1.3f, Vector3.down, out var hit, 3, ~(1 << 2), QueryTriggerInteraction.Ignore) || hit.normal.y < 0.6f || hit.collider is CharacterController) return;
+            ground[i] = Mathf.Lerp(ground[i], Mathf.Clamp(hit.point.y - transform.position.y, -0.9f, 0.9f), part);
         }
 
-        /// The horse walks where the way goes, a little before the cart turns after it.
+        /// The horses walk where the way goes, a little before the carriage turns after them.
         void Harnessed(float dt)
         {
             var path = RoyalPath.Instance;
-            Vector3 hinge = transform.TransformPoint(new Vector3(0, 0, CartBody.Front + 0.35f));
+            Vector3 hinge = transform.TransformPoint(new Vector3(0, 0, CartBody.Hitch));
             float yaw = transform.eulerAngles.y, to = yaw;
-            if (Carries && path != null && path.Count > 1 && speed > 0.4f)
+            if (Carries && path != null && path.Count > 1 && speed > 0.3f)
             {
-                Vector3 way = Walker.Flat(path[king.PathIndex + 3] - hinge);
+                Vector3 way = Walker.Flat(path[king.PathIndex + 4] + king.Aside(king.PathIndex + 4) - hinge);
                 if (way.sqrMagnitude > 1) to = Quaternion.LookRotation(way).eulerAngles.y;
             }
             else to = horseYaw;
-            horseYaw = Mathf.MoveTowardsAngle(horseYaw, to, dt * (18 + 14 * Mathf.Abs(speed)));
-            horseYaw = yaw + Mathf.Clamp(Mathf.DeltaAngle(yaw, horseYaw), -38, 38);
-            shafts.rotation = Quaternion.Euler(0, horseYaw, 0) * Quaternion.Euler(body.localEulerAngles.x, 0, 0);
-            Vector3 at = hinge + Quaternion.Euler(0, horseYaw, 0) * new Vector3(0, 0, CartBody.HorseAhead - CartBody.Front - 0.35f);
-            // The ground under the horse: carried on from the slope under the cart.
-            at.y = transform.position.y + Mathf.LerpUnclamped(ground[1], ground[0], (CartBody.HorseAhead - CartBody.Rear) / (CartBody.Front - CartBody.Rear));
-            if (path != null && Carries) at.y = Mathf.Lerp(at.y, path[king.PathIndex + 1].y, 0.5f);
-            horse.transform.SetPositionAndRotation(at, Quaternion.Euler(0, horseYaw, 0));
+            horseYaw = Mathf.MoveTowardsAngle(horseYaw, to, dt * 13 * Mathf.Clamp(Mathf.Abs(speed), 0.2f, 3));
+            horseYaw = yaw + Mathf.Clamp(Mathf.DeltaAngle(yaw, horseYaw), -MostHitch, MostHitch);
+            var turned = Quaternion.Euler(0, horseYaw, 0);
+            shafts.rotation = turned * Quaternion.Euler(body.localEulerAngles.x, 0, 0);
+            for (int i = 0; i < 2; i++)
+            {
+                // Each keeps its own small distance: now one is ahead, now the other.
+                float ahead = (Mathf.PerlinNoise(Time.time * 0.23f, i * 9) - 0.5f) * 0.22f * Mathf.Clamp01(speed);
+                Vector3 at = hinge + turned * new Vector3((i * 2 - 1) * CartBody.Apart, 0, CartBody.HorseAhead - CartBody.Hitch + ahead);
+                // The ground under the horses: carried on from the slope under the carriage, and from the path.
+                at.y = transform.position.y + Mathf.LerpUnclamped(ground[1], ground[0], (CartBody.HorseAhead - CartBody.Rear) / (CartBody.Front - CartBody.Rear));
+                if (path != null && Carries) at.y = Mathf.Lerp(at.y, path[king.PathIndex + 2].y, 0.6f);
+                horses[i].transform.SetPositionAndRotation(at, turned);
+            }
         }
 
-        /// The horse is frightened by something near.
-        public void Scare() => horse.Scare(3);
+        /// The horses are frightened by something near.
+        public void Scare() => Scare(3);
+        void Scare(float seconds) { foreach (var h in horses) if (h != null) h.Scare(seconds * Random.Range(0.7f, 1.2f)); }
 
-        // ---- The commander in the cart
+        void Doors(float dt)
+        {
+            bool within = Seated && !Driving && climbed >= 1;
+            Swing(backDoor, ref backOpen, within ? CartBody.Opens(feet, true) : 0, -100, 0, dt);
+            Swing(frontDoor, ref frontOpen, within ? CartBody.Opens(feet, false) : 0, 100, 1, dt);
+        }
+
+        void Swing(Transform door, ref float now, float to, float angle, int which, float dt)
+        {
+            float was = now;
+            now = Mathf.MoveTowards(now, to > 0.02f ? 1 : 0, dt * 2.6f);
+            if (now == was) return;
+            door.localRotation = Quaternion.Euler(0, Mathf.SmoothStep(0, 1, now) * angle, 0);
+            if (open[which] == now > 0.05f) return;
+            open[which] = now > 0.05f;
+            Sounds.Play(Noise.CartRoll, door.position, 0.5f);
+        }
+
+        // ---- The nearest place outside
+
+        /// The nearest place outside the carriage and its horses. margin: how much room to leave, half a man at least. Places outside already come back unchanged.
+        public static Vector3 Outside(Vector3 place, float margin = 0.45f)
+        {
+            var cart = Instance;
+            if (cart == null || cart.shafts == null) return place;
+            for (int i = 0; i < 2; i++) // out of one it may lie in the other
+            {
+                place = Out(cart.transform, place, CartBody.Side + margin, CartBody.Tail - margin, CartBody.Nose + margin);
+                place = Out(cart.shafts, place, 0.95f + margin, CartBody.HorseAhead - CartBody.Hitch - 1.4f - margin, CartBody.HorseAhead - CartBody.Hitch + 1.7f + margin);
+            }
+            return place;
+        }
+
+        static Vector3 Out(Transform what, Vector3 place, float half, float rear, float front)
+        {
+            Vector3 at = what.InverseTransformPoint(place);
+            float right = half - Mathf.Abs(at.x), ahead = front - at.z, back = at.z - rear;
+            if (right <= 0 || ahead <= 0 || back <= 0) return place;
+            if (right <= ahead && right <= back) at.x = at.x < 0 ? -half : half; else at.z = ahead < back ? front : rear;
+            Vector3 to = what.TransformPoint(at);
+            to.y = place.y;
+            return to;
+        }
+
+        /// How far a place is from the outer wall of the carriage and the horses. 0: touches them.
+        public static float Gap(Vector3 place) => Instance == null ? 99 : Mathf.Min(Off(Instance.transform, place, CartBody.Side, CartBody.Tail, CartBody.Nose),
+            Off(Instance.shafts, place, 0.95f, CartBody.HorseAhead - CartBody.Hitch - 1.4f, CartBody.HorseAhead - CartBody.Hitch + 1.7f));
+
+        static float Off(Transform what, Vector3 place, float half, float rear, float front)
+        {
+            Vector3 at = what.InverseTransformPoint(place);
+            return new Vector2(Mathf.Max(0, Mathf.Abs(at.x) - half), Mathf.Max(0, at.z - front, rear - at.z)).magnitude;
+        }
+
+        /// Something strikes the carriage from outside: it shakes and booms.
+        public void Struck(Vector3 from, float strength = 1)
+        {
+            joltSpeed += (Vector3.Dot(from - transform.position, transform.right) > 0 ? 24 : -24) * strength;
+            Sounds.Play(Noise.WoodHit, Vector3.Lerp(transform.position + Vector3.up * 1.5f, from, 0.5f), 1.2f * strength);
+            if (Seated) Feel.Shake(0.35f * strength);
+        }
+
+        // ---- The commander on it
 
         void Player(float dt)
         {
-            Vector3 way = player.position - transform.position;
-            bool near = !Seated && Carries && !Journey.Over && Time.time > leftAt + 0.6f && way.sqrMagnitude < Reach * Reach * 1.4f && Side(player.position) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
+            Prompt = null;
+            Vector3 there = player.position + Vector3.down;
+            bool near = !Seated && Carries && !Journey.Over && Time.time > leftAt + 0.6f && Mathf.Abs(there.y - transform.position.y) < 1.6f && Off(transform, there, CartBody.Side, CartBody.Tail, CartBody.Nose) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
             CanSit = near && !Stuck;
             CanPush = near && Stuck;
-            if (Seated)
+            wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / Tired : dt / 22));
+            if (Time.timeScale == 0) return;
+            bool pressed = Input.GetKeyDown(KeyCode.E);
+            if (!Seated) { if (CanSit) { Prompt = "E: climb onto the carriage"; if (pressed) SitDown(); } return; }
+            if (!Carries || Journey.Over) { StepOut(); return; }
+            Refill();
+            if (climbed < 1) return;
+            bool ahead = feet.y > CartBody.FrontHinge.z, behind = feet.y < CartBody.BackHinge.z;
+            if (Driving)
             {
-                if (!Carries || Journey.Over || Input.GetKeyDown(KeyCode.E) || Input.GetButtonDown("Jump")) { StepOut(); return; }
-                // There is powder and there are arrows in the cart.
-                var arms = Arsenal.Instance;
-                if (arms == null) return;
-                if (Time.time >= nextArrow) { nextArrow = Time.time + ArrowEvery; arms.Give(1, 0); }
-                if (Time.time >= nextShot) { nextShot = Time.time + ShotEvery; arms.Give(0, 1); }
+                Drive(dt);
+                if (Time.time < droveAt + 8) Prompt = "W S: faster, slower    A D: steer    E: give back the reins";
+                if (pressed) LetGo();
             }
-            else if (CanSit && Input.GetKeyDown(KeyCode.E) && Time.timeScale > 0) SitDown();
+            else if (ahead) { Prompt = "E: take the reins    Space: jump off"; if (pressed) TakeReins(); }
+            else if (behind) { Prompt = "E: step down"; if (pressed) StepOut(); }
+            else if (Vector2.Distance(feet, new Vector2(CartBody.KingSeat.x, CartBody.KingSeat.z)) < 1.15f) { Prompt = "E: speak with the king"; if (pressed) Talk(); }
+            if (Seated && !Driving && (ahead || behind) && Input.GetButtonDown("Jump")) StepOut();
         }
 
-        float Side(Vector3 place) => Walker.Flat(transform.InverseTransformPoint(place)).magnitude;
+        /// There is powder and there are arrows in the cabin.
+        void Refill()
+        {
+            var arms = Arsenal.Instance;
+            if (arms == null) return;
+            if (Time.time >= nextArrow) { nextArrow = Time.time + ArrowEvery; arms.Give(1, 0); }
+            if (Time.time >= nextShot) { nextShot = Time.time + ShotEvery; arms.Give(0, 1); }
+        }
 
-        public void SitDown()
+        /// Climbs on: at the front to the bench, otherwise to the balcony.
+        public void SitDown() => Board(player != null && transform.InverseTransformPoint(player.position).z > 0.6f);
+
+        public void Board(bool front)
         {
             if (Seated || movement == null) return;
+            climbFrom = body.InverseTransformPoint(player.position);
             Seated = true;
             CanSit = false;
+            climbed = sat = 0;
+            feet = front ? new Vector2(0.5f, 2.2f) : new Vector2(0.4f, -2.2f);
             movement.seated = true;
             walks.enabled = false;
-            seatYaw = transform.eulerAngles.y;
+            deckYaw = transform.eulerAngles.y;
             nextArrow = Time.time + ArrowEvery;
             nextShot = Time.time + ShotEvery;
             Sounds.Play(Noise.CartRoll, 0.6f);
-            CommandScreen.Say("E: get out. Arrows and powder fill up here.");
+            joltSpeed += transform.InverseTransformPoint(player.position).x > 0 ? 8 : -8;
         }
 
-        /// Carried along, and turned with the cart. The eye is a little lower than when he stands.
-        void Ride()
+        /// He walks on the deck and is carried along and turned with it.
+        void Ride(float dt)
         {
-            float yaw = transform.eulerAngles.y, turned = Mathf.DeltaAngle(seatYaw, yaw);
-            seatYaw = yaw;
+            float yaw = transform.eulerAngles.y, turned = Mathf.DeltaAngle(deckYaw, yaw), pace = 0;
+            deckYaw = yaw;
             player.rotation = Quaternion.Euler(0, player.eulerAngles.y + turned, 0);
-            Vector3 seat = body.TransformPoint(CartBody.GuestSeat + Vector3.up * 0.74f), above = eye.position - player.position;
-            player.position = seat - new Vector3(0, above.y, 0);
+            if (climbed >= 1 && !Driving)
+            {
+                var wish = Vector2.ClampMagnitude(new Vector2(Input.GetAxis("Horizontal"), Input.GetAxis("Vertical")) + PlayerMovement.TestPush, 1);
+                Vector3 way = Quaternion.Euler(0, player.eulerAngles.y - yaw, 0) * new Vector3(wish.x, 0, wish.y) * (Input.GetKey(KeyCode.LeftShift) ? 2.4f : 1.6f);
+                Vector2 before = feet;
+                feet = CartBody.Walk(feet, new Vector2(way.x, way.z) * dt);
+                pace = (feet - before).magnitude / dt;
+            }
+            movement.OnDeck(pace, dt);
+            sat = Mathf.MoveTowards(sat, Driving ? 1 : 0, dt * 2.5f);
+            float s = Mathf.SmoothStep(0, 1, sat);
+            var stand = new Vector3(feet.x, CartBody.Floor + 1, feet.y);
+            var bench = new Vector3(CartBody.GuestSeat.x, CartBody.GuestSeat.y + 0.06f, CartBody.GuestSeat.z);
+            Vector3 at = Vector3.Lerp(stand, bench, s);
+            if (climbed < 1)
+            {
+                climbed = Mathf.Min(1, climbed + dt / Climb);
+                float c = Mathf.SmoothStep(0, 1, climbed);
+                at = Vector3.Lerp(climbFrom, at, c) + Vector3.up * (Mathf.Sin(c * Mathf.PI) * 0.18f);
+            }
+            player.position = body.TransformPoint(at);
+        }
+
+        /// Test and code entrance: stands on the deck at once.
+        public void PlaceOnDeck(float x, float z) { if (Seated) { feet = new Vector2(x, z); climbed = 1; } }
+
+        public void TakeReins()
+        {
+            if (!Seated || Driving || Stuck) return;
+            Driving = true;
+            droveAt = Time.time;
+            gear = speed > 2.8f ? 2 : speed > 0.5f || king.State == KingState.Walking ? 1 : 0;
+            if (Sword.Instance != null) Sword.Instance.Drawn = false;
+            king.Drive(true);
+            king.Rein(gear, 0);
+            Sounds.Play(Noise.HorseCall, horses[1].transform.position + Vector3.up * 2, 0.5f);
+        }
+
+        void LetGo()
+        {
+            Driving = false;
+            feet = new Vector2(0.4f, 2.2f);
+            king.Drive(false);
+            if (Sword.Instance != null && (Arsenal.Instance == null || Arsenal.Instance.Weapon == Weapon.Sword)) Sword.Instance.Drawn = true;
+        }
+
+        /// W and S change between standing, walking and trotting; he need not hold them down.
+        void Drive(float dt)
+        {
+            if (Stuck) return;
+            if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow)) Shift(1);
+            if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow)) Shift(-1);
+            if (gear == 2 && wind <= 0) { gear = 1; CommandScreen.Say("The horses need a breather"); }
+            king.Rein(gear, Input.GetAxis("Horizontal"));
+        }
+
+        /// One gear up or down: 0 stand, 1 walk, 2 trot.
+        public void Shift(int by)
+        {
+            int to = Mathf.Clamp(gear + by, 0, 2);
+            if (to == 2 && wind < 0.25f) { CommandScreen.Say("The horses are tired"); return; }
+            if (to == gear) return;
+            gear = to;
+            Sounds.Play(by > 0 ? Noise.Swing : Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, by > 0 ? 0.6f : 0.4f);
+        }
+
+        static readonly string[] Calm =
+        {
+            "King: You keep a good watch, captain.", "King: Is it still far?", "King: I do not like how quiet it is.", "King: My father drove this road once. By day.",
+            "King: Did you see that light between the trees?", "King: The men look up to you.", "King: When we arrive, you shall have a real bed.", "King: Count the lamps. It helps.",
+            "King: They say the dead walk in this forest.", "King: Take powder from the chest, if you need it."
+        };
+        static readonly string[] Scared = { "King: Go! They need you outside!", "King: Something is scratching at the wall!", "King: Do not let them in!", "King: Drive, captain, drive!" };
+        int saidLast = -1;
+
+        void Talk()
+        {
+            if (Time.time < nextTalk) return;
+            nextTalk = Time.time + 3;
+            bool afraid = king.State == KingState.Afraid;
+            var words = afraid ? Scared : Calm;
+            int which = Random.Range(0, words.Length);
+            if (which == saidLast) which = (which + 1) % words.Length;
+            CommandScreen.Say(words[saidLast = which]);
+            if (kingFigure != null) { kingFigure.LookAt(eye.position); if (!afraid) kingFigure.Play(Random.value < 0.5f ? Gesture.Beckon : Gesture.Point); }
         }
 
         void StepOut()
         {
+            if (Driving) LetGo();
             Seated = false;
             leftAt = Time.time;
             if (movement == null) return;
-            Vector3 at = transform.TransformPoint(new Vector3(1.75f, 0, -0.3f));
+            bool front = feet.y > CartBody.FrontHinge.z;
+            Vector3 at = Outside(transform.TransformPoint(front ? new Vector3(1.9f, 0, 2.2f) : new Vector3(0.4f, 0, CartBody.Tail - 0.7f)), 0.5f);
             if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 2.5f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
             player.position = at + Vector3.up * 1.1f;
             movement.seated = false;
             walks.enabled = true;
         }
 
-        /// Nobody walks through cart and horse: he is pushed out on the shorter way.
+        /// Nobody walks through carriage and horses: he is pushed out on the shorter way.
         void KeepOut()
         {
-            if (walks == null || !walks.enabled || Mathf.Abs(player.position.y - transform.position.y - 1) > 2) return;
-            Push(transform, 0.95f, -1.55f, 1.75f);
-            Push(horse.transform, 0.45f, -1.15f, 1.35f);
-        }
-
-        void Push(Transform what, float half, float rear, float front)
-        {
-            const float body = 0.42f;
-            Vector3 at = what.InverseTransformPoint(player.position);
-            float right = half + body - Mathf.Abs(at.x), ahead = front + body - at.z, back = at.z - rear + body;
-            if (right <= 0 || ahead <= 0 || back <= 0) return;
-            Vector3 way = right < ahead && right < back ? new Vector3(Mathf.Sign(at.x) * right, 0, 0) : new Vector3(0, 0, ahead < back ? ahead : -back);
-            walks.Move(Walker.Flat(what.TransformDirection(way)));
+            if (walks == null || !walks.enabled || Mathf.Abs(player.position.y - transform.position.y - 1) > 2.5f) return;
+            Vector3 way = Walker.Flat(Outside(player.position, 0.42f) - player.position);
+            if (way.sqrMagnitude > 0.000001f) walks.Move(way);
         }
     }
 }

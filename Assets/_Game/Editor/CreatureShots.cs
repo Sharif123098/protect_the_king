@@ -13,7 +13,7 @@ namespace ProtectTheKing.EditorTools
     {
         const int W = 260, H = 330, Columns = 7;
 
-        struct Shot { public int variant; public uint fate; public CreatureMove move; public float time, speed, hidden; public bool buried, moves; public float yaw; }
+        struct Shot { public int variant; public uint fate; public CreatureMove move; public float time, speed, hidden; public bool buried, moves; public float yaw; public Kind? kind; public Manner manner; public bool struck; public BodyPart part; public Vector3 way; public float hard; public Weapon weapon; public Kind Is => kind ?? Kind.Zombie; }
 
         static Shot Walk(int variant, uint fate, float speed, float yaw) => new Shot { variant = variant, fate = fate, time = 1.7f + fate * 0.13f, speed = speed, yaw = yaw };
         static Shot Move(int variant, uint fate, CreatureMove move, float time, float yaw, bool buried = false) => new Shot { variant = variant, fate = fate, move = move, time = time, moves = true, yaw = yaw, buried = buried };
@@ -36,6 +36,47 @@ namespace ProtectTheKing.EditorTools
             shots[n++] = Move(0, 21, CreatureMove.Hit, 0.18f, 40); shots[n++] = Move(3, 22, CreatureMove.Scream, 0.8f, 20);
             shots[n++] = Walk(3, 77, 1.1f, 180); shots[n] = Walk(1, 78, 1.1f, 200);
             return Render(shots, "Temp/ptk_zombies.png");
+        }
+
+        /// What they do in their lairs.
+        [BridgeCommand("creaturelife")]
+        public static string Life()
+        {
+            var shots = new Shot[Columns * 6];
+            int n = 0;
+            void One(Kind kind, int variant, Manner manner, float time, float yaw) => shots[n++] = new Shot { kind = kind, variant = variant, fate = (uint)(n * 7 + 3), manner = manner, time = time, yaw = yaw };
+            foreach (var m in new[] { Manner.Stand, Manner.Sit, Manner.Sleep, Manner.Feed, Manner.Dig, Manner.Scratch, Manner.Squat }) One(Kind.Crawler, n % 3, m, 1.6f + n * 0.37f, 40);
+            foreach (var m in new[] { Manner.Stand, Manner.Sit, Manner.Sleep, Manner.Feed, Manner.Dig, Manner.Scratch, Manner.Lean }) One(Kind.Stalker, n % 2, m, 1.6f + n * 0.37f, 45);
+            foreach (var m in new[] { Manner.Stand, Manner.Sit, Manner.Sleep, Manner.Feed, Manner.Dig, Manner.Scratch, Manner.Lean }) One(Kind.Zombie, n % 4, m, 1.6f + n * 0.37f, 45);
+            One(Kind.Zombie, 4, Manner.Feed, 2, 40); One(Kind.Zombie, 6, Manner.Sit, 3, 80); One(Kind.Zombie, 7, Manner.Weep, 3, 0); One(Kind.Zombie, 8, Manner.Sleep, 3, -60);
+            One(Kind.Wraith, 0, Manner.Weep, 3, 40); One(Kind.Wraith, 0, Manner.Stand, 3, 0); One(Kind.Rootfiend, 0, Manner.None, 2, 30);
+            One(Kind.Zombie, 1, Manner.Dig, 2.2f, 90); One(Kind.Zombie, 2, Manner.Sit, 2.2f, 30); One(Kind.Zombie, 3, Manner.Lean, 2.2f, -40); One(Kind.Zombie, 5, Manner.Feed, 2.6f, 90); One(Kind.Crawler, 1, Manner.Feed, 2.6f, 90); One(Kind.Stalker, 1, Manner.Feed, 2.4f, 90); One(Kind.Crawler, 0, Manner.Sleep, 3, -50);
+            while (n < shots.Length) One(Kind.Zombie, n % 10, (Manner)(1 + n % 8), 2 + n * 0.1f, 20);
+            return Render(shots, "Temp/ptk_life.png");
+        }
+
+        /// How blows throw them: each part, 0.1 s after the hit, and how they lie in the end.
+        [BridgeCommand("creatureblows")]
+        public static string Blows()
+        {
+            var shots = new Shot[Columns * 7];
+            int n = 0;
+            Vector3 back = Vector3.back, side = new Vector3(0.9f, 0, -0.4f), ahead = Vector3.forward;
+            void Hit(Kind kind, BodyPart part, Vector3 way, float hard, Weapon weapon, float time = 0.12f, CreatureMove move = CreatureMove.Hit) => shots[n++] = new Shot { kind = kind, variant = n % 2, fate = (uint)(n * 5 + 1), struck = true, part = part, way = way, hard = hard, weapon = weapon, time = time, move = move, moves = true, yaw = 45 };
+            foreach (var kind in new[] { Kind.Zombie, Kind.Crawler, Kind.Stalker })
+                for (int p = 0; p < 7; p++) Hit(kind, (BodyPart)p, p % 3 == 2 ? side : back, p == 1 || p == 0 ? 1.8f : 1.1f, p == 1 ? Weapon.Gun : Weapon.Sword);
+            Hit(Kind.Rootfiend, BodyPart.Chest, back, 1.6f, Weapon.Gun); Hit(Kind.Rootfiend, BodyPart.ArmL, side, 1.6f, Weapon.Sword); Hit(Kind.Wraith, BodyPart.Head, back, 1.2f, Weapon.Sword); Hit(Kind.Wraith, BodyPart.Chest, side, 1.8f, Weapon.Gun);
+            Hit(Kind.Zombie, BodyPart.Chest, back, 1.8f, Weapon.Gun, 0.9f, CreatureMove.Down); Hit(Kind.Crawler, BodyPart.Chest, back, 1.8f, Weapon.Gun, 0.8f, CreatureMove.Down); Hit(Kind.Stalker, BodyPart.LegL, back, 1.8f, Weapon.Gun, 1.1f, CreatureMove.Down);
+            foreach (float t in new[] { 0.3f, 0.6f, 2 }) Hit(Kind.Zombie, BodyPart.Chest, back, 2, Weapon.Gun, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.7f, 2 }) Hit(Kind.Zombie, BodyPart.LegR, ahead, 0.9f, Weapon.Sword, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.5f, 2 }) Hit(Kind.Zombie, BodyPart.Head, ahead, 1.2f, Weapon.Sword, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.3f, 0.6f, 1.5f }) Hit(Kind.Crawler, BodyPart.Chest, back, 1.8f, Weapon.Gun, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.5f, 1.5f }) Hit(Kind.Crawler, BodyPart.Head, new Vector3(0, -0.7f, 0.7f), 0.8f, Weapon.Sword, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.7f, 2.4f }) Hit(Kind.Stalker, BodyPart.Chest, back, 1.9f, Weapon.Gun, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.7f, 1.6f, 3 }) Hit(Kind.Stalker, BodyPart.Belly, ahead, 1, Weapon.Sword, t, CreatureMove.Die);
+            foreach (float t in new[] { 1, 2.4f }) Hit(Kind.Rootfiend, BodyPart.Chest, back, 1, Weapon.Sword, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.5f, 1.2f }) Hit(Kind.Wraith, BodyPart.Chest, back, 1, Weapon.Sword, t, CreatureMove.Die);
+            return Render(shots, "Temp/ptk_blows.png");
         }
 
         /// All of them close, front and side.
@@ -80,10 +121,10 @@ namespace ProtectTheKing.EditorTools
                     var shot = shots[i];
                     var go = Put("Dead");
                     var body = go.AddComponent<CreatureBody>();
-                    body.Setup(Kind.Zombie, shot.variant);
+                    body.Setup(shot.Is, shot.variant);
                     body.Build(palette);
                     go.transform.rotation = Quaternion.Euler(0, 180 + shot.yaw, 0);
-                    var now = new CreatureNow { looks = true, target = new Vector3(0.1f, 1.4f, shot.moves ? 1.3f : 5), mood = CreatureMood.Hunt, time = -1, near = true, velocity = new Vector3(0, 0, shot.speed) };
+                    var now = new CreatureNow { looks = true, target = new Vector3(0.1f, 1.4f, shot.moves ? 1.3f : 5), mood = shot.manner != Manner.None ? CreatureMood.Lurk : CreatureMood.Hunt, manner = shot.manner, mannered = shot.manner != Manner.None ? 1 : 0, time = -1, near = true, velocity = new Vector3(0, 0, shot.speed) };
                     const float dt = 1 / 60f;
                     body.Rehearse(dt, now, shot.buried, shot.fate);
                     float warm = shot.moves ? shot.move == CreatureMove.Return ? 3 : 0.5f : shot.time;
@@ -93,16 +134,18 @@ namespace ProtectTheKing.EditorTools
                         if (shot.move == CreatureMove.Return) { now.move = CreatureMove.Die; now.time = t; now.dead = Mathf.Clamp01(t / body.Length(CreatureMove.Die)); }
                         body.Rehearse(dt, now, shot.buried, 0);
                     }
+                    if (shot.struck) body.RehearseBlow(shot.part, new Vector3(shot.part == BodyPart.ArmL ? -0.25f : shot.part == BodyPart.ArmR ? 0.25f : 0.08f, 0.3f, 0), shot.way.normalized, shot.hard, shot.weapon);
                     if (shot.moves)
                         for (float t = 0; t < shot.time; t += dt)
                         {
                             now.move = shot.move; now.time = t; now.dead = shot.move == CreatureMove.Die ? Mathf.Clamp01(t / body.Length(CreatureMove.Die)) : 0;
                             body.Rehearse(dt, now, shot.buried, 0);
                         }
-                    if (!close && !shot.moves && i % 5 == 2) go.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh = CreatureBody.Meshes["Zombie " + shot.variant + " Far"]; // some as they look from afar
-                    most = Mathf.Max(most, CreatureBody.Meshes["Zombie " + shot.variant].vertexCount); least = Mathf.Max(least, CreatureBody.Meshes["Zombie " + shot.variant + " Far"].vertexCount);
-                    var look = close ? body.Head + Vector3.up * 0.03f : go.transform.position + Vector3.up * 0.85f;
-                    camera.transform.position = look + new Vector3(0, close ? 0.05f : 0.6f, -(close ? 2.2f : 3.9f));
+                    if (!close && !shot.moves && i % 5 == 2) go.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh = CreatureBody.Meshes[shot.Is + " " + shot.variant + " Far"]; // some as they look from afar
+                    most = Mathf.Max(most, CreatureBody.Meshes[shot.Is + " " + shot.variant].vertexCount); least = Mathf.Max(least, CreatureBody.Meshes[shot.Is + " " + shot.variant + " Far"].vertexCount);
+                    bool tall = shot.Is == Kind.Stalker || shot.Is == Kind.Rootfiend || shot.Is == Kind.Wraith;
+                    var look = close ? body.Head + Vector3.up * 0.03f : go.transform.position + Vector3.up * (tall ? 1.3f : 0.85f);
+                    camera.transform.position = look + new Vector3(0, close ? 0.05f : 0.6f, -(close ? 2.2f : tall ? 6 : 3.9f));
                     camera.transform.LookAt(look);
                     ground.transform.position = go.transform.position + Vector3.down * 0.05f;
                     camera.Render();

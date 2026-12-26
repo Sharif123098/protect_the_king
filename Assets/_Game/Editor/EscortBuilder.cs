@@ -66,7 +66,9 @@ namespace ProtectTheKing.EditorTools
             var escort = new GameObject(RootName).transform;
             var surface = escort.gameObject.AddComponent<NavMeshSurface>();
             surface.navMeshData = ground;
-            escort.gameObject.AddComponent<RoyalPath>().Assign(points);
+            var path = escort.gameObject.AddComponent<RoyalPath>();
+            path.Assign(points);
+            if (realWorld) path.AssignGoing(points.Select(p => Going(BiomeAt(p.x, p.z)) + 0.1f * (Noise(p.x, p.z, 0.05f, 77) - 0.5f)).ToArray());
 
             var palette = MakeLooks();
             Sword.Build(player.GetComponentInChildren<Camera>().transform, palette[0]);
@@ -101,6 +103,7 @@ namespace ProtectTheKing.EditorTools
             cart.transform.SetParent(escort, false);
             cart.transform.SetPositionAndRotation(king.transform.position, king.transform.rotation);
             cart.Build(palette, Mathf.Max(kingAt + 20, points.Length - 28));
+            cart.Seat(Figure("Coachman", Role.Coachman, 0, king.transform.position, king.transform.forward).GetComponent<Figure>());
             var volley = escort.gameObject.AddComponent<Volley>();
             volley.Build(palette);
             escort.gameObject.AddComponent<Happenings>().Build(palette, volley.Disc);
@@ -148,6 +151,20 @@ namespace ProtectTheKing.EditorTools
                 go.AddComponent<NavMeshAgent>().enabled = false; // Walker switches it on once the ground is loaded.
                 go.AddComponent<Walker>();
                 return go;
+            }
+        }
+
+        /// How well one walks in a kind of forest: roots, mud, stones and ash make the feet slow.
+        static float Going(Biome biome)
+        {
+            switch (biome)
+            {
+                case Biome.Swamp: return 0.76f;
+                case Biome.Rocky: return 0.84f;
+                case Biome.Thicket: case Biome.Ruined: return 0.88f;
+                case Biome.Burnt: case Biome.Graves: return 0.93f;
+                case Biome.Meadow: return 1.04f;
+                default: return 0.98f;
             }
         }
 

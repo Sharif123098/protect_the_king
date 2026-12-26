@@ -18,48 +18,57 @@ namespace ProtectTheKing
         /// The escort begins to march in another way.
         public static event Action<Formation> MarchChanged;
 
-        static float changeAt, lastPastime;
+        static float changeAt, lastPastime, paceAt;
 
         Pastime pastime;
         Guard friend;
         float pastimeUntil, nextPastime, nextWord;
-        bool begun;
+        bool begun, squeezed; // squeezed: no room for him beside the carriage
 
         /// A new way to march, more seldom the one they had.
         static void VaryMarch()
         {
             float now = Time.time;
+            if (now >= paceAt || paceAt > now + 100) // sometimes they stroll, sometimes they press on
+            {
+                paceAt = now + Random.Range(14f, 45f);
+                MarchPace = Mathf.Clamp((Marching == Formation.Close ? 0.93f : Marching == Formation.Column ? 1.06f : 1) + Random.Range(-0.1f, 0.18f), 0.9f, 1.22f);
+            }
             if (now < changeAt && changeAt < now + 200) return;
             bool first = changeAt <= 0 || changeAt > now + 200;
             changeAt = now + Random.Range(30f, 85f);
             if (Alarmed) { changeAt = now + 10; return; }
             var next = first ? Formation.Loose : (Formation)Random.Range(0, 5);
-            MarchPace = first ? 1 : next == Formation.Close ? Random.Range(0.85f, 1) : next == Formation.Column ? Random.Range(1f, 1.2f) : Random.Range(0.86f, 1.12f);
             if (next == Marching) return;
             Marching = next;
             MarchChanged?.Invoke(next);
         }
 
-        /// Where his usual place lies in the present formation, and never inside the cart or its horse.
+        /// Where his usual place lies in the present formation.
         Vector2 Formed(Vector2 at, King king)
         {
+            float front = CartFront(king), rear = CartRear(king), hand = at.x < 0 ? -1 : 1;
+            bool beside = at.y < front && at.y > -rear;
             switch (Marching)
             {
-                case Formation.Column: at = new Vector2(at.x * 0.6f, at.y * 1.45f); break;
-                case Formation.Close: at = new Vector2(at.x * 0.85f, at.y * 0.7f); break;
-                case Formation.Wide: at = new Vector2(at.x * 1.7f, at.y * 1.15f); break;
-                case Formation.Vanguard: if (duty == Duty.Axeman || duty == Duty.Gunner || duty == Duty.Shield && place % 2 == 0) at.y = Mathf.Abs(at.y) + 3.5f; break;
+                case Formation.Column: at = beside && number % 2 == 0 ? new Vector2(hand * 0.7f, at.y > 0 ? front + 1 + at.y * 0.6f : -rear - 1 + at.y * 0.6f) : new Vector2(at.x * (beside ? 1 : 0.6f), at.y * 1.15f); break;
+                case Formation.Close: at = beside ? at : new Vector2(at.x * 0.8f, Mathf.Lerp(at.y, at.y > 0 ? front : -rear, 0.3f)); break;
+                case Formation.Wide: at = new Vector2(at.x + (beside ? hand * 1.3f : at.x * 0.6f), at.y * 1.12f); break;
+                case Formation.Vanguard: if (duty == Duty.Axeman || duty == Duty.Gunner || duty == Duty.Shield && place % 2 == 0) at = new Vector2(at.x * 0.7f, front + 1.4f + Mathf.Abs(at.y) * 0.4f); break;
             }
-            return king.Rides ? BesideCart(at) : at;
+            return at;
         }
 
-        /// The cart takes the middle of the road from 2 m behind the king to 5 m before him.
-        Vector2 BesideCart(Vector2 at)
+        /// Clear of the carriage, and where the road is too narrow for a man beside it, before or behind it.
+        Vector2 Fitted(Vector2 at, King king)
         {
-            if (at.y < -2.6f || at.y > 5.4f || Mathf.Abs(at.x) > 1.75f) return at;
-            float hand = Mathf.Abs(at.x) > 0.25f ? Mathf.Sign(at.x) : number % 2 == 0 ? 1 : -1;
-            if ((hand > 0 ? roomRight : roomLeft) < 1.5f) return new Vector2(at.x, at.y > 1.4f ? 6 : -3.2f); // a narrow place: before or behind it
-            return new Vector2(hand * 1.8f, at.y);
+            float front = CartFront(king) + 0.7f, rear = -CartRear(king) - 0.7f, least = CartSide(king) + (squeezed ? 0.95f : 0.55f), hand = Mathf.Abs(at.x) > 0.25f ? Mathf.Sign(at.x) : number % 2 == 0 ? 1 : -1, room = hand > 0 ? roomRight : roomLeft;
+            if (at.y >= front || at.y <= rear) return new Vector2(Fit(at.x), at.y);
+            if (room < least && (duty == Duty.Shield || duty == Duty.Axeman) && (hand > 0 ? roomLeft : roomRight) >= least) { hand = -hand; room = hand > 0 ? roomRight : roomLeft; } // both on the other side then
+            squeezed = room < least;
+            if (!squeezed) return new Vector2(hand * Mathf.Max(Mathf.Min(Mathf.Abs(at.x), room), CartSide(king) + 0.7f), at.y);
+            bool before = Vector3.Dot(Position - king.Position, king.Heading) > (at.y > 0 ? -1.5f : 1.5f); // he stays on the end where he is, instead of squeezing past
+            return new Vector2(Mathf.Clamp(at.x, -0.7f, 0.7f), before ? front + 0.4f + Mathf.Abs(at.y) * 0.4f : rear - 0.4f - Mathf.Abs(at.y) * 0.4f);
         }
 
         static float SpreadAside => Marching == Formation.Close ? 0.62f : Marching == Formation.Wide ? 1.3f : Marching == Formation.Column ? 0.5f : 1;
@@ -75,7 +84,7 @@ namespace ProtectTheKing
             if (king.State == KingState.Afraid || duty == Duty.Shield || duty == Duty.Scout || rides) { pastime = Pastime.None; return false; }
             if (pastime == Pastime.None)
             {
-                if (now < nextPastime || now < lastPastime + 2.5f) return false;
+                if (now < nextPastime || now < lastPastime + 2.5f || Doing == "Catching up") return false;
                 nextPastime = now + Random.Range(22f, 75f);
                 lastPastime = now;
                 Choose(king);
@@ -93,7 +102,7 @@ namespace ProtectTheKing
                 case Pastime.RunAhead:
                     if (!begun)
                     {
-                        if (Walker.Flat(goal - Position).sqrMagnitude > 2 && !walker.Arrived || now < begunAt + 0.5f) { walker.GoTo(goal, 5.6f); Say("Running ahead"); return true; }
+                        if (Walker.Flat(goal - Position).sqrMagnitude > 2 && !There || now < begunAt + 0.5f) { Go(goal, Mathf.Max(Pace.Hurry, king.Velocity.magnitude * 1.3f)); Say("Going ahead"); return true; }
                         begun = true;
                         pastimeUntil = now + Random.Range(2.2f, 4);
                         walker.Stop();
@@ -129,7 +138,7 @@ namespace ProtectTheKing
                 foreach (var g in All)
                 {
                     float d = (g.Position - Position).sqrMagnitude;
-                    if (g == this || g.rides || g.duty == Duty.Scout || g.pastime != Pastime.None || g.opponent != null || d > closest) continue;
+                    if (g == this || g.rides || g.duty == Duty.Scout || g.errand != Errand.None || g.pastime != Pastime.None || g.opponent != null || d > closest) continue;
                     closest = d;
                     friend = g;
                 }
@@ -142,9 +151,9 @@ namespace ProtectTheKing
             else if (r < 0.72f && king.State == KingState.Walking)
             {
                 pastime = Pastime.RunAhead;
-                pastimeUntil = now + 9;
+                pastimeUntil = now + 13;
                 float hand = Random.value < 0.5f ? -1 : 1;
-                goal = WalkOut(king.Beside(Fit(hand * 2.4f), Random.Range(9f, 15f)), new Vector3(king.Heading.z, 0, -king.Heading.x) * hand, 0.5f, false);
+                goal = WalkOut(king.Beside(Fit(hand * 2.4f), CartFront(king) + Random.Range(5f, 10f)), new Vector3(king.Heading.z, 0, -king.Heading.x) * hand, 0.5f, false);
             }
             else if (r < 0.88f) { pastime = Pastime.Listen; pastimeUntil = now + Random.Range(2.5f, 5); }
             else if (figure != null) { figure.Play(Gesture.Hit); Sounds.Play(Noise.TwigSnap, Position, 0.4f); } // stumbles over a root
@@ -156,9 +165,11 @@ namespace ProtectTheKing
             if (friend == null || friend.down || friend.opponent != null || friend.pastime != Pastime.None) { EndPastime(); return false; }
             Vector3 way = friend.walker.Velocity.sqrMagnitude > 0.5f ? friend.walker.Velocity.normalized : friend.transform.forward, right = new Vector3(way.z, 0, -way.x);
             float hand = Vector3.Dot(Position - friend.Position, right) < 0 ? -1 : 1;
-            Vector3 beside = friend.Position + right * (hand * 1.05f) + friend.walker.Velocity * 0.45f;
+            Vector3 beside = friend.Position + right * (hand * 1.2f);
+            if (Cart.Outside(beside, 0.6f) != beside) beside = friend.Position - right * (hand * 1.2f); // not between him and the carriage
+            beside += friend.walker.Velocity * 0.9f;
             float away = Walker.Flat(beside - Position).magnitude;
-            walker.GoTo(beside, Mathf.Clamp(friend.walker.Velocity.magnitude + away * 0.8f, 1.2f, 5.5f), 0.35f);
+            Go(beside, Mathf.Clamp(friend.walker.Velocity.magnitude + (away - friend.walker.Velocity.magnitude * 0.9f) * 0.6f, 0.8f, Pace.Hurry), 0.35f);
             Say("Talking");
             if (away > 2 || Time.time < nextWord) return true;
             nextWord = Time.time + Random.Range(1.8f, 4);

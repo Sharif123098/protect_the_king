@@ -6,8 +6,10 @@ namespace ProtectTheKing
 {
     /// Crawler: a fast thing on all fours, comes in packs. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die. Zombie: the buried, slow and many.
     public enum Kind { Crawler, Stalker, Rootfiend, Wraith, Zombie }
-    /// Return: gets up again after it has died.
-    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return }
+    /// Return: gets up again after it has died. Down: thrown off its feet, and up again.
+    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return, Down }
+    /// What it does while it believes itself alone.
+    public enum Manner { None, Stand, Sit, Sleep, Feed, Dig, Lean, Squat, Scratch, Weep }
     /// Lurk: slow and watchful. Hunt: goes for someone.
     public enum CreatureMood { Lurk, Hunt }
 
@@ -24,6 +26,8 @@ namespace ProtectTheKing
         public float hidden; // 1: completely in its hiding pose, 0: awake
         public float dead; // 0 to 1 while it dies, stays 1
         public bool near; // close enough to the eye for small details
+        public Manner manner;
+        public float mannered; // 1: completely in that pose
     }
 
     /// One kind of creature: its bones, its shape and how it moves. One object per living creature; Rest, Draw and the like may not depend on its state.
@@ -34,8 +38,16 @@ namespace ProtectTheKing
         public int variant;
         /// Its hiding place is a grave: it comes out of the ground.
         public bool buried;
+        /// How it gives way to blows.
+        public readonly Reel reel = new Reel();
 
         public abstract int Count { get; }
+        /// How thick it is round its bones, for shots.
+        public virtual float Thick => 0.17f;
+        /// Belongs a bone to something that can be struck, and where is its middle, in its own space?
+        public abstract bool Target(int bone, out BodyPart part, out Vector3 middle);
+        /// The bone that is gone when a part has been struck off, or -1.
+        public virtual int Loses(BodyPart part) => -1;
         /// Rest place and turn of a bone in body space. Parents come before their children; -1: the body itself.
         public abstract void Rest(int bone, out int parent, out Vector3 place, out Quaternion turn);
         /// Draws the body in its rest pose with s.On(bone) or s.Bones. s.Fine is false for the simple version.
@@ -92,8 +104,10 @@ namespace ProtectTheKing
         CreatureRig rig;
         CreatureNow now;
         Vector3 was, target;
-        float yaw, waited, moveTime = -1, hidden, wantsHidden, hideSpeed = 1;
-        bool dead, settled, rough, started;
+        float yaw, waited, moveTime = -1, hidden, wantsHidden, hideSpeed = 1, mannered;
+        bool dead, settled, rough, started, gone, beyond; // gone: not there, or under the earth. beyond: the fog hides all of it
+        Manner wantsManner;
+        bool maimed;
         int turn;
 
         public Kind Kind => kind;
@@ -127,13 +141,89 @@ namespace ProtectTheKing
             settled = false;
         }
 
+        /// Sits, sleeps, feeds and so on; gets out of one pose before it goes into the next. None: up and awake.
+        public void Behave(Manner manner, bool atOnce = false)
+        {
+            wantsManner = manner;
+            settled = false;
+            if (!atOnce) return;
+            now.manner = manner;
+            mannered = manner == Manner.None ? 0 : 1;
+        }
+
+        /// Which part a blow meets first. place moves to where it goes in. line: goes on straight through, like a shot; otherwise what is nearest to the place.
+        public BodyPart PartAt(ref Vector3 place, Vector3 way, bool line, out Transform bone)
+        {
+            var best = BodyPart.Chest;
+            bone = head;
+            float least = float.MaxValue;
+            Vector3 at = place;
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (!Rig.Target(i, out var part, out var middle)) continue;
+                Vector3 spot = bones[i].TransformPoint(middle), to = spot - place;
+                float along = line ? Mathf.Clamp(Vector3.Dot(to, way), -2, 2) : 0, off = (to - way * along).magnitude - (part == BodyPart.Head ? 0.07f : part == BodyPart.Chest ? 0.05f : 0);
+                if (off >= least) continue;
+                least = off;
+                best = part;
+                bone = bones[i];
+                at = line ? place + way * along : Vector3.Lerp(place, spot, 0.5f);
+            }
+            place = at;
+            return best;
+        }
+
+        /// Where a part of it is just now, to aim at.
+        public Vector3 Spot(BodyPart part)
+        {
+            for (int i = 0; i < bones.Length; i++) if (Rig.Target(i, out var one, out var middle) && one == part) return bones[i].TransformPoint(middle);
+            return Head;
+        }
+
+        /// Does a stretch of flight touch the body, in whatever pose it is? part: how far along. wide: how much one may miss by.
+        public bool Meets(Vector3 from, Vector3 step, float wide, out float part)
+        {
+            part = 1;
+            bool met = false;
+            float all = Mathf.Max(1e-6f, step.sqrMagnitude), reach = (Rig.Thick + wide) * frame.localScale.y;
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (!Rig.Target(i, out _, out var middle)) continue;
+                Vector3 to = bones[i].TransformPoint(middle) - from;
+                float k = Mathf.Clamp01(Vector3.Dot(to, step) / all);
+                if ((to - step * k).sqrMagnitude > reach * reach) continue;
+                met = true;
+                part = Mathf.Min(part, k);
+            }
+            return met;
+        }
+
+        /// A blow throws that part of it. hard: 0.4 a scratch, 1 a good blow, 1.7 a gun.
+        public void Give(BodyPart part, Vector3 place, Vector3 way, float hard, Weapon weapon, bool hurts)
+        {
+            Vector3 lever = transform.InverseTransformPoint(place) / frame.localScale.y - Vector3.up;
+            Rig.reel.Take(part, lever, transform.InverseTransformDirection(way), hard, weapon, hurts && !dead);
+            settled = false;
+        }
+
+        /// Part of it is struck off, as dry wood breaks. False when that kind does not come apart.
+        public bool Lose(BodyPart part, out Vector3 place)
+        {
+            int bone = Rig.Loses(part);
+            place = bone < 0 ? Head : bones[bone].position;
+            if (bone < 0) return false;
+            bones[bone].localScale = Vector3.one * 0.001f;
+            return maimed = true;
+        }
+
         public void Play(CreatureMove move)
         {
             if (dead) return;
             now.move = move;
             moveTime = 0;
             settled = false;
-            if (move == CreatureMove.Die) { dead = true; SetEyes(false); }
+            if (move == CreatureMove.Die) { dead = true; SetEyes(false); var reel = Rig.reel; reel.lameL = reel.lameR = reel.slackL = reel.slackR = 0; }
+            if (move != CreatureMove.Hit) wantsManner = Manner.None;
             if (move == CreatureMove.Emerge) Hide(false, Length(move));
         }
 
@@ -153,6 +243,11 @@ namespace ProtectTheKing
             moveTime = -1;
             hidden = wantsHidden = 0;
             Mood = CreatureMood.Lurk;
+            wantsManner = Manner.None;
+            mannered = 0;
+            if (maimed) foreach (var bone in bones) bone.localScale = Vector3.one;
+            maimed = beyond = false;
+            Rig.reel.Forget();
             Rig.buried = false;
             Rig.Fate((uint)Random.Range(1, int.MaxValue));
             if (Rig.Varies > 0) frame.localScale = Vector3.one * (Rig.Size(variant) * Random.Range(1 - Rig.Varies, 1 + Rig.Varies));
@@ -175,6 +270,7 @@ namespace ProtectTheKing
         void LateUpdate()
         {
             if (frame == null) return;
+            if (((Time.frameCount + turn) & 7) == 0) Fog();
             if (eyes.Length > 0 && eyes[0].enabled && ((Time.frameCount + turn) & 3) == 0) Widen();
             if (settled) { if (((Time.frameCount + turn) & 7) == 0) Detail(Away()); return; }
             float dt = Time.deltaTime;
@@ -182,17 +278,19 @@ namespace ProtectTheKing
             hidden = Mathf.MoveTowards(hidden, wantsHidden, hideSpeed * dt);
             if (kind == Kind.Wraith)
             {
-                bool gone = (hidden >= 1 && wantsHidden >= 1) || (dead && moveTime >= Length(CreatureMove.Die));
-                if (skin.forceRenderingOff != gone) Vanish(gone);
+                bool thin = (hidden >= 1 && wantsHidden >= 1) || (dead && moveTime >= Length(CreatureMove.Die));
+                if (gone != thin) Vanish(thin);
                 if (gone) { waited = 0; started = false; return; }
             }
             else if (kind == Kind.Zombie)
             {
                 // Nobody draws what is under the earth.
-                bool gone = Rig.buried && hidden >= 1 && wantsHidden >= 1;
-                if (skin.forceRenderingOff != gone) Vanish(gone);
+                bool under = Rig.buried && hidden >= 1 && wantsHidden >= 1;
+                if (gone != under) Vanish(under);
                 if (gone) { waited = 0; started = false; return; }
             }
+            if (now.manner != wantsManner) { mannered -= dt / (now.manner == Manner.Sleep ? 1.1f : 0.7f); if (mannered <= 0) { mannered = 0; now.manner = wantsManner; } }
+            else if (now.manner != Manner.None) mannered = Mathf.Min(1, mannered + dt / 1.2f);
             waited += dt;
             float away = Away();
             if (away > FarAway) { if (dead && moveTime > Length(CreatureMove.Die)) moveTime = Length(CreatureMove.Die); if (waited > 0.3f) started = false; return; }
@@ -216,9 +314,10 @@ namespace ProtectTheKing
             now.hidden = hidden * hidden * (3 - 2 * hidden);
             now.dead = dead ? Mathf.Clamp01(moveTime / Length(CreatureMove.Die)) : 0;
             now.near = away < Rough;
+            now.mannered = mannered * mannered * (3 - 2 * mannered);
             Rig.Step(Mathf.Min(waited, 0.1f), now);
             waited = 0;
-            settled = (dead && now.dead >= 1) || (hidden >= 1 && wantsHidden >= 1 && moveTime < 0 && (kind == Kind.Rootfiend || kind == Kind.Zombie));
+            settled = (dead && now.dead >= 1 && !Rig.reel.Busy) || (hidden >= 1 && wantsHidden >= 1 && moveTime < 0 && (kind == Kind.Rootfiend || kind == Kind.Zombie));
         }
 
         /// One step of its movement without the game, to look at it in the editor.
@@ -227,6 +326,21 @@ namespace ProtectTheKing
             if (fate > 0) Rig.Fate(fate);
             Rig.buried = buried;
             Rig.Step(dt, state);
+        }
+
+        /// The same for a blow.
+        public void RehearseBlow(BodyPart part, Vector3 lever, Vector3 way, float hard, Weapon weapon) => Rig.reel.Take(part, lever, way, hard, weapon, true);
+
+        /// What the fog hides completely needs no drawing. The eyes are seen from further off.
+        void Fog()
+        {
+            if (eye == null) eye = Camera.main;
+            if (eye == null) return;
+            float away = Vector3.Distance(eye.transform.position, transform.position), sight = Ambushes.Sight + 6;
+            bool far = away > (beyond ? sight : sight + 3);
+            if (far == beyond) return;
+            beyond = far;
+            Vanish(gone);
         }
 
         /// From afar the eyes would be a single pixel; they grow with distance, so that they can be seen in the dark before the body.
@@ -238,10 +352,11 @@ namespace ProtectTheKing
             foreach (var one in eyes) one.transform.localScale = size;
         }
 
-        void Vanish(bool gone)
+        void Vanish(bool away)
         {
-            skin.forceRenderingOff = gone;
-            foreach (var one in eyes) one.forceRenderingOff = gone;
+            gone = away;
+            skin.forceRenderingOff = gone || beyond;
+            foreach (var one in eyes) one.forceRenderingOff = gone || beyond;
         }
 
         void Detail(float away)

@@ -8,8 +8,6 @@ namespace ProtectTheKing
     [RequireComponent(typeof(Walker))]
     public sealed class King : MonoBehaviour
     {
-        [SerializeField] float speed = 3;
-
         const float Fear = 18, Calm = 3, Greeting = 12; // metres, seconds, metres
         const float Close = 6.5f, Lurking = 11, Courage = 15; // metres, metres, seconds
         const int Ahead = 3; // points of the path, about 6 m
@@ -46,6 +44,25 @@ namespace ProtectTheKing
         static bool HasPath => RoyalPath.Instance != null && RoyalPath.Instance.Count > 1;
 
         public void Halt(bool halted) { Halted = halted; nextThink = 0; }
+
+        // ---- Driven by the commander
+
+        /// The commander holds the reins: he decides how fast the carriage goes and on which side of the road, also when enemies are near.
+        public bool Driven { get; private set; }
+        int gear;
+        float steers, aside;
+
+        public void Drive(bool on) { Driven = on; steers = 0; nextThink = 0; }
+        /// gear: 0 stand, 1 walk, 2 trot. steer: -1 left to 1 right.
+        public void Rein(int gear, float steer) { if (this.gear != gear) nextThink = 0; this.gear = gear; steers = steer; }
+
+        /// How far beside the middle of the road he is driven, at a point of the path.
+        public Vector3 Aside(int index)
+        {
+            if (Mathf.Abs(aside) < 0.02f) return Vector3.zero;
+            Vector3 way = RoyalPath.Instance.Direction(index);
+            return new Vector3(way.z, 0, -way.x) * aside;
+        }
 
         string hindered;
         /// Something keeps the cart from going on: what the screen says about it, or null.
@@ -88,7 +105,7 @@ namespace ProtectTheKing
         void GetIn()
         {
             cart.Carry(true);
-            walker.Setup(1.05f, 2.4f, 3.2f, 1.9f);
+            walker.Setup(1.2f, 2.4f, 1.6f, 1.9f);
             walker.Yield(false);
             nextBolt = Time.time + 10;
         }
@@ -96,7 +113,9 @@ namespace ProtectTheKing
         /// At the gate of the castle he leaves the cart and walks to his throne on his own feet.
         void GetOut()
         {
-            Vector3 beside = Guard.WalkOut(Position, -transform.right, 2.1f, false);
+            Vector3 beside = Guard.WalkOut(Position, -transform.right, 2.4f, false);
+            Driven = false;
+            aside = 0;
             cart.Carry(false);
             walker.Setup(0.45f, 1.8f, 12, 6);
             walker.Yield(true);
@@ -122,6 +141,8 @@ namespace ProtectTheKing
                 nextThink = Time.time + 0.2f;
                 Think();
             }
+            aside = Mathf.Clamp(aside + (Driven && gear > 0 ? steers * 0.9f * Time.deltaTime : 0), -1.5f, 1.5f);
+            if (!Driven) aside = Mathf.MoveTowards(aside, 0, Time.deltaTime * 0.3f);
             if (onPath && HasPath) heading = Walker.Turn(heading, RoyalPath.Instance.Direction(PathIndex + 1), 1 - Mathf.Exp(-2 * Time.deltaTime));
         }
 
@@ -142,6 +163,7 @@ namespace ProtectTheKing
             float company = Company();
             bool afraid = Afraid();
             Glance(afraid);
+            if (Driven && Rides) { GoDriven(path, afraid); return; }
             if (afraid) { if (Rides) CowerInCart(path); else Cower(path); return; }
             fleeing = false;
             Pose(Stance.Easy);
@@ -161,11 +183,27 @@ namespace ProtectTheKing
             Vector3 danger = Guard.DangerPlace - Position;
             bool careful = Guard.Alarmed && danger.sqrMagnitude < 3600 && Vector3.Dot(danger, heading) > 0;
             Doing = Rides ? careful ? "Driving carefully" : "Driving to the castle" : careful ? "Walking carefully" : "Walking to the castle";
-            // Never quite the same pace, and slower where his scouts have seen something.
-            float mood = careful ? 0.5f : (0.84f + 0.24f * Mathf.PerlinNoise(Time.time * 0.12f, 3.7f)) * Guard.MarchPace;
-            manner = Mathf.MoveTowards(manner, mood, 0.08f);
+            // Never the same pace for long: now they stroll, now they step out, and they slow down where the scouts have seen something.
+            float mood = careful ? 0.55f : (0.85f + 0.3f * Mathf.PerlinNoise(Time.time * 0.045f, 3.7f) + 0.16f * Mathf.PerlinNoise(Time.time * 0.21f, 8.1f)) * Guard.MarchPace;
+            manner = Mathf.MoveTowards(manner, mood, 0.025f);
             walker.Face(Vector3.zero);
-            walker.GoTo(path[aim], speed * manner * Mathf.Lerp(0.55f, 1, company));
+            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Pace.At(Position, heading) * manner * Mathf.Lerp(0.55f, 1, company));
+        }
+
+        /// The carriage goes as the commander drives it, whatever the king thinks of it.
+        void GoDriven(RoyalPath path, bool afraid)
+        {
+            fleeing = false;
+            Pose(afraid ? Threat.Nearest(Position, Close, true) != null || Time.time < life.HurtAt + 3 ? Stance.Crouched : Stance.Wary : Stance.Easy);
+            if (hindered != null) { Stand(KingState.Waiting, hindered); return; }
+            if (gear == 0) { Stand(afraid ? KingState.Afraid : KingState.Waiting, "You hold the horses"); return; }
+            started = true;
+            Halted = false;
+            State = afraid ? KingState.Afraid : KingState.Walking;
+            Doing = gear == 2 ? "You drive at a trot" : "You drive";
+            int aim = Mathf.Min(PathIndex + Ahead, path.Count - 1);
+            walker.Face(Vector3.zero);
+            walker.GoTo(path[aim] + Aside(aim), (gear == 2 ? 4.4f : 2.1f) * Mathf.Lerp(1, Pace.At(Position, heading), 0.7f));
         }
 
         /// Ducks behind the boards. When something comes too near, the horse may bolt a stretch along the road.
@@ -181,7 +219,7 @@ namespace ProtectTheKing
                 State = KingState.Afraid;
                 Doing = "The horse bolts!";
                 walker.Face(Vector3.zero);
-                walker.GoTo(path[PathIndex + 5], 6.4f);
+                walker.GoTo(path[PathIndex + 5], 5);
                 return;
             }
             if (attacked) cart.Scare();

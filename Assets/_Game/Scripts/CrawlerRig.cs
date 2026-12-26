@@ -291,6 +291,7 @@ namespace ProtectTheKing
                 case CreatureMove.Scream: return 1.5f;
                 case CreatureMove.Emerge: return 1.2f;
                 case CreatureMove.Hit: return 0.55f;
+                case CreatureMove.Down: return 1.9f;
                 default: return 1.7f;
             }
         }
@@ -298,8 +299,8 @@ namespace ProtectTheKing
         public override void Step(float dt, in CreatureNow now)
         {
             if (dt <= 0) return;
-            if (Sense(dt, now)) habit = None;
-            bool hunting = now.mood == CreatureMood.Hunt, busy = now.time >= 0 || now.hidden > 0;
+            if (Sense(dt, now)) { habit = None; if (now.move == CreatureMove.Die) flat = reel.way.y < -0.35f || (reel.force < 1.2f && Next() < 0.4f); }
+            bool hunting = now.mood == CreatureMood.Hunt, busy = now.time >= 0 || now.hidden > 0 || now.mannered > 0.1f;
             run = Mathf.Lerp(run, Mathf.InverseLerp(2.2f, 5.5f, speed), Follow(9, dt));
             coil = Mathf.Lerp(coil, hunting && !busy ? 1 : 0, Follow(4, dt));
             sway.Pull(Vector3.Dot(slow - velocity, Vector3.forward), 90, 13, dt);
@@ -307,6 +308,7 @@ namespace ProtectTheKing
 
             var p = Usual(dt);
             if (habit != None) Habit(ref p);
+            if (now.mannered > 0) Behave(ref p, now.manner, now.mannered);
             if (now.hidden > 0) Hide(ref p, now.hidden);
             if (now.time >= 0) Perform(ref p, now.move, now.time);
 
@@ -449,8 +451,77 @@ namespace ProtectTheKing
                 case CreatureMove.Heavy: Pounce(ref p, t); break;
                 case CreatureMove.Scream: Scream(ref p, t); break;
                 case CreatureMove.Hit: Hit(ref p, t); break;
-                case CreatureMove.Die: Die(ref p, t / Length(CreatureMove.Die)); break;
+                case CreatureMove.Down: float over = t / Length(move); Die(ref p, 0.52f * Ease(0, 0.42f, over) * (1 - Ease(0.6f, 0.97f, over))); break;
+                case CreatureMove.Die: if (flat) Drop(ref p, t / Length(CreatureMove.Die)); else Die(ref p, t / Length(CreatureMove.Die)); break;
             }
+        }
+        bool flat;
+
+        /// What it does when nobody is near.
+        void Behave(ref Pose p, Manner manner, float k)
+        {
+            float t = clock, s, pull;
+            switch (manner)
+            {
+                case Manner.Sleep:
+                    Hide(ref p, 0.93f * k);
+                    p.head += V(0, 34 * side, 40 * side) * k;
+                    p.hips.y += 0.02f * Mathf.Sin(t * 1.1f) * k;
+                    break;
+                case Manner.Sit:
+                case Manner.Squat:
+                case Manner.Lean:
+                    Raise(ref p, k);
+                    p.hips.y -= 0.07f * k;
+                    p.head += V(12 * Mathf.Sin(t * 0.5f), 42 * Mathf.Sin(Mathf.Floor(t * 0.7f) * 2.1f), 0) * k;
+                    break;
+                case Manner.Scratch:
+                    Raise(ref p, 0.9f * k);
+                    s = Mathf.Sin(t * 21) * Mathf.Clamp01(Mathf.Sin(t * 1.4f) * 3);
+                    p.head += V(14, -20 * side, 30 * side + 5 * s) * k;
+                    var claw = new Limb(side * 0.14f, 0.2f + 0.04f * s, 0.14f, side, 0.6f, 0.1f, 40, 40 + 20 * s);
+                    if (side < 0) p.armL.To(claw, k); else p.armR.To(claw, k);
+                    break;
+                case Manner.Feed:
+                    // Bites, holds with one hand, and tears.
+                    pull = Mathf.Clamp01(Mathf.Sin(t * 1.9f) * 2.5f); s = Mathf.Sin(t * 17) * pull;
+                    p.gaze *= 1 - 0.9f * k;
+                    p.hips.y += 0.05f * k;
+                    p.chestTurn += V(17 - 11 * pull, 5 * s, 0) * k;
+                    p.head += V(46 - 26 * pull, 13 * s, 22 * s) * k;
+                    p.jaw = Mathf.Lerp(p.jaw, Mathf.Lerp(24 + 22 * Mathf.Abs(Mathf.Sin(t * 7)), 6, pull), k);
+                    break;
+                case Manner.Dig:
+                    p.gaze *= 1 - 0.8f * k;
+                    p.chestTurn.x += 13 * k;
+                    p.head += V(34, 9 * Mathf.Sin(t * 2.3f), 0) * k;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float a = t * 8.5f + i * Mathf.PI, x = Side(i);
+                        var paw = new Limb(x * 0.11f, -0.36f + 0.11f * Mathf.Sin(a), 0.3f + 0.17f * Mathf.Cos(a), x, 0.7f, -0.4f, 20 + 26 * Mathf.Sin(a), 46);
+                        if (i == 0) p.armL.To(paw, k); else p.armR.To(paw, k);
+                    }
+                    break;
+                default:
+                    p.hips.x += 0.04f * Mathf.Sin(t * 0.9f) * k;
+                    p.chestTurn.x += 5 * Mathf.Sin(t * 0.7f) * k;
+                    p.head.y += 24 * Mathf.Sin(t * 0.43f) * k;
+                    break;
+            }
+        }
+
+        /// Its limbs simply let go: it lies as it stood, all four stretched out, and one hand still opens and closes.
+        void Drop(ref Pose p, float f)
+        {
+            float fall = Ease(0, 0.24f, f), jolt = Bump(0.2f, 0.26f, 0.26f, 0.36f, f), twitch = Bump(0.4f, 0.5f, 0.8f, 0.97f, f) * Mathf.Sin(f * 60);
+            Hide(ref p, fall);
+            p.hips.y += 0.05f * jolt;
+            p.chestTurn += V(-7 * jolt, 16 * side * fall, 0);
+            p.head = Vector3.Lerp(p.head, V(12, 64 * side, 8 * side), fall); p.loose = fall; p.gaze *= 1 - fall;
+            p.head.y += 5 * twitch;
+            p.jaw = Mathf.Lerp(p.jaw, 34, fall);
+            var hand = new Limb(side * 0.3f, -0.1f, 0.62f, side, 0.4f, -0.2f, 0, 20 + 30 * twitch);
+            if (side < 0) p.armL.To(hand, fall); else p.armR.To(hand, fall);
         }
 
         /// First only the head comes up and turns over, then it is on its hands and feet at once, too high, and shakes itself.
@@ -536,11 +607,11 @@ namespace ProtectTheKing
 
         void Hit(ref Pose p, float t)
         {
-            float k = Bump(0, 0.07f, 0.13f, 0.52f, t);
+            float k = 0.4f * Bump(0, 0.07f, 0.13f, 0.52f, t);
             p.hips += V(0.09f * side, -0.13f, -0.12f) * k;
             p.chestTurn += V(-10, 26 * side, 0) * k;
             p.chestSpin += 30 * side * k;
-            p.head += V(-26, -44 * side, 48 * side) * Bump(0.02f, 0.11f, 0.2f, 0.55f, t);
+            p.head += V(-26, -44 * side, 48 * side) * (0.4f * Bump(0.02f, 0.11f, 0.2f, 0.55f, t));
             p.jaw += 42 * k;
             var held = new Limb(-0.2f * side, -0.1f, 0.4f, -side, 0.6f, -0.4f, 40, 60);
             if (side > 0) p.armL.To(held, k); else p.armR.To(held, k);

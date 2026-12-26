@@ -8,7 +8,8 @@ namespace ProtectTheKing
         RootfiendCall, RootfiendAttack, RootfiendHurt, RootfiendDie, WraithCall, WraithAttack, WraithHurt, WraithDie,
         TwigSnap, Rustle, Whisper, LightsDie, Swing, SteelHit, FleshHit, ShieldBlock, ManHurt, ManFalls, CommanderHurt, HelpUp, Horn, Won, Lost,
         WoodHit, Parry, Step, Heartbeat, Breath, Owl, FarCall, Sting, Release,
-        ZombieCall, ZombieAttack, ZombieHurt, ZombieDie, BowDraw, BowShot, ArrowHit, GunShot, GunLoad, HorseCall, Hoof, CartRoll, Thunder
+        ZombieCall, ZombieAttack, ZombieHurt, ZombieDie, BowDraw, BowShot, ArrowHit, GunShot, GunLoad, HorseCall, Hoof, CartRoll, Thunder,
+        Crunch, Slash, Gnaw, Snore, Scrape
     }
 
     /// Plays every sound of the game. Anyone may call it at any time; it costs nothing when nobody could hear it.

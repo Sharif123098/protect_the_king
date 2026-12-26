@@ -14,12 +14,19 @@ namespace ProtectTheKing
         Vector3 goal, spot, rest, facing; // asked for, its place on the walkable ground, where he came to stand
         float pace = 3, near = 0.4f, still, retryAt, landAt;
         bool going, sent, cut; // cut: the way ended before the goal
+        Vector3 drift, drifting;
 
         bool Ready => agent.enabled && agent.isOnNavMesh;
         bool AtEnd => sent && !agent.pathPending && agent.remainingDistance <= near + 0.1f;
 
         public Vector3 Velocity => agent != null && Ready ? agent.velocity : Vector3.zero;
         public bool Arrived => !going || (Ready && AtEnd);
+        /// Slides him gently aside to make room, in metres per second, until it is changed. Zero ends it.
+        public void Drift(Vector3 velocity) => drift = Flat(velocity);
+        /// Moves him a step at once, as far as the ground allows.
+        public void Nudge(Vector3 step) { if (!Ready) return; agent.Move(step); rest += step; }
+        /// Keeps his face where Face told him to while he walks slowly, as around an enemy.
+        public bool Strafes { get; set; }
         /// Who gives way: the higher number does (0 to 99).
         public void SetPriority(int priority) => agent.avoidancePriority = priority;
 
@@ -50,7 +57,7 @@ namespace ProtectTheKing
         public void Lie(bool down)
         {
             Stop();
-            facing = Vector3.zero;
+            facing = drift = drifting = Vector3.zero;
             agent.enabled = !down;
             enabled = !down;
         }
@@ -107,6 +114,14 @@ namespace ProtectTheKing
                 return;
             }
             if (going && !sent) Send();
+            if (drift != Vector3.zero || drifting != Vector3.zero)
+            {
+                drifting = Vector3.Lerp(drifting, drift, 1 - Mathf.Exp(-7 * Time.deltaTime));
+                if (drift == Vector3.zero && drifting.sqrMagnitude < 0.0004f) drifting = Vector3.zero;
+                Vector3 step = drifting * Time.deltaTime;
+                agent.Move(step);
+                rest += step;
+            }
 
             Vector3 velocity = agent.velocity;
             float speed = velocity.magnitude;
@@ -119,7 +134,7 @@ namespace ProtectTheKing
             }
 
             Vector3 look = Flat(velocity);
-            if (look.sqrMagnitude < 0.12f) look = facing;
+            if (look.sqrMagnitude < 0.12f || (Strafes && speed < 3.4f && facing != Vector3.zero)) look = facing;
             if (look.sqrMagnitude > 0.0001f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 1 - Mathf.Exp(-turning * Time.deltaTime));
             if (figure != null) figure.SetSpeed(speed);

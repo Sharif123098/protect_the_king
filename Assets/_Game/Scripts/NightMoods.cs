@@ -34,7 +34,7 @@ namespace ProtectTheKing
                        Light = 0.12f, Lamps = 1.05f, Thick = 1, Stars = 0.1f, Disc = 0, Breeze = 3, Gusts = 1, Storm = 1 }
         };
 
-        static readonly int SkyTint = Shader.PropertyToID("_PtkSky"), MoonDisc = Shader.PropertyToID("_PtkMoon");
+        static readonly int SkyTint = Shader.PropertyToID("_PtkSky"), MoonDisc = Shader.PropertyToID("_PtkMoon"), Bolt = Shader.PropertyToID("_PtkBolt");
 
         public static NightMood Now { get; private set; }
 
@@ -46,7 +46,7 @@ namespace ProtectTheKing
         int at;
         float changesAt, blend, gustStart, gustLength, gustPower;
         float nextBolt, boltAt = -99, thunderAt = float.MaxValue, boltPower;
-        Vector3 boltPlace;
+        Vector3 boltPlace, boltWay = Vector3.up;
         int pulses;
         bool lit;
 
@@ -73,6 +73,7 @@ namespace ProtectTheKing
 
         void OnDisable()
         {
+            Shader.SetGlobalVector(Bolt, Vector4.zero);
             // Without a mood the sky shader falls back to its own look.
             Shader.SetGlobalVector(SkyTint, Vector4.zero);
             Shader.SetGlobalVector(MoonDisc, Vector4.zero);
@@ -148,6 +149,7 @@ namespace ProtectTheKing
                 pulses = random.Next(1, 4);
                 var eye = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
                 float angle = Between(0, Mathf.PI * 2), away = Between(30, 105);
+                boltWay = new Vector3(Mathf.Cos(angle), Between(0.35f, 1.1f), Mathf.Sin(angle)).normalized;
                 boltPlace = eye + new Vector3(Mathf.Cos(angle) * away, 25, Mathf.Sin(angle) * away);
                 thunderAt = now + 0.3f + away * 0.035f;
             }
@@ -177,6 +179,8 @@ namespace ProtectTheKing
 
         void Paint(Look l, float flash)
         {
+            // The clouds light up where the bolt is.
+            Shader.SetGlobalVector(Bolt, new Vector4(boltWay.x, boltWay.y, boltWay.z, flash));
             var bolt = new Color(0.62f, 0.72f, 1);
             FogWeather.MoodColour = l.Fog + bolt * (0.16f * flash);
             FogWeather.MoodThickness = l.Thick;
@@ -191,6 +195,18 @@ namespace ProtectTheKing
             }
             Shader.SetGlobalVector(SkyTint, new Vector4(l.Stars * Mathf.Lerp(1, l.Moon.r, 0.4f), l.Stars * Mathf.Lerp(1, l.Moon.g, 0.4f), l.Stars * Mathf.Lerp(1, l.Moon.b, 0.4f), 1));
             Shader.SetGlobalVector(MoonDisc, new Vector4(l.Moon.r, l.Moon.g, l.Moon.b, l.Disc));
+        }
+
+        /// Changes to a mood at once, for tests.
+        public void Begin(NightMood mood)
+        {
+            at = System.Array.IndexOf(order, (int)mood);
+            from = look = Looks[(int)mood];
+            Now = mood;
+            blend = 1;
+            changesAt = Time.time + Shortest;
+            nextBolt = Time.time + 1; // a storm soon shows itself
+            Paint(look, 0);
         }
 
         /// For the editor's test pictures: shows one mood at once.

@@ -155,7 +155,7 @@ namespace ProtectTheKing
                     return packLies = true;
                 default:
                     if (Cart.Instance == null || !Cart.Instance.Stick()) return false;
-                    CommandScreen.Say("The cart is stuck!");
+                    CommandScreen.Say("The carriage is stuck!");
                     return true;
             }
         }
@@ -227,6 +227,7 @@ namespace ProtectTheKing
             {
                 packLies = false;
                 if (Arsenal.Instance != null) Arsenal.Instance.Give(8, 3);
+                Renown.Earn(8, "Found a lost pack");
                 if (Commander.Instance != null && Commander.Instance.TryGetComponent<Life>(out var life) && life.Standing) life.Heal(life.Full * 0.3f);
                 Sounds.Play(Noise.HelpUp, 0.8f);
                 CommandScreen.Say("A lost pack: arrows, powder and bandages");

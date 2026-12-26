@@ -48,6 +48,80 @@ public class FogWeather : MonoBehaviour
         return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.36f, 0.66f, n));
     }
 
+    // ---- The fog above
+
+    /// How high the fog reaches, in metres, for the sky shader (see Ceiling.hlsl).
+    const float High = 145, HighInClear = 46, LampShare = 0.0085f;
+    static readonly int Haze = Shader.PropertyToID("_PtkHaze"), DriftId = Shader.PropertyToID("_PtkDrift"), Glow = Shader.PropertyToID("_PtkGlow"), GlowX = Shader.PropertyToID("_PtkGlowX"), GlowZ = Shader.PropertyToID("_PtkGlowZ");
+    static Texture2D haze;
+
+    readonly Color[] around = new Color[4]; // the light of the lamps to the right, left, ahead and behind, in the axes of the world
+    readonly Color[] lit = new Color[4];
+    float nextLamps;
+
+    /// Soft clouds that repeat without a seam, painted once.
+    static Texture2D PaintHaze()
+    {
+        const int size = 128;
+        var values = new float[size * size];
+        float low = float.MaxValue, high = float.MinValue;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float sum = 0, strong = 0.5f;
+                for (int cells = 4, i = 0; i < 5; i++, cells *= 2, strong *= 0.52f)
+                {
+                    float n = Wrapped(x * cells / (float)size, y * cells / (float)size, cells, i * 131);
+                    sum += strong * (i == 1 || i == 2 ? 1 - Mathf.Abs(n * 2 - 1) : n); // the middle sizes are torn, like veils
+                }
+                values[y * size + x] = sum;
+                low = Mathf.Min(low, sum);
+                high = Mathf.Max(high, sum);
+            }
+        var pixels = new Color32[values.Length];
+        for (int i = 0; i < pixels.Length; i++) { byte v = (byte)(255 * Mathf.InverseLerp(low, high, values[i])); pixels[i] = new Color32(v, v, v, v); }
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, true, true) { name = "Haze", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
+        texture.SetPixels32(pixels);
+        texture.Apply(true, true);
+        return texture;
+    }
+
+    static float Wrapped(float x, float y, int cells, int seed)
+    {
+        int i = (int)x, k = (int)y;
+        float u = x - i, v = y - k;
+        u = u * u * u * (u * (u * 6 - 15) + 10); v = v * v * v * (v * (v * 6 - 15) + 10);
+        float At(int a, int b)
+        {
+            uint h = (uint)(a % cells * 374761393 + b % cells * 668265263 + seed * 974711);
+            h = (h ^ h >> 13) * 1274126177;
+            return ((h ^ h >> 16) & 0xFFFF) / 65535f;
+        }
+        return Mathf.Lerp(Mathf.Lerp(At(i, k), At(i + 1, k), u), Mathf.Lerp(At(i, k + 1), At(i + 1, k + 1), u), v);
+    }
+
+    void Overhead(Vector3 eye, float now, float dt)
+    {
+        // Now and then the ceiling grows thin for a while.
+        float thin = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.6f, 0.78f, Mathf.PerlinNoise(now * 0.031f, seed + 55)));
+        // Where the air is clear the fog reaches less high as well, so that moon and stars show through torn veils.
+        float high = Mathf.Lerp(HighInClear, High, Mathf.InverseLerp(Clearest, 1.15f, current));
+        Shader.SetGlobalVector(DriftId, new Vector4(Drift.x, Drift.y, high * (1 - 0.4f * thin), 0));
+        if (now >= nextLamps && NightLights.Instance != null)
+        {
+            nextLamps = now + 0.17f;
+            for (int i = 0; i < 4; i++)
+            {
+                lit[i] = Color.black;
+                NightLights.Instance.Warm(eye + new Vector3(i == 0 ? 7 : i == 1 ? -7 : 0, 4.5f, i == 2 ? 7 : i == 3 ? -7 : 0), 8, ref lit[i]);
+            }
+        }
+        for (int i = 0; i < 4; i++) around[i] = Color.Lerp(around[i], lit[i], 1 - Mathf.Exp(-3 * dt));
+        Shader.SetGlobalVector(Glow, (around[0] + around[1] + around[2] + around[3]) * (LampShare / 4));
+        Shader.SetGlobalVector(GlowX, (around[0] - around[1]) * (LampShare / 2));
+        Shader.SetGlobalVector(GlowZ, (around[2] - around[3]) * (LampShare / 2));
+    }
+
     System.Random random;
     Camera view;
     float seed, current, change, surgeStart, surgeLength, surge, farBefore;
@@ -61,6 +135,9 @@ public class FogWeather : MonoBehaviour
 
     void OnEnable()
     {
+        if (haze == null) haze = PaintHaze();
+        Shader.SetGlobalTexture(Haze, haze);
+        Shader.SetGlobalVector(DriftId, new Vector4(0, 0, High, 0));
         RenderPipelineManager.beginCameraRendering += BeforeSceneView;
         RenderPipelineManager.endCameraRendering += AfterSceneView;
         if (!Application.isPlaying) return;
@@ -128,6 +205,7 @@ public class FogWeather : MonoBehaviour
         RenderSettings.fogColor = Shade(current);
         VisibleDistance = DistanceAt(fog);
         view.farClipPlane = VisibleDistance + GlowMargin;
+        Overhead(view.transform.position, now, Time.deltaTime);
     }
 
     /// Thick fog catches more moonlight.

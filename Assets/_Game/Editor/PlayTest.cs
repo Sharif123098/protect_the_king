@@ -77,7 +77,9 @@ namespace ProtectTheKing.EditorTools
             float now = Time.time - began, ms = Time.unscaledDeltaTime * 1000;
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
+            if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
             Fights();
+            EscortProbe.Frame();
             if (now >= nextNote) { nextNote = now + 4; Report(); }
             while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
         }
@@ -93,6 +95,18 @@ namespace ProtectTheKing.EditorTools
                 case "take": arms.Take((Weapon)Enum.Parse(typeof(Weapon), with)); break;
                 case "use": arms.Use(); break;
                 case "sit": cart.SitDown(); break;
+                case "screen": ScreenCapture.CaptureScreenshot("Temp/ptk_screen_" + with + ".png"); break; // with everything written on it; the Game view has to be in front
+                case "earn": Renown.Earn(int.Parse(with), "Clean shot"); break;
+                case "push": var push = with.Split(','); PlayerMovement.TestPush = new Vector2(float.Parse(push[0], CultureInfo.InvariantCulture), float.Parse(push[1], CultureInfo.InvariantCulture)); break;
+                case "run": PlayerMovement.TestRun = with == "on"; break;
+                case "jump": PlayerMovement.TestJump = with == "on"; break;
+                case "me": legsFrom = Camera.main.transform.position; legsAt = Time.time; legsHigh = legsFrom.y; legsOn = true; break;
+                case "done": legsOn = false; var walked = Camera.main.transform.position - legsFrom; Note("commander: " + (new Vector2(walked.x, walked.z).magnitude / (Time.time - legsAt)).ToString("0.00") + " m/s, highest eye +" + (legsHigh - legsFrom.y).ToString("0.00") + " m, king " + King.Instance.Velocity.magnitude.ToString("0.00") + " m/s"); break;
+                case "board": cart.Board(with == "front"); break;
+                case "deck": var on = with.Split(','); cart.PlaceOnDeck(float.Parse(on[0], CultureInfo.InvariantCulture), float.Parse(on[1], CultureInfo.InvariantCulture)); break;
+                case "reins": cart.TakeReins(); break;
+                case "gear": cart.Shift(int.Parse(with)); break;
+                case "beast": Note(CreatureProbe.Do(with)); break;
                 case "happen": Note("begins: " + Happenings.Instance.Begin(with)); break;
                 case "launch": var part = with.Split(','); Note("attacks: " + Ambushes.Instance.Launch((Kind)Enum.Parse(typeof(Kind), part[0]), int.Parse(part[1]))); break;
                 case "sort": var kindOf = with.Split(','); Note("attack: " + Ambushes.Instance.Launch((Ambushes.Sort)Enum.Parse(typeof(Ambushes.Sort), kindOf[0]), float.Parse(kindOf[1], CultureInfo.InvariantCulture))); fightFrom = Time.time; fightOf = with; break;
@@ -108,7 +122,10 @@ namespace ProtectTheKing.EditorTools
                 case "immortal": foreach (var life in Life.All) if (life.Who != Who.Guard) { bool kings = life.Who == Who.King; life.Softens = (d, f) => { if (kings) kingHurt += d; else myHurt += d; return 0; }; } break;
                 case "lose": King.Instance.GetComponent<Life>().TakeHit(9999, King.Instance.Position + Vector3.forward); break;
                 case "again": Note("lost: " + Journey.Over); Journey.Instance.TryAgain(); break;
+                case "mood": UnityEngine.Object.FindFirstObjectByType<NightMoods>().Begin((NightMood)Enum.Parse(typeof(NightMood), with)); break;
+                case "slip": Note(MotionShots.Watch(with == "on")); break; // how fast standing feet slide
                 case "kill": var guard = Guard.All.First(g => g.Duty.ToString() == with); guard.Life.TakeHit(9999, guard.Position + Vector3.forward); break;
+                default: Note(EscortProbe.Do(what, with) ?? "unknown word " + what); return;
             }
             Note(what + " " + with);
         }
@@ -124,6 +141,9 @@ namespace ProtectTheKing.EditorTools
                 if (part.GetType().Name == what || (what == "Screen" && part is CommandScreen)) { if (part is CommandScreen) part.gameObject.SetActive(on); else part.enabled = on; }
         }
 
+        static Vector3 legsFrom;
+        static float legsAt, legsHigh;
+        static bool legsOn;
         static bool follow;
         static float fightFrom;
         static string fightOf;
@@ -151,7 +171,9 @@ namespace ProtectTheKing.EditorTools
         {
             var king = King.Instance;
             var path = RoyalPath.Instance;
-            var player = GameObject.FindWithTag("Player").transform;
+            var man = GameObject.FindWithTag("Player");
+            if (king == null || path == null || man == null) return; // the world is still loading
+            var player = man.transform;
             if (follow && king != null && !(ProtectTheKing.Cart.Instance != null && ProtectTheKing.Cart.Instance.Seated) && (player.position - king.Position).sqrMagnitude > 100)
             {
                 var body = player.GetComponent<CharacterController>();
@@ -163,7 +185,7 @@ namespace ProtectTheKing.EditorTools
             string doing = string.Join(", ", Guard.All.GroupBy(g => g.Duty + ":" + g.Doing).Select(g => g.Count() + " " + g.Key));
             float far = Guard.All.Count > 0 ? Guard.All.Max(g => Vector3.Distance(g.Position, king.Position)) : 0;
             Note("king at " + king.PathIndex + "/" + path.Count + " " + king.State + " '" + king.Doing + "' moved " + Vector3.Distance(king.Position, kingWas).ToString("0.0") + " m, off the path " + Walker.Flat(king.Position - path[path.Nearest(king.Position)]).magnitude.ToString("0.0")
-                + " | " + Guard.Marching + " x" + Guard.MarchPace.ToString("0.00") + " | enemies " + Threat.All.Count(t => t.ScaresKing) + " | fallen " + Guard.Fallen.Count + ", farthest " + far.ToString("0") + " m | " + (sum / Mathf.Max(1, frames)).ToString("0.0") + " ms, slowest " + slowest.ToString("0") + "\n        " + doing);
+                + " | " + Guard.Marching + " x" + Guard.MarchPace.ToString("0.00") + " | king's life " + king.GetComponent<Life>().Share.ToString("0.00") + ", enemies " + Threat.All.Count(t => t.ScaresKing) + " | fallen " + Guard.Fallen.Count + ", farthest " + far.ToString("0") + " m | " + (sum / Mathf.Max(1, frames)).ToString("0.0") + " ms, slowest " + slowest.ToString("0") + "\n        " + doing);
             kingWas = king.Position;
             frames = 0; sum = slowest = 0;
         }
@@ -179,7 +201,19 @@ namespace ProtectTheKing.EditorTools
             var king = King.Instance;
             var player = GameObject.FindWithTag("Player").transform;
             var hand = new[] { "Sword", "Arsenal" }.Select(n => main.transform.Find(n)).Where(t => t != null).ToArray();
-            if (from != "me")
+            if (from == "up" || from == "high") // straight up, or half way
+            {
+                main.transform.rotation = Quaternion.Euler(from == "up" ? -84 : -42, way.eulerAngles.y, 0);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from == "horse")
+            {
+                var horse = UnityEngine.Object.FindObjectsByType<Horse>(FindObjectsInactive.Exclude).OrderBy(h => (h.transform.position - at).sqrMagnitude).First().transform;
+                main.transform.position = horse.position + horse.right * 4.6f + Vector3.up * 1.5f;
+                main.transform.LookAt(horse.position + Vector3.up * 1.2f);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from != "me")
             {
                 Vector3 ahead = king.Heading, right = new Vector3(ahead.z, 0, -ahead.x), middle = king.Position + ahead * 1.2f + Vector3.up * 1.2f;
                 var enemy = from == "enemy" ? Threat.Nearest(king.Position, 50, true) : null;
@@ -191,6 +225,8 @@ namespace ProtectTheKing.EditorTools
             }
             var before = main.targetTexture;
             main.targetTexture = target;
+            var mist = UnityEngine.Object.FindFirstObjectByType<MistField>();
+            if (mist != null) mist.DrawFor(main, Time.time); // what was drawn for the frame before is gone
             main.Render();
             main.targetTexture = before;
             main.transform.SetPositionAndRotation(at, way);
@@ -203,7 +239,7 @@ namespace ProtectTheKing.EditorTools
             string file = "Temp/ptk_play_" + shots++.ToString("00") + "_" + from + ".jpg";
             File.WriteAllBytes(file, picture.EncodeToJPG(88));
             UnityEngine.Object.DestroyImmediate(picture);
-            Note("picture " + file);
+            Note("picture " + file + ", fog x" + (RenderSettings.fogDensity / 0.0085f).ToString("0.00"));
         }
 
         static void Finish()
@@ -212,6 +248,7 @@ namespace ProtectTheKing.EditorTools
             SessionState.SetBool(Running, false);
             steps = null;
             follow = false;
+            EscortProbe.Reset();
             log.AppendLine("errors: " + errors.Values.Sum() + " of " + errors.Count + " kinds");
             foreach (var pair in errors.OrderByDescending(p => p.Value).Take(12)) log.AppendLine("x" + pair.Value + " " + pair.Key);
             Time.timeScale = 1;

@@ -6,6 +6,7 @@ namespace ProtectTheKing
     public sealed class RoyalPath : MonoBehaviour
     {
         [SerializeField] Vector3[] points = new Vector3[0];
+        [SerializeField] float[] going = new float[0]; // how well one walks there: 1 on a good road, less in mud and among roots
 
         public static RoyalPath Instance { get; private set; }
         public int Count => points.Length;
@@ -13,6 +14,8 @@ namespace ProtectTheKing
 
         void Awake() => Instance = this;
         public void Assign(Vector3[] ground) => points = ground;
+        public void AssignGoing(float[] how) => going = how;
+        public float Going(int i) => going.Length == 0 ? 1 : going[Mathf.Clamp(i, 0, going.Length - 1)];
 
         /// Level direction of travel at a point.
         public Vector3 Direction(int i)

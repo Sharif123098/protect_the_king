@@ -392,6 +392,15 @@ namespace ProtectTheKing
 
         // ---------------------------------------------------------------- Movement
 
+        public override float Thick => 0.36f;
+        public override bool Target(int bone, out BodyPart part, out Vector3 middle)
+        {
+            middle = Vector3.zero;
+            part = bone == Base ? BodyPart.Belly : bone == Waist ? BodyPart.Chest : bone == Top ? BodyPart.Head : bone >= Roots ? angles[(bone - Roots) / 3 % 4] > 180 || angles[(bone - Roots) / 3 % 4] < 0 ? BodyPart.LegL : BodyPart.LegR : bone >= ArmR ? BodyPart.ArmR : BodyPart.ArmL;
+            if (bone == Waist) middle.y = 0.4f; else if (bone == Top) middle.y = 0.15f; else if (bone > Top) middle.y = -0.35f;
+            return bone <= Top || bone >= ArmL && bone < Roots && (bone - ArmL) % 4 < 2 || bone >= Roots && (bone - Roots) % 3 < 2;
+        }
+
         public override float Impact(CreatureMove move) => move == CreatureMove.Attack ? 0.72f : move == CreatureMove.Heavy ? 1.12f : move == CreatureMove.Emerge ? 1.7f : 0.4f;
 
         public override float Length(CreatureMove move)
@@ -403,6 +412,7 @@ namespace ProtectTheKing
                 case CreatureMove.Heavy: return 2.5f;
                 case CreatureMove.Scream: return 2.1f;
                 case CreatureMove.Hit: return 0.6f;
+                case CreatureMove.Down: return 1.9f;
                 default: return 3.2f;
             }
         }
@@ -474,6 +484,14 @@ namespace ProtectTheKing
             if (acting) Perform(ref pose, now.move, now.time);
             if (mix > 0) { pose.To(before, Ease(0, 1, mix)); mix -= dt / 0.22f; }
             shown = pose;
+            reel.Step(dt);
+            if (reel.Busy)
+            {
+                // Wood gives way less than flesh, and creaks back.
+                pose.hips += reel.hips.at * 0.4f; pose.lean += (reel.chest.at + reel.head.at * 0.3f) * 0.6f; pose.shift += reel.shift.at + Vector3.down * (0.16f * reel.Sinks);
+                pose.handL += reel.armL.at * 1.2f; pose.handR += reel.armR.at * 1.2f;
+                crownX.speed += reel.head.speed.x * dt * 3; crownZ.speed += reel.head.speed.z * dt * 3;
+            }
             Asleep(ref pose, now);
             Move(dt, now, pose);
         }
@@ -621,6 +639,15 @@ namespace ProtectTheKing
                     to.handR = new Vector3(1.35f, 0.5f + 0.02f * shake, 0.25f); to.handL = new Vector3(-1.35f, 0.42f - 0.02f * shake, 0.25f); to.clawL = to.clawR = -0.3f + 0.05f * shake; to.shift = new Vector3(0, 0.08f, 0); to.head = 0.3f;
                     p.To(to, roar);
                     p.To(usual, Ease(1.55f, Length(move), t));
+                    break;
+                }
+                case CreatureMove.Down:
+                {
+                    // It staggers and has to hold on to the ground before it finds its weight again.
+                    float give = Ease(0, 0.22f, t) * (1 - Ease(0.9f, Length(move), t)), shake = Mathf.Sin(t * 29) * give;
+                    to.lean += new Vector3(34, 30 * flip + 2 * shake, 17 * flip); to.hips += new Vector3(12, 0, 8 * flip); to.shift += new Vector3(0.12f * flip, -0.26f, 0.05f); to.mouth = 0.9f; to.clawL = to.clawR = 0.8f;
+                    to.handR = new Vector3(0.7f, -0.85f, 0.9f); to.handL = new Vector3(-0.95f, -0.2f, 0.4f);
+                    p.To(to, give);
                     break;
                 }
                 case CreatureMove.Hit:

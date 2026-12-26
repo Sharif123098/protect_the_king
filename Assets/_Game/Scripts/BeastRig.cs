@@ -105,6 +105,20 @@ namespace ProtectTheKing
         public override float Varies => 0.035f;
         public override void Rest(int bone, out int parent, out Vector3 place, out Quaternion turn) { parent = Parent(bone); place = rest[bone]; turn = Quaternion.identity; }
 
+        public override bool Target(int bone, out BodyPart part, out Vector3 middle)
+        {
+            middle = Vector3.zero;
+            part = BodyPart.Belly;
+            if (bone <= Waist) return true;
+            if (bone <= Neck) { part = BodyPart.Chest; if (bone == Chest) middle.y = 0.07f; return true; }
+            if (bone <= Jaw) { part = BodyPart.Head; middle.y = 0.05f; return bone == Head; }
+            if (bone >= Hair) return false;
+            int limb = (bone - 7) / 4, piece = (bone - 7) % 4;
+            part = (BodyPart)((int)BodyPart.ArmL + limb);
+            middle.y = -0.5f * (piece == 0 ? limb < 2 ? m.upper : m.thigh : piece == 1 ? limb < 2 ? m.fore : m.shin : 0);
+            return piece < 2;
+        }
+
         int Parent(int bone)
         {
             if (bone == Hair) return m.hairOn;
@@ -243,7 +257,7 @@ namespace ProtectTheKing
             lie = Quaternion.FromToRotation(Vector3.up, new Vector3(-(cos * slope.x - sin * slope.y), 1, -(sin * slope.x + cos * slope.y)));
 
             bool begins = now.time >= 0 && (played < 0 || now.move != playing || now.time < played);
-            if (begins || now.time < 0 && played >= 0) { before = shown; mix = fresh ? 0 : 1; if (begins) side = Next() < 0.25f ? side : -side; }
+            if (begins || now.time < 0 && played >= 0) { before = shown; mix = fresh ? 0 : 1; if (begins) side = Next() < 0.25f ? side : -side; if (begins && reel.side != 0 && (now.move == CreatureMove.Hit || now.move == CreatureMove.Die || now.move == CreatureMove.Down)) side = reel.side; }
             played = now.time;
             playing = now.move;
             return begins;
@@ -334,9 +348,13 @@ namespace ProtectTheKing
         {
             if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / 0.17f; }
             shown = p;
+            reel.Step(dt);
+            bool struck = reel.Busy;
+            if (struck) GiveWay(ref p);
             var along = follows >= 1 ? lie : Quaternion.SlerpUnclamped(Quaternion.identity, lie, follows);
             hipsTurn = along * Turn(p.hipTurn, p.hipSpin);
             chestTurn = along * Turn(p.chestTurn, p.chestSpin);
+            if (struck) { hipsTurn = Reel.Turn(reel.hips.at, 55) * hipsTurn; chestTurn = Reel.Turn(reel.chest.at, 80) * chestTurn; }
             hips = p.hips;
             hips.y += Rise(hips);
 
@@ -358,6 +376,7 @@ namespace ProtectTheKing
             // The head turns against the chest only as far as a neck allows, and that is too far.
             var toHead = Quaternion.Inverse(chestTurn) * Quaternion.Euler(look.y * p.gaze + p.head.x, look.x * p.gaze + p.head.y, 0) * Quaternion.Euler(0, 0, p.head.z);
             toHead = Quaternion.RotateTowards(Quaternion.identity, toHead, 135);
+            if (struck) toHead = Quaternion.RotateTowards(Quaternion.identity, Quaternion.Inverse(chestTurn) * Reel.Turn(reel.head.at, 75) * chestTurn * toHead, 130);
             if (p.loose > 0) toHead = Quaternion.SlerpUnclamped(toHead, Quaternion.Euler(p.head.x, p.head.y, p.head.z), p.loose);
             var third = Quaternion.SlerpUnclamped(Quaternion.identity, toHead, 0.36f);
             var half = Quaternion.SlerpUnclamped(Quaternion.identity, toHead, 0.72f);
@@ -373,6 +392,33 @@ namespace ProtectTheKing
             Bend(ArmR, p.armR, wristR, palmR);
             Bend(LegL, p.legL, ankleL, soleL);
             Bend(LegR, p.legR, ankleR, soleR);
+        }
+
+        /// What a blow does to the pose: the whole body is pushed, a knee buckles, an arm flies up or hangs, a hurt leg limps.
+        void GiveWay(ref Pose p)
+        {
+            float left = Mathf.Max(0, reel.knees.at.x), right = Mathf.Max(0, reel.knees.at.y), round = phase * Mathf.PI * 2, height = m.hips * 0.27f;
+            p.hips += reel.shift.at;
+            float limp = moving * (reel.lameL * Mathf.Max(0, Mathf.Sin(round)) + reel.lameR * Mathf.Max(0, -Mathf.Sin(round)));
+            p.hips.y = Mathf.Max(0.1f, p.hips.y - height * Mathf.Min(1.3f, left + right) - 0.09f * limp);
+            p.hips.x += 0.09f * (right - left);
+            p.chestTurn.x += 13 * limp;
+            p.hipTurn.z += 7 * moving * (reel.lameL * Mathf.Max(0, Mathf.Sin(round)) - reel.lameR * Mathf.Max(0, -Mathf.Sin(round)));
+            Fling(ref p.armL, ArmL, reel.armL.at, played < 0 ? reel.slackL : 0);
+            Fling(ref p.armR, ArmR, reel.armR.at, played < 0 ? reel.slackR : 0);
+        }
+
+        void Fling(ref Limb arm, int limb, Vector3 thrown, float slack)
+        {
+            float much = thrown.magnitude;
+            if (arm.free < 0.5f)
+            {
+                // It stood on that hand: it comes off the ground, and a hurt one is held against the chest.
+                float k = Mathf.Clamp01(Mathf.Max(much * 3.5f, slack * 3));
+                if (k > 0.05f) arm.To(new Limb(Side(limb) * 0.2f, -0.2f, 0.26f, Side(limb), 0.4f, -0.5f, 40, 50), k * 0.95f);
+            }
+            else if (slack > 0) arm.To(new Limb(Side(limb) * 0.23f, -(m.upper + m.fore) * 0.94f, 0.05f, Side(limb), 0.1f, -0.8f, 8, 24), 0.85f * Mathf.Min(1, slack * 5));
+            arm.at += thrown;
         }
 
         /// Where the wrist or ankle of a paw on the ground is. It rolls over its knuckles, which do not move.

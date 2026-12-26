@@ -11,7 +11,8 @@ namespace ProtectTheKing
     public sealed class Arsenal : MonoBehaviour
     {
         const int MostArrows = 24, MostShots = 10;
-        const float DrawTime = 0.75f, LoadTime = 3.6f, SwapTime = 0.24f, Pull = 0.36f;
+        const float DrawTime = 0.75f, LoadTime = 2.2f, SwapTime = 0.24f, Pull = 0.36f;
+        const float ArrowEvery = 5, ShotEvery = 10; // seconds until the next one is in his quiver or pouch, always
 
         public static Arsenal Instance { get; private set; }
 
@@ -19,8 +20,11 @@ namespace ProtectTheKing
 
         /// What he has in his hands, or takes into them.
         public Weapon Weapon { get; private set; }
-        public int Arrows { get; private set; } = 20;
-        public int Shots { get; private set; } = 8;
+        public int Arrows { get; private set; } = MostArrows;
+        public int Shots { get; private set; } = MostShots;
+        /// 0 to 1: how near the next arrow or shot is.
+        public float NextArrow { get; private set; }
+        public float NextShot { get; private set; }
         /// 0 to 1: how far the gun is loaded.
         public float Loaded { get; private set; } = 1;
         /// 0 to 1: how far the bow is drawn.
@@ -97,7 +101,19 @@ namespace ProtectTheKing
         /// More arrows and shots, as far as he can carry them.
         public void Give(int arrows, int shots) { Arrows = Mathf.Min(MostArrows, Arrows + arrows); Shots = Mathf.Min(MostShots, Shots + shots); }
 
-        bool Able => (life == null || life.Standing) && !Journey.Over;
+        /// His men and his own hands always make more, whatever he holds: one after the other, faster with every rank.
+        void Restock(float dt)
+        {
+            dt *= Renown.Might;
+            if (Arrows >= MostArrows) NextArrow = 0;
+            else if ((NextArrow += dt / ArrowEvery) >= 1) { NextArrow = 0; if (Arrows++ == 0 && Weapon == Weapon.Bow) Sounds.Play(Noise.BowDraw, 0.25f); }
+            if (Shots >= MostShots) NextShot = 0;
+            else if ((NextShot += dt / ShotEvery) >= 1) { NextShot = 0; if (Shots++ == 0 && Weapon == Weapon.Gun) Sounds.Play(Noise.GunLoad, 0.35f); }
+        }
+
+        static string In(float left) => "in " + Mathf.Max(1, Mathf.CeilToInt(left / Renown.Might)) + " s.";
+
+        bool Able => (life == null || life.Standing) && !Journey.Over && !(Cart.Instance != null && Cart.Instance.Driving); // the reins need both hands
         bool Ready => held == Weapon && shown >= 1;
 
         public void Take(Weapon weapon)
@@ -135,7 +151,7 @@ namespace ProtectTheKing
         void DrawBow()
         {
             if (!Ready || drawing || nocked < 1) return;
-            if (Arrows <= 0) { CommandScreen.Say("No arrows left. There are more in the king's cart."); return; }
+            if (Arrows <= 0) { CommandScreen.Say("Quiver empty. The next arrow comes " + In((1 - NextArrow) * ArrowEvery)); return; }
             drawing = true;
             Sounds.Play(Noise.BowDraw, 0.7f);
         }
@@ -148,7 +164,8 @@ namespace ProtectTheKing
             float power = Mathf.SmoothStep(0, 1, draw), pace = Mathf.Lerp(16, 46, power);
             Vector3 from = eye.position + eye.forward * 0.6f - eye.up * 0.07f, to = eye.position + eye.forward * 16;
             to += Random.insideUnitSphere * Mathf.Lerp(0.9f, 0.12f, draw);
-            if (Volley.Instance != null) Volley.Instance.Shoot(from, Volley.Aim(from, to, pace), Mathf.Lerp(12, 50, power), true);
+            if (Volley.Instance != null) Volley.Instance.Shoot(from, Volley.Aim(from, to, pace), Mathf.Lerp(12, 50, power) * Renown.Might, true);
+            Creature.Heard(eye.position, 6);
             twang = 1;
             nocked = 0;
             Shake(new Vector3(-0.5f, 0.4f, 0));
@@ -157,13 +174,14 @@ namespace ProtectTheKing
         void Fire()
         {
             if (!Ready || Loaded < 1) return;
-            if (Shots <= 0) { CommandScreen.Say("No powder left. There is more in the king's cart."); return; }
+            if (Shots <= 0) { CommandScreen.Say("No powder. The next shot comes " + In((1 - NextShot) * ShotEvery)); return; }
             Shots--;
             Loaded = 0;
             recoil = 1;
             Vector3 to = eye.forward + Random.insideUnitSphere * Mathf.Lerp(0.022f, 0.004f, aim);
             // From the eye, so that it strikes what he looks at; flash and smoke come from the muzzle.
-            if (Volley.Instance != null) Volley.Instance.Fire(eye.position + eye.forward * 0.75f + eye.right * (0.12f * (1 - aim)) - eye.up * 0.12f, to, 120, true);
+            if (Volley.Instance != null) Volley.Instance.Fire(eye.position + eye.forward * 0.75f + eye.right * (0.12f * (1 - aim)) - eye.up * 0.12f, to, 120 * Renown.Might, true);
+            Creature.Heard(eye.position, 45);
             Shake(new Vector3(-5, Random.Range(-1f, 1f), Random.Range(-1f, 1f)));
         }
 
@@ -186,13 +204,14 @@ namespace ProtectTheKing
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0) return;
+            Restock(Time.deltaTime);
             bool down = !Able || wheelBefore, sword = held == Weapon.Sword;
             shown = Mathf.MoveTowards(shown, held == Weapon && !down ? 1 : 0, dt / SwapTime);
             if (held != Weapon && shown <= 0)
             {
                 Show(Weapon);
                 at = new Vector3(0, -0.8f, 0.4f);
-                if (Weapon == Weapon.Sword && Sword.Instance != null) Sword.Instance.Drawn = true;
+                if (Weapon == Weapon.Sword && Sword.Instance != null) Sword.Instance.Drawn = Able;
             }
 
             bool aims = !sword && Ready && !down && Input.GetMouseButton(1);
@@ -206,7 +225,7 @@ namespace ProtectTheKing
             if (Loaded < 1 && held == Weapon.Gun && shown >= 1 && Shots > 0)
             {
                 float before = Loaded;
-                Loaded = Mathf.MoveTowards(Loaded, 1, dt / LoadTime);
+                Loaded = Mathf.MoveTowards(Loaded, 1, dt * Renown.Might / LoadTime);
                 if (before < 0.16f && Loaded >= 0.16f) Sounds.Play(Noise.GunLoad, 0.8f);
             }
             if (held == Weapon.Bow) MoveBow(dt); else if (held == Weapon.Gun) MoveGun(dt);

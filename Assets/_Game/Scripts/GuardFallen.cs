@@ -31,6 +31,8 @@ namespace ProtectTheKing
             blockAt = shotAt = reloadAt = lanceAt = 0;
             mark = null;
             EndPastime();
+            EndErrand();
+            spied = null;
             Unhorsed(Position + transform.forward * 3);
             down = true;
             fellAt = Time.time;
@@ -114,7 +116,7 @@ namespace ProtectTheKing
             Vector3 beside = patient.Middle + patient.transform.right * (Vector3.Dot(Position - patient.Middle, patient.transform.right) < 0 ? -1.1f : 1.1f);
             float away = Walker.Flat(beside - Position).magnitude;
             Say("Helping");
-            if (away > 0.8f && !(walker.Arrived && away < 2.2f)) { walker.GoTo(beside, Run, 0.3f); return true; }
+            if (away > 0.8f && !(There && away < 2.2f)) { Go(beside, Jog, 0.3f); return true; }
             walker.Stop();
             walker.Face(patient.Middle - Position);
             if (Time.time >= nextKneel) { nextKneel = Time.time + Figure.Length(Gesture.Kneel) * 0.95f; if (figure != null) figure.Play(Gesture.Kneel); }

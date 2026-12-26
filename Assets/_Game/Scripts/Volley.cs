@@ -19,6 +19,8 @@ namespace ProtectTheKing
         [SerializeField] Mesh arrow, disc, line;
         /// A soft round spot, white in the middle.
         public Mesh Disc => disc;
+        /// Painted things that need no light of their own: arrows, splinters.
+        public Material Solid => body;
 
         readonly Arrow[] arrows = new Arrow[MostArrows];
         readonly Puff[] puffs = new Puff[MostPuffs];
@@ -133,25 +135,29 @@ namespace ProtectTheKing
             Vector3 normal = -way;
             bool wall = Physics.Raycast(muzzle, way, out var hit, Farthest, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (wall) { far = hit.distance; normal = hit.normal; }
-            var struck = Struck(muzzle, way * far, out float part, 0.12f);
+            var struck = Struck(muzzle, way * far, out float part, mine ? 0.09f : 0.12f, mine);
             Vector3 end = muzzle + way * (far * part);
             streaks[nextStreak] = new Streak { from = muzzle + way * 0.6f, to = end, born = Time.time };
             nextStreak = (nextStreak + 1) % MostStreaks;
             flash.transform.position = muzzle + way * 0.35f + Vector3.up * 0.1f;
             flashed = Time.time;
             Blow(muzzle + way * 0.15f, Vector3.zero, FlashTime, 0.34f, new Color(1, 0.8f, 0.45f, 0.95f));
-            for (int i = 0; i < 4; i++) Blow(muzzle + way * (0.2f + i * 0.22f), way * (1.7f - i * 0.3f) + Random.insideUnitSphere * 0.4f + Vector3.up * 0.25f, Random.Range(1.3f, 2.4f), 0.26f + i * 0.06f, new Color(0.42f, 0.42f, 0.46f, 0.2f));
+            // The commander's own smoke drifts aside, so that he sees what his shot has done.
+            Vector3 aside = mine ? Vector3.Cross(Vector3.up, way).normalized * 0.9f + Vector3.up * 0.5f : Vector3.zero;
+            for (int i = 0; i < 4; i++) Blow(muzzle + way * (0.2f + i * 0.22f) + aside * (0.12f + 0.08f * i), way * (1.7f - i * 0.3f) + aside + Random.insideUnitSphere * 0.4f + Vector3.up * 0.25f, Random.Range(1.3f, 2.4f) * (mine ? 0.6f : 1), (0.26f + i * 0.06f) * (mine ? 0.55f : 1), new Color(0.42f, 0.42f, 0.46f, mine ? 0.15f : 0.2f));
             Sounds.Play(Noise.GunShot, muzzle, mine ? 1.5f : 2.4f);
             if (struck == null)
             {
                 if (wall) { Blow(end + normal * 0.05f, normal * 0.8f, 0.6f, 0.16f, new Color(0.4f, 0.33f, 0.26f, 0.35f)); Sounds.Play(Noise.WoodHit, end, 0.4f); }
                 return false;
             }
-            Sounds.Play(Noise.FleshHit, end, 1);
-            Blow(end, way * 0.6f, 0.5f, 0.2f, new Color(0.28f, 0.03f, 0.03f, 0.55f));
-            struck.TakeHit(damage, muzzle);
+            if (struck.Body == null) Sounds.Play(Noise.WoodHit, end, 1); // a man of straw
+            struck.TakeHit(damage, end, way, Weapon.Gun, mine);
             return true;
         }
+
+        /// A soft puff that grows and thins out.
+        public void Smoke(Vector3 at, Vector3 drift, float lasts, float size, Color colour) => Blow(at, drift, lasts, size, colour);
 
         void Blow(Vector3 at, Vector3 drift, float lasts, float size, Color colour)
         {
@@ -160,24 +166,32 @@ namespace ProtectTheKing
         }
 
         /// The first enemy on a stretch. No physics: they are upright forms of a known girth.
-        static Threat Struck(Vector3 from, Vector3 step, out float part, float wide)
+        static Threat Struck(Vector3 from, Vector3 step, out float part, float wide, bool mine)
         {
             Threat first = null;
             part = 1;
             float flat = step.x * step.x + step.z * step.z;
             foreach (var t in Threat.All)
             {
-                if (!t.Alive || t.Hidden) continue;
+                if (!t.Strikeable(mine)) continue;
                 Vector3 to = t.Position - from;
                 float k = flat > 1e-6f ? Mathf.Clamp01((to.x * step.x + to.z * step.z) / flat) : 0;
                 if (k >= part) continue;
                 Vector3 off = from + step * k - t.Position;
-                float reach = t.Girth + wide;
-                if (off.x * off.x + off.z * off.z > reach * reach || off.y < -0.3f || off.y > 1.5f + t.Girth * 1.8f) continue;
+                bool finely = mine && t.Body != null; // his own shots go by the body as it stands or lies there
+                float reach = t.Girth + wide + (finely ? 1.3f : 0);
+                if (off.x * off.x + off.z * off.z > reach * reach || off.y < -0.3f || off.y > (finely ? 3.6f : t.Height > 0 ? t.Height : 1.5f + t.Girth * 1.8f)) continue;
+                if (finely && (!t.Body.Meets(from, step, wide, out k) || k >= part)) continue;
                 part = k;
                 first = t;
             }
             return first;
+        }
+
+        /// Takes the arrows out of a body that is used again.
+        public void Drop(Transform body)
+        {
+            for (int i = 0; i < MostArrows; i++) if (arrows[i].host != null && arrows[i].host.IsChildOf(body)) arrows[i] = default;
         }
 
         /// Is a friend in the way of a shot?
@@ -247,18 +261,25 @@ namespace ProtectTheKing
             a.speed.y -= Fall * dt;
             float length = step.magnitude;
             bool wall = Physics.Raycast(a.at, step / length, out var hit, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            var struck = Struck(a.at, wall ? hit.point - a.at : step, out float part, 0.14f);
+            var struck = Struck(a.at, wall ? hit.point - a.at : step, out float part, a.mine ? 0.15f : 0.14f, a.mine);
             a.way = Quaternion.LookRotation(step);
             if (struck != null)
             {
                 Vector3 place = a.at + step * part;
                 a.flies = false;
-                a.until = now + 8;
+                a.until = now + 25;
                 a.host = struck.transform;
+                Vector3 goes = step.normalized;
+                if (struck.Body != null)
+                {
+                    // It sits in the limb that it struck and moves with it.
+                    struck.Body.PartAt(ref place, goes, true, out a.host);
+                    place -= goes * Random.Range(0.2f, 0.32f);
+                }
                 a.at = a.host.InverseTransformPoint(place);
                 a.way = Quaternion.Inverse(a.host.rotation) * a.way;
                 Sounds.Play(Noise.ArrowHit, place, a.mine ? 1 : 0.7f);
-                struck.TakeHit(a.damage, place - step.normalized * 3);
+                struck.TakeHit(a.damage, place + goes * 0.26f, goes, Weapon.Bow, a.mine);
             }
             else if (wall)
             {

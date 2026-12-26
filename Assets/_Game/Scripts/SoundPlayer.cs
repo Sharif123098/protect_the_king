@@ -153,7 +153,7 @@ namespace ProtectTheKing
                 case Noise.CrawlerCall: case Noise.WraithCall: case Noise.TwigSnap: case Noise.ZombieCall: case Noise.BowShot: case Noise.HorseCall: case Noise.Thunder: return 0.65f;
                 case Noise.Rustle: case Noise.Swing: case Noise.Owl: case Noise.Release: case Noise.LightsDie: case Noise.HelpUp: case Noise.GunLoad: return 0.5f;
                 case Noise.Whisper: case Noise.FarCall: case Noise.Breath: return 0.45f;
-                case Noise.BowDraw: return 0.4f;
+                case Noise.BowDraw: case Noise.Gnaw: case Noise.Snore: case Noise.Scrape: return 0.4f;
                 case Noise.Step: case Noise.Hoof: return 0.35f;
                 case Noise.CartRoll: return 0.3f;
                 default: return 0.75f;

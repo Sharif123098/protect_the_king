@@ -10,7 +10,7 @@ namespace ProtectTheKing
 
         public static void Burst(Vector3 place, CreatureBody body)
         {
-            if (earth == null) earth = Make(body.Skin);
+            if (earth == null) earth = Make(body.Skin, Ink.Umber, Most, "Grave Earth");
             var one = new ParticleSystem.EmitParams();
             for (int wave = 0; wave < 2; wave++)
                 for (int i = 0; i < Clods; i++)
@@ -25,27 +25,26 @@ namespace ProtectTheKing
                 }
         }
 
-        static ParticleSystem Make(Material material)
+        internal static ParticleSystem Make(Material material, Ink ink, int most, string name)
         {
-            var made = new GameObject("Grave Earth").AddComponent<ParticleSystem>();
+            var made = new GameObject(name).AddComponent<ParticleSystem>();
             made.Stop();
             var main = made.main;
-            main.playOnAwake = false; main.loop = false; main.maxParticles = Most; main.gravityModifier = 1; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.playOnAwake = false; main.loop = false; main.maxParticles = most; main.gravityModifier = 1; main.simulationSpace = ParticleSystemSimulationSpace.World;
             var emission = made.emission; emission.enabled = false;
             var shape = made.shape; shape.enabled = false;
             var skin = made.GetComponent<ParticleSystemRenderer>();
             skin.renderMode = ParticleSystemRenderMode.Mesh;
-            skin.mesh = Clod();
+            skin.mesh = Clod((int)ink);
             skin.sharedMaterial = material;
             skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             skin.receiveShadows = false;
             return made;
         }
 
-        /// Eight faces in the colour of earth, out of the creatures' palette.
-        static Mesh Clod()
+        /// Eight faces in one colour, out of the creatures' palette.
+        static Mesh Clod(int ink)
         {
-            const int ink = (int)Ink.Umber;
             var corners = new[] { Vector3.up * 0.4f, Vector3.right * 0.6f, Vector3.forward * 0.5f, Vector3.left * 0.55f, Vector3.back * 0.6f, Vector3.down * 0.45f };
             var spots = new Vector3[24]; var normals = new Vector3[24]; var uvs = new Vector2[24]; var tris = new int[24];
             for (int f = 0; f < 8; f++)

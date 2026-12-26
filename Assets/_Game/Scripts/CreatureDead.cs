@@ -23,12 +23,13 @@ namespace ProtectTheKing
         void LieDown()
         {
             brisk = Random.Range(0.7f, 1.35f) * (Look == Bloated ? 0.75f : Look == Halved ? 0.8f : 1);
-            sprint = Look != Bloated && Look != Halved && band != null && Random.value < band.runners ? Random.Range(2.2f, 2.8f) : 0;
-            if (lair == Lair.Usual) lair = Random.value < 0.65f ? Lair.Grave : Lair.Corpse;
+            sprint = Look != Bloated && Look != Halved && band != null && Random.value < band.runners ? Random.Range(1.8f, 2.25f) : 0;
+            if (hiding == Hiding.Usual) hiding = Random.value < 0.65f ? Hiding.Grave : Hiding.Corpse;
+            Threat.Open = hiding != Hiding.Grave;
             body.SetEyes(false);
-            if (lair == Lair.Fog) { State = CreatureState.Attacking; Begin(Act.Close, 0); return; }
-            if (lair == Lair.Trail) { State = CreatureState.Stalking; Begin(Act.Trail, 0); return; }
-            body.Buried = lair == Lair.Grave;
+            if (hiding == Hiding.Fog) { State = CreatureState.Attacking; Begin(Act.Close, 0); return; }
+            if (hiding == Hiding.Trail) { State = CreatureState.Stalking; Begin(Act.Trail, 0); return; }
+            body.Buried = hiding == Hiding.Grave;
             body.Hide(true);
         }
 
@@ -36,7 +37,7 @@ namespace ProtectTheKing
         void Crumble()
         {
             if (body.Buried && State == CreatureState.Hidden || !body.Seen) { Sleep(); return; }
-            if (State == CreatureState.Hidden && lair == Lair.Corpse)
+            if (State == CreatureState.Hidden && hiding == Hiding.Corpse)
             {
                 // A dead man on the ground, and he stays one.
                 State = CreatureState.Dead;
@@ -83,7 +84,7 @@ namespace ProtectTheKing
             }
             if (now > groanAt) { groanAt = now + Random.Range(5f, 14f); Cry(calls, State == CreatureState.Stalking ? 1.3f : 0.9f); }
             if (State == CreatureState.Stalking) { Tag(king, away, now); return; }
-            if (away > (Vector3.Dot(Position - king.Position, king.Heading) > 0 ? LeftBehind * 1.4f : LeftBehind) && !Ambushes.InView(Position, 1.5f)) { Sleep(); return; }
+            if (Life.Nearest(Position, Alone) == null && away > (Vector3.Dot(Position - king.Position, king.Heading) > 0 ? LeftBehind * 1.4f : LeftBehind) && !Ambushes.InView(Position, 1.5f)) { Sleep(); return; }
 
             if (act == Act.Strike) { Begin(Act.Skulk, Random.Range(0.1f, 1.3f)); return; }
             if (prey == null || !prey.Standing || now > actUntil && act == Act.Close) { prey = Choose(king); actUntil = act == Act.Skulk ? actUntil : now + 7; }
@@ -114,7 +115,7 @@ namespace ProtectTheKing
                 return;
             }
             Vector3 way = to / Mathf.Max(far, 0.1f), across = new Vector3(way.z, 0, -way.x);
-            goal = prey.Position - way * 1.2f + (far > 4 ? across * (Mathf.Sin(now * 0.7f + seed) * Mathf.Min(2.5f, far * 0.2f)) : Vector3.zero);
+            goal = Before(prey, to, far, 1.2f) + (far > 4 ? across * (Mathf.Sin(now * 0.7f + seed) * Mathf.Min(2.5f, far * 0.2f)) : Vector3.zero);
             float unsteady = raging ? 1 : 0.65f + 0.7f * Mathf.PerlinNoise(now * 0.6f, seed);
             walker.GoTo(goal, (gap < 8 ? Rush : Mathf.Max(Pace, Rush * 0.8f)) * unsteady, 0.3f);
             Doubt(now);

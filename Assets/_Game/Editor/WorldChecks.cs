@@ -56,6 +56,50 @@ namespace ProtectTheKing.EditorTools
             return "walk: " + route.Count + " points, blocked " + blocked + ", too steep " + steep + ", steepest " + worst.ToString("0") + " degrees\n" + log;
         }
 
+        /// Would the king's carriage scrape along something? Sweeps its box over the way as it lies in the escort.
+        [BridgeCommand("cartway")]
+        public static string CartWay()
+        {
+            var path = Object.FindFirstObjectByType<RoyalPath>();
+            var cart = Object.FindFirstObjectByType<Cart>();
+            if (path == null || cart == null) return "ERROR no escort in the scene";
+            Physics.SyncTransforms();
+            var names = new Dictionary<string, int>();
+            var log = new StringBuilder();
+            int touched = 0, last = Mathf.Min(cart.LastStop, path.Count - 1);
+            float middle = (CartBody.Tail + CartBody.Nose) * 0.5f, length = CartBody.Nose - CartBody.Tail;
+            for (int i = 6; i < last; i++)
+            {
+                var way = path.Direction(i);
+                float rise = (path[i + 1].y - path[i - 1].y) / Mathf.Max(1, Vector2.Distance(new Vector2(path[i + 1].x, path[i + 1].z), new Vector2(path[i - 1].x, path[i - 1].z)));
+                var lie = Quaternion.LookRotation(new Vector3(way.x, rise, way.z));
+                var hits = Physics.OverlapBox(path[i] + lie * new Vector3(0, 2.05f, middle), new Vector3(1.15f, 1.15f, length * 0.5f), lie, ~0, QueryTriggerInteraction.Ignore).Where(c => !(c is TerrainCollider) && !(c is CharacterController)).ToArray();
+                if (hits.Length == 0) continue;
+                touched++;
+                foreach (var c in hits) names[c.name] = names.TryGetValue(c.name, out int n) ? n + 1 : 1;
+                if (touched <= 40) log.AppendLine(i + " " + path[i] + ": " + string.Join(", ", hits.Select(c => c.transform.parent != null ? c.transform.parent.name + "/" + c.name : c.name).Distinct().Take(4)));
+            }
+            // Trees belong to the terrain, which the sweep leaves out: their trunks are measured one by one.
+            var data = Terrain.activeTerrain.terrainData;
+            var trunks = data.treePrototypes.Select(p => p.prefab != null ? p.prefab.GetComponentInChildren<CapsuleCollider>() : null).ToArray();
+            int grazed = 0, counted = 0;
+            float least = 99;
+            foreach (var tree in data.treeInstances)
+            {
+                var foot = Vector3.Scale(tree.position, data.size) + Terrain.activeTerrain.transform.position;
+                if (PathDistance(foot.x, foot.z, out int at) > 6 || at >= last) continue;
+                var trunk = trunks[tree.prototypeIndex];
+                float room = PathDistance(foot.x, foot.z, out _) - (trunk != null ? trunk.radius * tree.widthScale : 0.1f);
+                counted++;
+                least = Mathf.Min(least, room);
+                if (room > 1.25f) continue;
+                grazed++;
+                if (grazed <= 15) log.AppendLine("tree " + data.treePrototypes[tree.prototypeIndex].prefab.name + " at " + at + " " + foot + " leaves " + room.ToString("0.00"));
+            }
+            log.Insert(0, "trees within 6 m: " + counted + ", too near " + grazed + ", least room beside the middle of the road " + least.ToString("0.0") + " m\n");
+            return "cartway: " + last + " points, touched " + touched + "\n" + string.Join(", ", names.OrderByDescending(n => n.Value).Take(25).Select(n => n.Key + " " + n.Value)) + "\n" + log;
+        }
+
         /// Draws 1080p frames without a pause at 16 places along the route, as a running game does.
         /// Only nearby lamps are on, as NightLights does while playing.
         [BridgeCommand("speed")]

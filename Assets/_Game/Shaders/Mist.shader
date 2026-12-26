@@ -11,6 +11,8 @@ Shader "ProtectTheKing/Mist"
         _Opacity ("Opacity", Range(0, 1)) = 0.5
         _Drift ("Drift speed", Float) = 0.07
         _Far ("Far fade distance", Float) = 160
+        _Near ("Gone nearer than", Float) = 3
+        _Soft ("Fades before surfaces, per metre", Float) = 0.3
     }
     SubShader
     {
@@ -38,6 +40,8 @@ Shader "ProtectTheKing/Mist"
                 float _Opacity;
                 float _Drift;
                 float _Far;
+                float _Near;
+                float _Soft;
             CBUFFER_END
 
             struct Attributes
@@ -87,7 +91,7 @@ Shader "ProtectTheKing/Mist"
                 float3 up = cross(forward, right);
 
                 // Gone when the camera walks into it, and when far away.
-                float opacity = fade * input.card.w * _Opacity * smoothstep(3.0, 9.0, away) * (1.0 - smoothstep(_Far * 0.6, _Far, away));
+                float opacity = fade * input.card.w * _Opacity * smoothstep(_Near, _Near * 3.0, away) * (1.0 - smoothstep(_Far * 0.6, _Far, away));
                 float2 corner = (input.uv - 0.5) * input.card.xy * size;
                 if (opacity < 0.004) corner = 0.0; // Collapsed: costs no pixels.
 
@@ -108,7 +112,7 @@ Shader "ProtectTheKing/Mist"
                 shape *= lerp(0.1, 1.0, smoothstep(-0.7, -0.05, input.uv.y)); // thins out towards the ground, so that no edge shows there
 
                 float behind = LinearEyeDepth(SampleSceneDepth(GetNormalizedScreenSpaceUV(input.positionCS)), _ZBufferParams);
-                float soft = saturate((behind - input.data.y) * 0.3);
+                float soft = saturate((behind - input.data.y) * _Soft);
 
                 float3 colour = (unity_FogColor.rgb * _Brighten + unity_AmbientSky.rgb * 0.35 + _MainLightColor.rgb * 0.035) * _Tint.rgb + input.light;
                 return half4(MixFog(colour, input.data.z), min(0.8, shape * soft * input.data.x));

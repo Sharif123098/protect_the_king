@@ -8,7 +8,6 @@ namespace ProtectTheKing
     public sealed class Sword : MonoBehaviour
     {
         const float Reach = 2.4f, Damage = 35, PerfectTime = 0.24f, Blocked = 0.25f, BlockAngle = 70;
-        const float StepEvery = 1.35f, StepMore = 0.13f; // metres, and more of them with speed
 
         /// How the hand is held, seen from the eye: where, along what the blade points, and where its edge looks.
         struct Pose
@@ -25,6 +24,9 @@ namespace ProtectTheKing
             public Pose Up, Land, Through;
             public float UpTime, LandTime, ThroughTime, StayTime, BackTime, Angle, Weight;
             public Vector3 Push; // of the view while the blow lands: down, right, tilt
+            public Color Tint = new Color(0.85f, 0.72f, 0.58f);
+            public float Streak = 0.16f, Lasts = 0.11f; // of its trail
+            public bool Thrust;
         }
 
         static readonly Pose
@@ -34,6 +36,9 @@ namespace ProtectTheKing
             Away = new Pose(0.42f, -1.0f, 0.36f, new Vector3(-0.1f, -0.1f, 0.95f), new Vector3(-0.3f, -0.9f, -0.2f)),
             Guard = new Pose(0.27f, -0.17f, 0.52f, new Vector3(-0.86f, 0.44f, 0.22f), new Vector3(0.3f, 0.75f, 0.6f)),
             Bump = new Pose(0.31f, -0.2f, 0.42f, new Vector3(-0.78f, 0.6f, 0.02f), new Vector3(0.4f, 0.6f, 0.6f));
+
+        /// The first two open and answer, the last ones end it. Within each group chance decides, so no two fights go alike.
+        static readonly int[][] turns = { new[] { 0, 3, 5 }, new[] { 1, 4, 5 }, new[] { 2, 6, 7 } };
 
         static readonly Stroke[] strokes =
         {
@@ -56,7 +61,42 @@ namespace ProtectTheKing
                 Up = new Pose(0.19f, 0.17f, 0.42f, new Vector3(0.22f, 0.78f, -0.55f), new Vector3(-0.1f, 0.5f, 0.8f)),
                 Land = new Pose(0.07f, -0.07f, 0.7f, new Vector3(-0.02f, 0.34f, 0.94f), new Vector3(0, -0.94f, 0.34f)),
                 Through = new Pose(0.0f, -0.42f, 0.56f, new Vector3(-0.12f, -0.52f, 0.85f), new Vector3(-0.1f, -0.85f, -0.5f)),
-                UpTime = 0.21f, LandTime = 0.1f, ThroughTime = 0.13f, StayTime = 0.12f, BackTime = 0.4f, Angle = 34, Weight = 1.5f, Push = new Vector3(3, 0, 0.5f)
+                UpTime = 0.21f, LandTime = 0.1f, ThroughTime = 0.13f, StayTime = 0.12f, BackTime = 0.4f, Angle = 34, Weight = 1.6f, Push = new Vector3(3, 0, 0.5f), Tint = new Color(1, 0.8f, 0.5f), Streak = 0.26f, Lasts = 0.17f
+            },
+            new Stroke // out of the low guard, rising to the left
+            {
+                Up = new Pose(0.42f, -0.42f, 0.42f, new Vector3(0.72f, -0.5f, 0.1f), new Vector3(-0.5f, -0.2f, 0.8f)),
+                Land = new Pose(0.1f, -0.17f, 0.68f, new Vector3(0.05f, 0.05f, 1), new Vector3(-0.7f, 0.7f, 0)),
+                Through = new Pose(-0.14f, 0.03f, 0.5f, new Vector3(-0.6f, 0.75f, 0.2f), new Vector3(-0.3f, 0.4f, -0.8f)),
+                UpTime = 0.13f, LandTime = 0.09f, ThroughTime = 0.15f, StayTime = 0.05f, BackTime = 0.32f, Angle = 46, Weight = 1, Push = new Vector3(-1.6f, -1.1f, -1), Tint = new Color(0.72f, 0.78f, 0.88f)
+            },
+            new Stroke // from the left shoulder down to the right hip
+            {
+                Up = new Pose(-0.2f, 0.02f, 0.44f, new Vector3(-0.55f, 0.75f, -0.25f), new Vector3(0.6f, 0.5f, 0.4f)),
+                Land = new Pose(0.08f, -0.14f, 0.67f, new Vector3(0, 0.18f, 1), new Vector3(0.8f, -0.6f, 0)),
+                Through = new Pose(0.4f, -0.42f, 0.48f, new Vector3(0.75f, -0.45f, 0.4f), new Vector3(0.2f, -0.6f, -0.75f)),
+                UpTime = 0.14f, LandTime = 0.09f, ThroughTime = 0.15f, StayTime = 0.05f, BackTime = 0.3f, Angle = 48, Weight = 1.05f, Push = new Vector3(1.1f, 1.5f, -1.2f), Tint = new Color(0.8f, 0.76f, 0.68f)
+            },
+            new Stroke // a short straight thrust
+            {
+                Up = new Pose(0.3f, -0.24f, 0.3f, new Vector3(-0.08f, 0.1f, 1), new Vector3(-0.9f, -0.3f, 0)),
+                Land = new Pose(0.09f, -0.15f, 0.84f, new Vector3(-0.05f, 0.08f, 1), new Vector3(-0.8f, -0.6f, 0)),
+                Through = new Pose(0.1f, -0.17f, 0.86f, new Vector3(-0.02f, 0.05f, 1), new Vector3(-0.5f, -0.85f, 0)),
+                UpTime = 0.12f, LandTime = 0.08f, ThroughTime = 0.08f, StayTime = 0.05f, BackTime = 0.28f, Angle = 26, Weight = 1.1f, Push = new Vector3(0.4f, 0.4f, 1.4f), Tint = new Color(0.75f, 0.8f, 0.9f), Streak = 0.1f, Lasts = 0.09f, Thrust = true
+            },
+            new Stroke // a wide sweep through everything that stands before him
+            {
+                Up = new Pose(0.46f, -0.1f, 0.34f, new Vector3(0.95f, 0.25f, -0.3f), new Vector3(-0.3f, 0, 0.95f)),
+                Land = new Pose(0.08f, -0.12f, 0.7f, new Vector3(0, 0.1f, 1), new Vector3(-0.98f, -0.1f, 0)),
+                Through = new Pose(-0.36f, -0.16f, 0.4f, new Vector3(-0.95f, 0.05f, -0.1f), new Vector3(-0.1f, 0, -1)),
+                UpTime = 0.2f, LandTime = 0.11f, ThroughTime = 0.17f, StayTime = 0.1f, BackTime = 0.42f, Angle = 72, Weight = 1.45f, Push = new Vector3(0.3f, -3, 1.6f), Tint = new Color(1, 0.72f, 0.48f), Streak = 0.24f, Lasts = 0.18f
+            },
+            new Stroke // the whole weight behind the point
+            {
+                Up = new Pose(0.26f, -0.12f, 0.2f, new Vector3(-0.12f, 0.02f, 1), new Vector3(-0.7f, 0.5f, 0)),
+                Land = new Pose(0.05f, -0.12f, 0.92f, new Vector3(-0.03f, 0.03f, 1), new Vector3(-0.9f, -0.3f, 0)),
+                Through = new Pose(0.12f, -0.2f, 0.9f, new Vector3(0.12f, -0.05f, 1), new Vector3(-0.2f, -1, 0)),
+                UpTime = 0.2f, LandTime = 0.09f, ThroughTime = 0.12f, StayTime = 0.12f, BackTime = 0.36f, Angle = 28, Weight = 1.7f, Push = new Vector3(1.6f, 0.6f, 2.4f), Tint = new Color(1, 0.85f, 0.62f), Streak = 0.2f, Lasts = 0.14f, Thrust = true
             }
         };
 
@@ -71,7 +111,6 @@ namespace ProtectTheKing
         bool drawn = true, seen = true;
 
         Transform eye;
-        CharacterController body;
         Life life;
         Commander commander;
 
@@ -80,7 +119,7 @@ namespace ProtectTheKing
         Pose from, held = Low; // where the present stroke began, and where the hand is now
         float strokeTime, nextUntil, blockSince = -10, block, bump, alert = 0, tension, awakeUntil;
         int next;
-        bool landed, wants, wheelBefore, heldByCode, grounded = true;
+        bool landed, wants, wheelBefore, heldByCode;
 
         // Springs: the view and the hand give way and swing back.
         Vector3 kick, kickSpeed, sway, swaySpeed;
@@ -88,7 +127,9 @@ namespace ProtectTheKing
         Vector3 eyeHome;
         bool viewTouched;
         float fallen; // the commander lies on the ground
-        float walked, stride, fallSpeed;
+        float stride;
+        int lastStep, lastStroke = -1;
+        PlayerMovement legs;
 
         /// Puts the sword before the eye. The mesh joins the figures' meshes, which the builder saves. Calling it again replaces the old one.
         public static void Build(Transform eye, Material figures)
@@ -123,7 +164,7 @@ namespace ProtectTheKing
         {
             Instance = this;
             eye = transform.parent;
-            body = GetComponentInParent<CharacterController>();
+            legs = GetComponentInParent<PlayerMovement>();
             life = GetComponentInParent<Life>();
             commander = GetComponentInParent<Commander>();
             lookBefore = eye.rotation;
@@ -150,15 +191,20 @@ namespace ProtectTheKing
         /// Holds the block without a mouse, for tests and scenes.
         public void HoldBlock(bool on) { heldByCode = on; Block(on); }
 
-        /// Begins the next of the three strokes, or remembers the wish until the present one is through.
+        /// Begins the next stroke of a row of three, or remembers the wish until the present one is through. Who is nearly beaten gets the last one at once.
         public void Strike()
         {
             if (!Able || !drawn) return;
             if (stroke != null) { if (strokeTime > 0.08f) wants = true; return; }
             if (Blocking) return;
             if (Time.time > nextUntil) next = 0;
-            stroke = strokes[next];
-            next = (next + 1) % strokes.Length;
+            if (next < 2) { var weak = Threat.Nearest(eye.position + Walker.Flat(eye.forward).normalized * 1.6f + Vector3.down * 1.6f, 1.7f); if (weak != null && weak.Health < weak.Full * 0.3f) next = 2; }
+            var group = turns[next];
+            int which = group[Random.Range(0, group.Length)];
+            if (which == lastStroke) which = group[(System.Array.IndexOf(group, which) + 1) % group.Length];
+            stroke = strokes[lastStroke = which];
+            trail.Tint = stroke.Tint; trail.Strength = stroke.Streak; trail.Lasts = stroke.Lasts;
+            next = (next + 1) % turns.Length;
             from = held;
             strokeTime = 0;
             landed = wants = false;
@@ -221,7 +267,8 @@ namespace ProtectTheKing
             ahead.y = 0;
             ahead.Normalize();
             bool struck = false, wood = false;
-            Vector3 place = at + eye.forward;
+            Vector3 place = at + eye.forward, goes = eye.TransformDirection(stroke.Thrust ? new Vector3(0, 0, 1) : new Vector3(stroke.Push.y * 0.55f, -stroke.Push.x * 0.4f, 0.75f)).normalized;
+            float might = Damage * stroke.Weight * Renown.Might;
             for (int i = Threat.All.Count - 1; i >= 0; i--)
             {
                 var threat = Threat.All[i];
@@ -235,16 +282,16 @@ namespace ProtectTheKing
                 float angle = Mathf.Lerp(85, stroke.Angle, Mathf.InverseLerp(0.2f, 1.4f, away));
                 if (way.sqrMagnitude > 0.04f && Vector3.Angle(way, ahead) > angle) continue;
                 place = threat.Position + Vector3.up * 1.1f;
-                if (threat.Hidden) { wood = true; continue; } // nobody knows yet that this is no tree
+                if (!threat.Strikeable(true)) { wood = true; continue; } // nobody knows yet that this is no tree
                 struck = true;
-                bool wooden = !threat.TryGetComponent<CreatureBody>(out var creature) || creature.Kind == Kind.Rootfiend;
-                float harm = Damage * stroke.Weight;
-                Sounds.Play(wooden ? Noise.WoodHit : creature.Kind == Kind.Wraith ? Noise.LightsDie : Noise.FleshHit, place, 1);
-                threat.TakeHit(harm, at);
+                if (threat.Body == null) Sounds.Play(Noise.WoodHit, place, 1);
+                else { place = at + eye.forward * Mathf.Clamp(way.magnitude, 0.6f, 1.9f); threat.Body.PartAt(ref place, eye.forward, false, out _); } // what he looks at
+                threat.TakeHit(might, place, goes, Weapon.Sword, true);
             }
             if (!struck && !wood && steep > -0.55f && Physics.SphereCast(at, 0.12f, eye.forward, out var hit, 1.7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && hit.normal.y < 0.6f && hit.collider.GetComponentInParent<Life>() == null) { wood = true; place = hit.point; }
             if (wood && !struck) Sounds.Play(Noise.WoodHit, place, 0.8f);
+            Creature.Heard(at, 11); // only now: whom the blade finds unaware has not heard it coming
             if (struck || wood)
             {
                 tension = wood && !struck ? 0.09f : 0.055f + 0.02f * stroke.Weight; // the blade bites and stays for a moment
@@ -308,12 +355,14 @@ namespace ProtectTheKing
             return rest;
         }
 
+        float stepsBefore;
+
         /// Breathing, steps and the weight of the sword when he turns.
         Vector3 Alive(float now)
         {
             float quiet = stroke != null || Blocking ? 0.35f : 1, hurt = life != null ? 1 - life.Share : 0;
             float breath = Mathf.Sin(now * (1.5f + hurt * 1.6f)) * (0.004f + hurt * 0.006f);
-            float step = walked * Mathf.PI, size = Mathf.Clamp01(stride / 6) * (1 + Mathf.InverseLerp(6, 12, stride) * 0.9f);
+            float step = legs != null ? legs.Steps * Mathf.PI : 0, size = Mathf.Clamp01(stride / 2.4f) * (1 + Mathf.InverseLerp(2.4f, 4.8f, stride) * 0.9f);
             var bob = new Vector3(Mathf.Sin(step) * 0.017f, -Mathf.Abs(Mathf.Cos(step)) * 0.02f + 0.01f, Mathf.Sin(step * 2) * 0.006f) * size;
             return (new Vector3((Mathf.PerlinNoise(now * 0.4f, 3) - 0.5f) * 0.008f, breath, 0) + bob) * quiet;
         }
@@ -354,18 +403,15 @@ namespace ProtectTheKing
 
         void Walk(float dt)
         {
-            if (body == null || !body.enabled) return;
-            Vector3 speed = body.velocity;
-            bool ground = body.isGrounded;
-            if (ground && !grounded && fallSpeed < -3) { Kick(new Vector3(Mathf.Min(3, -fallSpeed * 0.3f), 0, 0)); swaySpeed.x += 40; Sounds.Play(Noise.Step, 0.9f); }
-            grounded = ground;
-            fallSpeed = speed.y;
-            speed.y = 0;
-            stride = Mathf.Lerp(stride, ground ? speed.magnitude : 0, 1 - Mathf.Exp(-9 * dt));
-            if (stride < 0.4f) return;
-            float before = walked;
-            walked += stride * dt / (StepEvery + stride * StepMore);
-            if (Mathf.Floor(before + 0.5f) != Mathf.Floor(walked + 0.5f)) Sounds.Play(Noise.Step, Mathf.Lerp(0.3f, 0.75f, Mathf.InverseLerp(2, 12, stride)));
+            if (legs == null) return;
+            float moved = legs.Steps - stepsBefore;
+            stepsBefore = legs.Steps;
+            float pace = moved <= 0 ? 0 : Mathf.Min(6, moved / dt * 0.52f / Mathf.Max(0.25f, 1 - moved / dt * 0.13f)); // back from steps to metres
+            stride = Mathf.Lerp(stride, pace, 1 - Mathf.Exp(-9 * dt));
+            int step = Mathf.FloorToInt(legs.Steps);
+            if (step == lastStep) return;
+            lastStep = step;
+            Sounds.Play(Noise.Step, legs.Crouching ? 0.14f : legs.Running ? 0.8f : 0.4f);
         }
     }
 }

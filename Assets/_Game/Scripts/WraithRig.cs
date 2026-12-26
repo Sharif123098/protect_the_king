@@ -302,8 +302,18 @@ namespace ProtectTheKing
                 case CreatureMove.Heavy: return 2.2f;
                 case CreatureMove.Scream: return 2;
                 case CreatureMove.Hit: return 0.55f;
+                case CreatureMove.Down: return 1.5f;
                 default: return 2.4f;
             }
+        }
+
+        public override float Thick => 0.21f;
+        public override bool Target(int bone, out BodyPart part, out Vector3 middle)
+        {
+            middle = Vector3.zero;
+            part = bone == Core ? BodyPart.Belly : bone == Chest ? BodyPart.Chest : bone == Head ? BodyPart.Head : bone >= ArmR ? BodyPart.ArmR : BodyPart.ArmL;
+            if (bone >= ArmL) middle.y = -0.2f;
+            return bone <= Head || bone >= ArmL && bone < SleeveL && (bone - ArmL) % 3 < 2;
         }
 
         /// Hands and elbows as seen from the chest. Aim: how much a hand goes through the target instead.
@@ -369,11 +379,26 @@ namespace ProtectTheKing
             if (acting) Perform(ref pose, now.move, now.time);
             if (mix > 0) { pose.To(before, Ease(0, 1, mix)); mix -= dt / 0.2f; }
             shown = pose;
+            if (now.mannered > 0) Behave(ref pose, now.manner, now.mannered);
             if (now.hidden > 0) Curl(ref pose, now.hidden);
+            reel.Step(dt);
+            if (reel.Busy)
+            {
+                pose.core += reel.hips.at; pose.chest += reel.chest.at; pose.head += reel.head.at; pose.shift += reel.shift.at * 1.6f;
+                pose.handL += reel.armL.at; pose.handR += reel.armR.at;
+                pose.swirl = Mathf.Max(pose.swirl, Mathf.Min(0.8f, reel.chest.at.magnitude * 0.02f));
+            }
             tear = now.dead > 0 ? Ease(0.2f, 1, now.dead) : 0;
+            if (acting && now.move == CreatureMove.Down)
+            {
+                // The blow goes through her and takes half of her along; she gathers herself again.
+                if (now.time < dt * 1.5f) for (int i = 0; i < shreds.Length; i++) shreds[i] = reel.way * Next(0.1f, 0.6f) + new Vector3(Next(-0.2f, 0.2f), Next(-0.15f, 0.3f), Next(-0.2f, 0.2f));
+                tear = 0.75f * Ease(0, 0.12f, now.time) * (1 - Ease(0.35f, 1.4f, now.time));
+            }
 
             float gone = Mathf.Max(now.hidden, 0.09f + 0.09f * Drift(0.8f, seed + 4)); // she is never quite there
             if (acting && now.move == CreatureMove.Hit) gone = Mathf.Max(gone, 0.42f * Ease(0, 0.07f, now.time) * (1 - Ease(0.12f, 0.5f, now.time)));
+            if (acting && now.move == CreatureMove.Down) gone = Mathf.Max(gone, 0.65f * Ease(0, 0.12f, now.time) * (1 - Ease(0.4f, 1.3f, now.time)));
             if (now.dead > 0) gone = Mathf.Max(gone, Ease(0.12f, 0.98f, now.dead));
             skin.SetShaderUserValue((uint)(Mathf.Clamp01(gone) * 65535));
 
@@ -474,6 +499,20 @@ namespace ProtectTheKing
                     break;
                 }
             }
+        }
+
+        /// Alone she weeps, her face in her hands, or hangs in the mist and turns her head after something that is not there.
+        void Behave(ref Pose p, Manner manner, float k)
+        {
+            var to = p;
+            float sob = Mathf.Max(0, Mathf.Sin(clock * 2.6f)) * Mathf.Max(0, Mathf.Sin(clock * 0.7f + seed));
+            if (manner == Manner.Weep || manner == Manner.Sit || manner == Manner.Sleep)
+            {
+                to.handR = new Vector3(0.07f, 0.17f, 0.24f); to.handL = new Vector3(-0.07f, 0.19f, 0.24f); to.elbowR = new Vector3(0.7f, -1, 0.1f); to.elbowL = new Vector3(-0.7f, -1, 0.1f); to.clawL = to.clawR = 0.25f;
+                to.core = new Vector3(10, 0, 0); to.chest = new Vector3(24 + 7 * sob, 0, 4 * Drift(0.6f, seed)); to.head = new Vector3(24 + 5 * sob, 0, 6 * Drift(0.5f, seed)); to.gaze = 0; to.jaw = 0.15f; to.shift = new Vector3(0, -0.3f + 0.03f * sob, 0);
+            }
+            else { to.head += new Vector3(4, 0, 0); to.gaze = 0.6f; to.jaw = 0.1f; to.shift = new Vector3(0, 0.12f * Drift(0.5f, seed), 0); }
+            p.To(to, k);
         }
 
         /// While she is only mist she is bent over herself, low above the ground.

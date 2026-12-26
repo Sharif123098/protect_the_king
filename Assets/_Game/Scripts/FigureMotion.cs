@@ -35,8 +35,8 @@ namespace ProtectTheKing
         struct Foot
         {
             public Vector3 at, from; // in the world
-            public float yaw, fromYaw, part, time, lift, pitch;
-            public bool up;
+            public float yaw, fromYaw, part, time, lift, pitch, height; // height of the ground it steps on
+            public bool up, felt;
         }
 
         /// A weight on a spring.
@@ -48,14 +48,16 @@ namespace ProtectTheKing
         }
 
         /// Small habits, numbered after the gestures.
-        const int OverShoulder = 20, ShiftGrip = 21, Shoulders = 22, Thump = 23, Headgear = 24, Warm = 25, Peer = 26, NeckRoll = 27, Listen = 28, Stamp = 29, None = -1;
+        const int OverShoulder = 20, ShiftGrip = 21, Shoulders = 22, Thump = 23, Headgear = 24, Warm = 25, Peer = 26, NeckRoll = 27, Listen = 28, Stamp = 29, Flick = 30, None = -1;
         const float Rad = Mathf.Deg2Rad, StandHigh = 0.935f;
         static readonly Vector3 HiltFromHips = Bone.Sheath - Bone.Rest[Bone.Hips];
 
         readonly Transform root, frame, flame;
         readonly Transform[] bones;
-        readonly bool king, enemy, shielded, sheathed, torch, scout, outer, banner, bearer, archer, gunner, axeman, rider;
+        readonly bool king, enemy, shielded, sheathed, torch, scout, outer, banner, bearer, archer, gunner, axeman, rider, coachman;
         readonly float size, own, tempo, width, seed;
+        readonly float longer, armful, bounce, rolling, toesOut, stoop; // his own way of walking
+        readonly int bad; // the leg that limps when he is hurt
         uint dice;
 
         readonly Foot[] feet = new Foot[2]; // left, right
@@ -65,7 +67,8 @@ namespace ProtectTheKing
         float gazeYaw, gazeSpeed, gazePitch, chestYaw, chestSpeed, glanceAt, glanceYaw, glancePitch, wantYaw;
         float weight, weightTo, weightAt, ahead, habitAt, actTime, actLength, actFade, flip = 1, mix, drawn, fallen;
         int act = None, swing;
-        bool walking, planted, ready, inHand;
+        float jog, grade, floor, behind, turnTo, turnSpeed, turnPause, tired;
+        bool walking, planted, ready, inHand, jogs, steps;
         Pose before, shown;
         Spring cloakPitch, cloakRoll, hemPitch, hangPitch, hangRoll;
         // Results of a step, used by the next parts of it.
@@ -75,18 +78,23 @@ namespace ProtectTheKing
         public bool LooksAt;
         public Vector3 Target;
         public Stance Stance;
+        /// 0 to 1: how badly he limps.
+        public float Lame;
+        /// Feels the real ground under every step. Only for those near the eye.
+        public bool Feels;
 
+        Quaternion seatTurn = Quaternion.identity;
         Vector3 seat;
         bool sits, astride;
 
-        /// The seat as seen from the feet of the figure, in metres.
-        public void Sit(Vector3 place, bool rides) { if (!sits) ready = false; sits = true; seat = place / size; astride = rides; }
+        /// The seat as seen from the feet of the figure, in metres, and how it is turned and tilted.
+        public void Sit(Vector3 place, bool rides, Quaternion turn) { if (!sits) ready = false; sits = true; seat = place / size; astride = rides; seatTurn = turn; }
         public void GetUp() { sits = false; ready = false; }
 
         public FigureMotion(Transform root, Transform frame, Transform[] bones, Transform flame, Role role, Duty duty, int man)
         {
             this.root = root; this.frame = frame; this.bones = bones; this.flame = flame;
-            king = role == Role.King; enemy = role == Role.Enemy;
+            king = role == Role.King; enemy = role == Role.Enemy; coachman = role == Role.Coachman;
             bool guard = role == Role.Guard;
             shielded = FigureBody.HasShield(role, duty); sheathed = FigureBody.Sheathed(role, duty);
             torch = guard && duty == Duty.Torch; scout = guard && duty == Duty.Scout; outer = guard && duty == Duty.Outer; banner = guard && duty == Duty.Banner;
@@ -97,7 +105,19 @@ namespace ProtectTheKing
             for (int i = 0; i < 4; i++) Next();
             own = Next(0.9f, 1.12f); tempo = Next(0.93f, 1.07f); width = Next(0.85f, 1.25f); seed = Next(0, 100);
             phase = Next(0, 1); clock = seed; habitAt = clock + Next(2, 9);
+            // The armoured roll from side to side, scouts and archers step out lightly.
+            bool heavy = guard && (duty == Duty.Shield || duty == Duty.Axeman), light = scout || archer;
+            longer = Next(0.93f, 1.07f) * (heavy ? 0.95f : light ? 1.04f : king ? 0.93f : 1);
+            armful = Next(0.7f, 1.25f) * (heavy ? 0.85f : 1); bounce = Next(0.75f, 1.3f) * (heavy ? 0.8f : light ? 1.2f : 1); rolling = Next(0.7f, 1.3f) * (heavy ? 1.4f : light ? 0.8f : 1);
+            toesOut = Next(2, 10); stoop = Next(-1.5f, 3.5f); bad = Next() < 0.5f ? 0 : 1;
         }
+
+        internal bool Strained => run > 0.2f || Lame > 0.5f;
+        internal Vector3 Velocity => velocity;
+        internal string State => (walking ? "walk" : steps ? "turns" : "stands") + " " + Mathf.RoundToInt(velocity.magnitude * 2) / 2f + (Mathf.Abs(turning) > 40 ? " turning" : "");
+
+        internal const float Ball = 0.115f;
+        internal bool Stands(int foot) => !feet[foot].up && feet[foot].pitch >= 0;
 
         float Next() { dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5; return (dice & 0xFFFFFF) / 16777216f; }
         float Next(float from, float to) => from + (to - from) * Next();
@@ -105,6 +125,7 @@ namespace ProtectTheKing
         static float Follow(float rate, float dt) => 1 - Mathf.Exp(-rate * dt);
         Vector3 ToBody(Vector3 v) => new Vector3(cos * v.x - sin * v.z, v.y, sin * v.x + cos * v.z) / size;
         Vector3 ToWorld(float x, float z) => new Vector3(cos * x + sin * z, 0, cos * z - sin * x) * size;
+        Vector3 ToWorld(float yaw, float x, float z) { float s = Mathf.Sin(yaw * Rad), c = Mathf.Cos(yaw * Rad); return new Vector3(c * x + s * z, 0, c * z - s * x) * size; }
 
         public void Play(Gesture gesture)
         {
@@ -167,18 +188,33 @@ namespace ProtectTheKing
                 turning = 0;
                 cloakPitch.Set(3); hemPitch.Set(3); cloakRoll.Set(0); hangPitch.Set(0); hangRoll.Set(0);
                 for (int i = 0; i < 2; i++) feet[i] = new Foot { at = at + ToWorld((i * 2 - 1) * 0.1f, 0), yaw = yaw };
-                walking = planted = false;
-                stretch = 0;
+                for (int i = 0; i < 2; i++) feet[i].height = at.y;
+                walking = planted = steps = false;
+                stretch = floor = behind = 0;
                 ready = true;
             }
             else
             {
                 velocity = Vector3.Lerp(velocity, moved / dt, Follow(14, dt));
                 slow = Vector3.Lerp(slow, velocity, Follow(4, dt));
-                float before = yaw, off = Mathf.DeltaAngle(yaw, heading);
-                yaw += off * Follow(walking ? 16 : 7, dt);
+                float before = yaw, off = Mathf.DeltaAngle(yaw, heading), wide = Mathf.Abs(off);
+                if (walking) { yaw += off * Follow(9, dt); steps = false; }
+                else if (wary > 0.4f || act != None && act < OverShoulder && act != (int)Gesture.Point && act != (int)Gesture.LookAround) { yaw += off * Follow(8, dt); steps = false; }
+                else if (steps)
+                {
+                    yaw = Mathf.MoveTowardsAngle(yaw, turnTo, dt * turnSpeed * (wide > 60 ? 1.7f : 1));
+                    if (Mathf.Abs(Mathf.DeltaAngle(yaw, turnTo)) < 0.5f) { steps = false; turnPause = clock + (wide > 40 ? 0 : Next(0.05f, 0.35f)); }
+                }
+                else if (wide > 13 && clock > turnPause)
+                {
+                    // Nobody spins: the head goes first, then he turns with a few steps.
+                    steps = true;
+                    turnTo = yaw + Mathf.Sign(off) * Mathf.Min(wide, Next(34, 80));
+                    turnSpeed = Next(95, 160);
+                }
                 off = Mathf.DeltaAngle(yaw, heading);
-                if (Mathf.Abs(off) > 70) yaw = heading - Mathf.Sign(off) * 70;
+                if (Mathf.Abs(off) > 72) yaw = heading - Mathf.Sign(off) * 72;
+                behind = Mathf.Lerp(behind, Mathf.DeltaAngle(yaw, heading), Follow(12, dt));
                 turning = Mathf.Lerp(turning, Mathf.DeltaAngle(before, yaw) / dt, Follow(9, dt));
                 sin = Mathf.Sin(yaw * Rad); cos = Mathf.Cos(yaw * Rad);
             }
@@ -190,20 +226,40 @@ namespace ProtectTheKing
                 slope = Vector2.Lerp(slope, new Vector2(velocity.x, velocity.z) * climb, Follow(6, dt));
             }
             moving = Mathf.Lerp(moving, Mathf.Clamp01(speed / 0.9f), Follow(12, dt));
-            run = king ? Mathf.InverseLerp(2.8f, 5.2f, speed) : Mathf.InverseLerp(2.3f, 4.6f, speed);
+            run = king ? Mathf.InverseLerp(2.8f, 5.2f, speed) : Mathf.InverseLerp(2.4f, 4.6f, speed);
+            jogs = speed > (jogs ? 2.4f : 2.7f);
+            jog = Mathf.MoveTowards(jog, jogs ? 1 : 0, dt * 3.5f);
+            grade = Mathf.Clamp(slope.x * sin + slope.y * cos, -0.6f, 0.6f) * moving;
+            tired = Mathf.Clamp01(Mathf.PerlinNoise(clock * 0.012f, seed) * 2 - 0.9f) * (king || outer ? 0.6f : 1);
         }
 
         /// Who sits is carried: his legs are still, and he turns with what carries him.
         void StaySeated()
         {
-            yaw = root.eulerAngles.y;
+            // Who rides turns and tilts with the back of his horse.
+            float aside = seatTurn.eulerAngles.y;
+            yaw = root.eulerAngles.y + aside;
+            var back = Quaternion.Inverse(Quaternion.Euler(0, aside, 0));
+            place = back * seat;
+            tilt = back * seatTurn;
             sin = Mathf.Sin(yaw * Rad); cos = Mathf.Cos(yaw * Rad);
-            speed = moving = run = turning = 0;
+            speed = moving = run = jog = turning = behind = grade = floor = 0;
             slope = Vector2.zero;
             for (int i = 0; i < 2; i++) feet[i] = new Foot { at = last + ToWorld((i * 2 - 1) * 0.1f, 0), yaw = yaw };
         }
 
+        Vector3 place;
+        Quaternion tilt = Quaternion.identity;
+
         float Ground(Vector3 at) => last.y + slope.x * (at.x - last.x) + slope.y * (at.z - last.z);
+
+        /// The height of what a foot will really step on.
+        float Feel(Vector3 at)
+        {
+            float plain = Ground(at);
+            if (!Feels || !Physics.Raycast(new Vector3(at.x, plain + 0.5f, at.z), Vector3.down, out var hit, 0.9f, ~(1 << 2), QueryTriggerInteraction.Ignore) || hit.collider is CharacterController || hit.normal.y < 0.6f || Mathf.Abs(hit.point.y - plain) > 0.26f) return plain;
+            return hit.point.y;
+        }
 
         // ---------------------------------------------------------------- Feet
 
@@ -211,9 +267,10 @@ namespace ProtectTheKing
         {
             bool was = walking;
             walking = fallen <= 0 && speed > (was ? 0.2f : 0.35f);
-            grounded = Mathf.Lerp(0.6f, 0.36f, run) - 0.08f * Mathf.InverseLerp(5, 9, speed);
-            float stride = (0.62f + 0.5f * speed - 0.018f * speed * speed) * (0.94f + (own - 0.9f) * 0.5f) * (1 - 0.2f * crouch) * (king ? 0.88f : 1);
-            beat = Mathf.Max(0.55f, speed / stride) * tempo;
+            grounded = Mathf.Lerp(0.63f - 0.013f * speed, Mathf.Clamp(0.46f - 0.027f * speed, 0.26f, 0.4f), jog);
+            // Both the length and the number of his steps grow with the speed. Short steps uphill, careful ones downhill, tired or hurt.
+            float stride = Mathf.Lerp(0.72f + 0.5f * speed, 1.05f + 0.42f * speed, jog) * longer * (1 - 0.2f * crouch) * (1 - 0.6f * Mathf.Max(0, grade) - 0.5f * Mathf.Max(0, -grade)) * (1 - 0.07f * tired - 0.16f * Lame);
+            beat = Mathf.Max(0.55f, speed / stride);
             if (walking && !was)
             {
                 // The foot that is further behind, or already in the air, goes first.
@@ -225,13 +282,14 @@ namespace ProtectTheKing
 
             for (int i = 0; i < 2 && !sits; i++)
             {
-                float side = i * 2 - 1, at = Mathf.Repeat(phase + i * 0.5f, 1), tilt = 0;
+                float side = i * 2 - 1, at = Mathf.Repeat(phase + i * 0.5f + (i == bad ? 0.07f * Lame : 0), 1), tilt = 0;
                 ref var foot = ref feet[i];
-                float apart = walking ? Mathf.Lerp(0.075f, 0.05f, run) + 0.02f * wary : 0.105f * width + 0.05f * wary + 0.03f * crouch;
+                float apart = walking ? Mathf.Lerp(0.075f * (0.7f + 0.3f * width), 0.045f, jog) + 0.02f * wary : 0.105f * width + 0.05f * wary + 0.03f * crouch;
                 float along = walking ? 0 : side * -(p.split + 0.1f * wary + 0.12f * crouch) + (i == 0 ? ahead : -ahead) * (1 - wary);
                 float relaxed = walking ? 0 : Mathf.Max(0, -side * weight) * (1 - wary) * (1 - p.heel);
-                Vector3 home = last + ToWorld(side * (apart + relaxed * 0.03f), along + relaxed * 0.05f), goal = home;
-                float toes = yaw + side * (walking ? 5 : 11 + relaxed * 14);
+                float x = side * (apart + relaxed * 0.03f), z = along + relaxed * 0.05f, facing = steps ? Mathf.MoveTowardsAngle(yaw, turnTo, 55) : yaw;
+                Vector3 home = last + ToWorld(facing, x, z), goal = home;
+                float toes = facing + side * (walking ? toesOut * (1 - 0.6f * jog) : 11 + relaxed * 14);
                 if (walking)
                 {
                     if (at >= grounded)
@@ -243,8 +301,9 @@ namespace ProtectTheKing
                     else if (foot.up) foot.part += dt / 0.1f;
                     else if ((foot.at - home).sqrMagnitude > 0.85f * 0.85f * size * size) Lift(ref foot, 0.2f);
                     float left = Mathf.Max(0, 1 - foot.part) * (1 - grounded) / beat;
-                    goal = home + Level(velocity) * (left + 0.42f * grounded / beat);
-                    toes += Mathf.Clamp(turning * left, -40, 40);
+                    float turn = Mathf.Clamp(turning * (left + 0.3f * grounded / beat), -45, 45);
+                    goal = last + ToWorld(yaw + turn, x, z) + Level(velocity) * (left + Mathf.Lerp(0.42f, 0.38f, jog) * grounded / beat);
+                    toes += turn;
                 }
                 else if (foot.up) foot.part += dt / foot.time;
                 else if (fallen <= 0)
@@ -254,33 +313,39 @@ namespace ProtectTheKing
                     if (!other.up && wrong > 1)
                     {
                         float hurry = Mathf.Clamp01((wrong - 1.2f) / 2.5f);
-                        Lift(ref foot, Mathf.Lerp(0.36f, 0.17f, hurry) / tempo);
+                        Lift(ref foot, Mathf.Lerp(steps ? 0.33f : 0.42f, 0.17f, hurry) / tempo);
                     }
                 }
 
                 if (foot.up)
                 {
                     float t = Mathf.Min(1, foot.part), e = t * t * (3 - 2 * t);
-                    float high = walking ? Mathf.Lerp(0.07f + 0.015f * speed, 0.24f, run) * (king ? 0.8f : 1) + 0.04f * crouch : 0.055f;
+                    float high = walking ? Mathf.Lerp((0.06f + 0.012f * speed) * (0.8f + 0.2f * bounce) * (1 - 0.4f * Mathf.Max(tired * 0.5f, i == bad ? Lame : 0)), 0.13f + 0.024f * speed, jog) * (king ? 0.85f : 1) + 0.04f * crouch + 0.1f * Mathf.Max(0, grade) : 0.055f;
+                    if (!foot.felt) { foot.height = Ground(goal); if (t > 0.35f) { foot.felt = true; foot.height = Feel(goal); } }
                     foot.at = Vector3.LerpUnclamped(foot.from, goal, e);
-                    foot.at.y = Ground(foot.at);
+                    foot.at.y = Mathf.Lerp(foot.from.y, foot.height, e);
                     foot.yaw = foot.fromYaw + Mathf.DeltaAngle(foot.fromYaw, toes) * e;
                     foot.lift = high * Mathf.Sin(Mathf.Pow(t, 0.85f) * Mathf.PI);
-                    float push = Mathf.Lerp(38, 50, run) + 22 * run * Ease(0, 0.3f, t);
-                    tilt = walking ? Mathf.Lerp(push, Mathf.Lerp(-18, -2, run) * (1 - crouch), Ease(0.1f, 0.9f, t)) * moving : 16 * Mathf.Sin(t * Mathf.PI);
+                    float push = Mathf.Lerp(PushOff, 54, jog) + 26 * run * Ease(0, 0.3f, t);
+                    tilt = walking ? Mathf.Lerp(push, Mathf.Lerp(-19, -3, jog) * (1 - crouch), Ease(0.1f, 0.88f, t)) * moving : 16 * Mathf.Sin(t * Mathf.PI);
                     if (t >= 1) { foot.up = false; foot.lift = 0; }
                 }
                 else
                 {
                     foot.lift = 0;
-                    foot.at.y = Mathf.Clamp(foot.at.y, Ground(foot.at) - 0.1f, Ground(foot.at) + 0.1f);
+                    foot.at.y = Mathf.Clamp(foot.at.y, Ground(foot.at) - 0.3f, Ground(foot.at) + 0.3f);
                     if (walking)
                     {
                         float q = at / grounded;
-                        tilt = (Mathf.Lerp(-18, -2, run) * (1 - crouch) * (1 - Ease(0, 0.18f, q)) + Mathf.Lerp(38, 50, run) * Ease(0.55f, 1, q)) * moving;
+                        tilt = (Mathf.Lerp(-19, -3, jog) * (1 - crouch) * (1 - Ease(0, 0.17f, q)) + Mathf.Lerp(PushOff, 54, jog) * Ease(0.56f, 1, q)) * moving;
                         // Turns on the ball of the foot when the body turns far away from it.
                         float off = Mathf.DeltaAngle(foot.yaw, toes);
-                        if (Mathf.Abs(off) > 35) foot.yaw += off - Mathf.Sign(off) * 35;
+                        if (Mathf.Abs(off) > 35)
+                        {
+                            float next = foot.yaw + off - Mathf.Sign(off) * 35;
+                            foot.at += ToWorld(foot.yaw, 0, Ball) - ToWorld(next, 0, Ball);
+                            foot.yaw = next;
+                        }
                     }
                     else if (i == 1) tilt = p.heel * 58;
                 }
@@ -288,9 +353,11 @@ namespace ProtectTheKing
             }
         }
 
+        const float PushOff = 46;
+
         float Wrong(in Foot foot, Vector3 home, float toes) => Level(foot.at - home).magnitude / (0.1f * size) + Mathf.Abs(Mathf.DeltaAngle(foot.yaw, toes)) / 40;
         static Vector3 Level(Vector3 v) => new Vector3(v.x, 0, v.z);
-        static void Lift(ref Foot foot, float time) { foot.up = true; foot.from = foot.at; foot.fromYaw = foot.yaw; foot.part = 0; foot.time = time; }
+        static void Lift(ref Foot foot, float time) { foot.up = true; foot.felt = false; foot.from = foot.at; foot.fromYaw = foot.yaw; foot.part = 0; foot.time = time; }
 
         // ---------------------------------------------------------------- Looking
 
@@ -308,7 +375,7 @@ namespace ProtectTheKing
             else
             {
                 if (clock > glanceAt) Glance();
-                to = new Vector2(glanceYaw, glancePitch);
+                to = new Vector2(Mathf.Clamp(glanceYaw * (1 - Mathf.Min(1, Mathf.Abs(behind) / 25)) + behind * 1.1f, -88, 88), glancePitch + 6 * tired * moving + 9 * Mathf.Max(0, -grade));
             }
             to = Vector2.Lerp(to, p.look, p.looking);
             if (fallen > 0) to = Vector2.Lerp(to, new Vector2(28 * flip, 0), Mathf.Min(1, fallen * 2));
@@ -320,6 +387,7 @@ namespace ProtectTheKing
             // The chest comes after the head and not as far.
             float follow = Mathf.Clamp(to.x * Mathf.Lerp(0.45f, 0.3f, moving), -46, 46);
             if (Mathf.Abs(to.x) < 15) follow = 0;
+            follow = Mathf.Clamp(follow + behind * 0.25f, -46, 46);
             chestSpeed += ((follow - chestYaw) * 16 - 8 * chestSpeed) * h;
             chestYaw += chestSpeed * dt;
         }
@@ -327,6 +395,8 @@ namespace ProtectTheKing
         void Glance()
         {
             float r = Next(), wide;
+            if (coachman) { wide = r < 0.45f ? 10 : r < 0.85f ? 45 : 80; glanceAt = clock + Next(0.8f, r < 0.45f ? 4 : 2.2f); }
+            else
             if (wary > 0.5f) { wide = moving > 0.5f ? 60 : 88; glanceAt = clock + (king ? Next(0.35f, 0.9f) : Next(0.7f, 1.9f)); }
             else if (moving > 0.5f)
             {
@@ -355,6 +425,13 @@ namespace ProtectTheKing
             if (act != None || clock < habitAt || fallen > 0) return;
             habitAt = clock + Next(5, 15);
             if (wary > 0.3f || crouch > 0.3f) return;
+            if (coachman && sits)
+            {
+                float what = Next();
+                habitAt = clock + Next(3, 11);
+                if (what < 0.55f) Begin(Flick, Next(0.7f, 1.3f)); else if (what < 0.72f) Begin(OverShoulder, Next(1.6f, 2.6f)); else if (what < 0.86f) Begin(Shoulders, 1.9f); else Begin(NeckRoll, 2.4f);
+                return;
+            }
             bool free = sheathed && !inHand;
             if (walking)
             {
@@ -382,15 +459,16 @@ namespace ProtectTheKing
         Pose Usual()
         {
             var p = new Pose { touchAim = Vector3.forward };
-            float breath = Mathf.Sin(clock * 1.55f), wave = Mathf.Cos(phase * Mathf.PI * 2) * moving, calm = Mathf.Sin(clock * 0.73f) * (1 - moving), W = wary * (1 - 0.35f * run);
-            float reach = Mathf.Lerp(0.16f, 0.23f, run) * own * (king ? 0.8f : enemy ? 1.2f : 1), up = run * 0.2f + moving * 0.03f;
+            float breath = Mathf.Sin(clock * 1.55f), wave = Mathf.Cos(phase * Mathf.PI * 2 - 0.38f) * moving, calm = Mathf.Sin(clock * 0.73f) * (1 - moving), W = wary * (1 - 0.35f * run);
+            float reach = Mathf.Lerp(Mathf.Lerp(0.09f, 0.18f, (speed - 0.6f) / 1.6f), 0.24f, run) * armful * (king ? 0.8f : enemy ? 1.2f : 1) * (1 - 0.3f * tired), up = run * 0.2f + moving * 0.02f;
+            float front = Mathf.Max(0, wave), rear = Mathf.Max(0, -wave);
             p.shrug = breath * 0.004f + 0.012f * wary;
-            p.spine = new Vector3(1.5f + breath * 0.7f + 7 * wary + 21 * crouch + (enemy ? 15 : 0), 0, 0);
+            p.spine = new Vector3(1.5f + stoop + 4 * tired + breath * (0.7f + 0.9f * run) + 7 * wary + 21 * crouch + (enemy ? 15 : 0), 0, 0);
             p.drop = 0.055f * wary + 0.17f * crouch + (enemy ? 0.05f : 0);
 
             // Hanging arms that swing against the legs.
-            var right = new Arm(0.245f - 0.03f * wave, -0.405f + up + 0.05f * wave * wave, 0.04f + wave * reach + run * 0.13f, 0.4f, -0.1f, -1);
-            var left = new Arm(-0.245f - 0.03f * wave, -0.405f + up + 0.05f * wave * wave, 0.04f - wave * reach + run * 0.13f, -0.4f, -0.1f, -1);
+            var right = new Arm(0.245f - 0.045f * front, -0.405f + up + 0.085f * front + 0.02f * rear, 0.04f + wave * reach + run * 0.13f, 0.4f, -0.1f, -1);
+            var left = new Arm(-0.245f + 0.045f * rear, -0.405f + up + 0.085f * rear + 0.02f * front, 0.04f - wave * reach + run * 0.13f, -0.4f, -0.1f, -1);
             right.hand.x += calm * 0.006f; left.hand.z += calm * 0.012f;
 
             if (king)
@@ -469,6 +547,15 @@ namespace ProtectTheKing
                     left.To(new Arm(-0.26f, -0.15f, 0.25f, -0.8f, -0.8f, -0.3f, 0.02f, 1, 0.02f), 1);
                     left.To(new Arm(-0.2f, -0.06f + 0.012f * wave, 0.27f, -0.8f, -0.8f, -0.3f, 0.04f, 1, 0.1f + 0.02f * wave), Mathf.Max(moving, W));
                 }
+            }
+            if (coachman && sits)
+            {
+                // Both fists before him, never quite level; they give with the mouths of the horses and with the jolts of the road.
+                float level = Mathf.Min(1, velocity.magnitude * 0.6f), pull = Mathf.Sin(clock * 5.3f) * 0.012f * level, play = (Mathf.PerlinNoise(clock * 0.5f, seed) - 0.5f) * 0.09f;
+                right = new Arm(0.115f, -0.23f + pull + play, 0.31f - pull, 0.7f, -0.9f, -0.5f, -0.05f, -0.16f, 1);
+                left = new Arm(-0.12f, -0.245f - pull * 0.7f - play * 0.6f, 0.33f + pull, -0.7f, -0.9f, -0.5f, 0.05f, -0.16f, 1);
+                p.spine += new Vector3(8 + 2.5f * (Mathf.PerlinNoise(clock * 1.9f, seed) - 0.5f) * 2 * level, 0, 5 * (Mathf.PerlinNoise(seed, clock * 1.3f) - 0.5f) * level);
+                p.shrug += 0.008f;
             }
             p.right = right;
             p.left = left;
@@ -638,6 +725,15 @@ namespace ProtectTheKing
                     p.neck.z += 11 * flip * k;
                     p.spine.x += 5 * k;
                     break;
+                case Flick: // the reins snap on the backs of the horses, once or twice
+                    s = Mathf.Sin(Mathf.Clamp01(t / l) * Mathf.PI * (l > 1 ? 4 : 2));
+                    p.right.hand += new Vector3(0, 0.11f * s, 0.05f * s) * k;
+                    p.left.hand += new Vector3(0, 0.09f * s, 0.04f * s) * k;
+                    p.right.aim.y += 0.5f * s * k; p.left.aim.y += 0.5f * s * k;
+                    p.spine.x += 4 * s * k;
+                    p.look = new Vector2(6 * flip, 10);
+                    p.looking = 0.8f * k;
+                    break;
                 case Stamp:
                     s = Mathf.Abs(Mathf.Sin(t / l * Mathf.PI * 3));
                     if (!walking && s > 0.5f) { ref var foot = ref feet[(int)(t / l * 3) % 2]; if (!foot.up && !feet[1 - (int)(t / l * 3) % 2].up) Lift(ref foot, 0.3f); }
@@ -748,12 +844,15 @@ namespace ProtectTheKing
             float round = phase * Mathf.PI * 2, forth = Mathf.Cos(round) * moving, over = Mathf.Cos(round - grounded * Mathf.PI) * moving, bob = Mathf.Cos(2 * round - grounded * Mathf.PI * 2) * moving;
             float stand = (1 - moving) * (1 - wary) * weight, dignity = king ? 0.55f : 1;
             Vector3 push = ToBody(velocity - slow);
-            float lean = Mathf.Clamp(push.z * 5.5f, -11, 13) + (run * 7 + speed * 0.5f) * dignity, tip = Mathf.Clamp(-turning * speed * 0.028f, -9, 9) - Mathf.Clamp(push.x * 3, -6, 6);
-            float pelvisYaw = 8 * forth * dignity, roll = -4.5f * over * own + 4 * stand, swayX = -0.026f * over * (1 - 0.5f * run) + 0.045f * stand;
+            float limp = Lame * Mathf.Cos(round - grounded * Mathf.PI + bad * Mathf.PI) * moving; // 1: he stands on the bad leg
+            float lean = Mathf.Clamp(push.z * 5.5f, -11, 13) + (run * 7 + jog * 2 + speed * 0.5f) * dignity + (grade > 0 ? 30 : 14) * grade + 3 * Lame, tip = Mathf.Clamp(-turning * speed * 0.028f, -9, 9) - Mathf.Clamp(push.x * 3, -6, 6);
+            float pelvisYaw = (5 + 1.9f * Mathf.Min(speed, 3)) * forth * dignity, roll = -4.6f * over * rolling + 4 * stand + limp * (bad * 2 - 1) * -5, swayX = -0.026f * over * rolling * (1 - 0.6f * jog) + 0.045f * stand;
 
             hipsTurn = Quaternion.Euler(lean * 0.4f + p.spine.x * 0.35f, pelvisYaw + chestYaw * 0.35f + p.spine.y * 0.35f, roll + tip * 0.5f);
-            chestTurn = Quaternion.Euler(lean + p.spine.x, chestYaw + p.spine.y - 9 * forth * own * dignity, tip - roll * 0.7f + p.spine.z);
-            float high = StandHigh - moving * (0.02f + 0.015f * run) + bob * Mathf.Lerp(0.016f, -0.032f, run) * own - p.drop;
+            chestTurn = Quaternion.Euler(lean + p.spine.x, chestYaw + p.spine.y - (5 + 1.6f * Mathf.Min(speed, 4)) * Mathf.Cos(round - 0.2f) * moving * armful * dignity, tip - roll * 0.7f + p.spine.z - limp * (bad * 2 - 1) * 4);
+            float high = StandHigh - moving * (0.02f + 0.015f * run) + bob * Mathf.Lerp(0.017f, -0.036f, jog) * bounce - p.drop - 0.03f * Mathf.Max(0, limp) - 0.09f * Mathf.Max(0, -grade) - 0.012f * Mathf.Clamp(-push.z, 0, 3);
+            floor = Mathf.Lerp(floor, Mathf.Clamp((feet[0].height + feet[1].height) / 2 - last.y, -0.25f, 0.25f) / size, Follow(8, dt));
+            high += floor * (1 - fallen);
             hips = new Vector3(swayX + p.shift.x - tip * 0.004f, high, p.shift.z + (lean - p.spine.x * 0.45f) * 0.0045f);
             var headTurn = Quaternion.Euler(gazePitch + p.neck.x + 2, gazeYaw + p.neck.y, tip * 0.4f + p.neck.z);
 
@@ -761,8 +860,10 @@ namespace ProtectTheKing
             Ankle(0, out var ankleL, out var footL);
             Ankle(1, out var ankleR, out var footR);
             float low = Mathf.Min(feet[0].up ? 9 : Highest(ankleL, -1), feet[1].up ? 9 : Highest(ankleR, 1));
-            stretch = Mathf.Lerp(stretch, Mathf.Max(0, hips.y - low), Follow(24, dt));
+            float need = Mathf.Max(0, hips.y - low);
+            stretch = Mathf.Lerp(stretch, need, Follow(need > stretch ? 45 : 16, dt));
             hips.y -= stretch;
+            if (fallen <= 0 && !sits) { Reach(0, ref ankleL, ref footL); Reach(1, ref ankleR, ref footR); }
             if (sits) Seated(p, out ankleL, out footL, out ankleR, out footR);
 
             Vector3 knee = Vector3.forward;
@@ -788,10 +889,10 @@ namespace ProtectTheKing
         /// Hips on the seat, feet in the stirrups or on the floor before the bench.
         void Seated(in Pose p, out Vector3 ankleL, out Quaternion footL, out Vector3 ankleR, out Quaternion footR)
         {
-            hips = seat + new Vector3(p.shift.x * 0.5f, 0.1f - p.drop * 0.15f, p.shift.z * 0.5f);
-            hipsTurn = Quaternion.Euler(-4, hipsTurn.eulerAngles.y, 0);
+            hips = place + tilt * new Vector3(p.shift.x * 0.5f, 0.1f - p.drop * 0.15f, p.shift.z * 0.5f);
+            hipsTurn = Quaternion.SlerpUnclamped(Quaternion.identity, tilt, 0.7f) * Quaternion.Euler(-4, hipsTurn.eulerAngles.y, 0);
             float wide = astride ? 0.37f : 0.13f, down = astride ? -0.6f : -0.36f, before = astride ? 0.12f : 0.42f;
-            ankleL = seat + new Vector3(-wide, down, before); ankleR = seat + new Vector3(wide, down, before + (astride ? 0 : -0.06f));
+            ankleL = place + tilt * new Vector3(-wide, down, before); ankleR = place + tilt * new Vector3(wide, down, before + (astride ? 0 : -0.06f));
             footL = Quaternion.Euler(astride ? -8 : 0, astride ? -16 : -9, 0); footR = Quaternion.Euler(astride ? -8 : 0, astride ? 16 : 9, 0);
         }
 
@@ -805,8 +906,20 @@ namespace ProtectTheKing
             var level = Quaternion.Euler(0, side, 0);
             Vector3 pivot = new Vector3(0, 0, foot.pitch > 0 ? 0.115f : -0.05f);
             float rise = Mathf.Atan2(slope.x * sin + slope.y * cos, 1) * Mathf.Rad2Deg;
+            var ground = level * Quaternion.Euler(-rise, 0, 0);
             turn = level * Quaternion.Euler(foot.pitch - rise, 0, 0);
-            ankle = at + level * pivot + turn * (new Vector3(0, Bone.Ankle, 0) - pivot);
+            ankle = at + ground * pivot + turn * (new Vector3(0, Bone.Ankle, 0) - pivot);
+        }
+
+        /// A leg that is stretched behind him lifts its heel a little more, instead of dragging the foot along.
+        void Reach(int i, ref Vector3 ankle, ref Quaternion turn)
+        {
+            ref var foot = ref feet[i];
+            if (foot.up || ankle.z > hips.z) return;
+            float over = hips.y - Highest(ankle, i * 2 - 1) + 0.004f;
+            if (over <= 0) return;
+            foot.pitch = Mathf.Min(foot.pitch + Mathf.Min(over * 560, 30), 78);
+            Ankle(i, out ankle, out turn);
         }
 
         /// The greatest height of the hips from which a leg still reaches its ankle.
@@ -830,7 +943,7 @@ namespace ProtectTheKing
         }
 
         /// Bends a limb of two parts so that its end reaches a place, its middle towards the hint. Front: 1 for knees, -1 for elbows.
-        static void Limb(Vector3 from, Vector3 to, float a, float b, Vector3 hint, float front, out Quaternion upper, out Quaternion lower, out Vector3 middle, out Vector3 end)
+        internal static void Limb(Vector3 from, Vector3 to, float a, float b, Vector3 hint, float front, out Quaternion upper, out Quaternion lower, out Vector3 middle, out Vector3 end)
         {
             Vector3 way = to - from;
             float far = way.magnitude;
@@ -931,7 +1044,7 @@ namespace ProtectTheKing
             if (outer || banner)
             {
                 float above = outer ? 0.96f : 1.09f;
-                bool stands = !walking && moving < 0.12f && wary < 0.05f && fallen <= 0 && mix <= 0 && (act == None || act >= OverShoulder && act != Thump && act != ShiftGrip);
+                bool stands = !walking && !steps && Mathf.Abs(behind) < 12 && moving < 0.12f && wary < 0.05f && fallen <= 0 && mix <= 0 && (act == None || act >= OverShoulder && act != Thump && act != ShiftGrip);
                 ref Vector3 hand = ref handR; ref Vector3 aim = ref aimR;
                 if (!outer) { hand = ref handL; aim = ref aimL; }
                 if (stands && !planted) { Vector3 foot = hand - aim.normalized * above; foot.y = 0; butt = last + ToWorld(foot.x, foot.z); pinned = 0; }
@@ -941,7 +1054,7 @@ namespace ProtectTheKing
                     pinned = Mathf.Min(1, pinned + dt * 4);
                     Vector3 foot = ToBody(butt - last), pole = hand - foot;
                     pole = pole.sqrMagnitude > 0.01f ? pole.normalized : Vector3.up;
-                    if (pole.y < 0.85f) planted = false; // he has turned away from it: sets it down anew
+                    if (pole.y < 0.93f) planted = false; // he has turned away from it: sets it down anew
                     aim = Vector3.Lerp(aim, pole, pinned);
                     hand = Vector3.Lerp(hand, foot + pole * above, pinned);
                 }

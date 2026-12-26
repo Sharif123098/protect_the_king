@@ -37,7 +37,92 @@ public class MistField : MonoBehaviour
         fades = null;
     }
 
+    // ---- The fog among the treetops
+
+    Material veil;
+    static Mesh dome;
+
+    /// A low dome over the camera: everything from a little above eye height up to straight overhead.
+    static Mesh Dome()
+    {
+        const int sides = 12;
+        var points = new Vector3[sides + 1];
+        var tris = new int[sides * 3];
+        points[0] = new Vector3(0, 2, 0);
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i * Mathf.PI * 2 / sides;
+            points[i + 1] = new Vector3(Mathf.Cos(a) * 3, 0.12f, Mathf.Sin(a) * 3);
+            tris[i * 3] = 0; tris[i * 3 + 1] = i + 1; tris[i * 3 + 2] = (i + 1) % sides + 1;
+        }
+        return new Mesh { name = "Veil", vertices = points, triangles = tris, hideFlags = HideFlags.HideAndDontSave };
+    }
+
+    void Overhead(Vector3 eye, Camera only)
+    {
+        if (veil == null)
+        {
+            var shader = Resources.Load<Shader>("Veil"); // there, so that a finished game has it too
+            if (shader == null) return;
+            veil = new Material(shader) { name = "Veil", hideFlags = HideFlags.HideAndDontSave };
+        }
+        if (dome == null) dome = Dome();
+        var settings = new RenderParams(veil) { layer = gameObject.layer, camera = only, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = new Bounds(eye, Vector3.one * 8) };
+        Graphics.RenderMesh(settings, dome, 0, Matrix4x4.identity);
+    }
+
+    // ---- Breath in the cold
+
+    struct Breath { public Vector3 at, way; public float age, life, size, seed; public Color light; }
+    static readonly Breath[] breaths = new Breath[28];
+    static int newest;
+    static float lastBreath = -9;
+    readonly Matrix4x4[] clouds = new Matrix4x4[28];
+    Material breathing;
+
+    /// A small cloud of breath. Call it only for people and animals near the camera.
+    public static void Puff(Vector3 at, Vector3 way, float size)
+    {
+        newest = (newest + 1) % breaths.Length;
+        var light = Color.black;
+        if (NightLights.Instance != null) NightLights.Instance.Warm(at, 1, ref light);
+        breaths[newest] = new Breath { at = at, way = way, life = Random.Range(0.9f, 1.5f), size = size * Random.Range(0.8f, 1.25f), seed = Random.value, light = light * 0.05f };
+        lastBreath = Time.time;
+    }
+
+    void Breathe(Vector3 eye, float dt)
+    {
+        if (Time.time > lastBreath + 2) return;
+        if (breathing == null)
+        {
+            breathing = new Material(material) { name = "Breath" };
+            breathing.SetFloat("_Near", 0.35f);
+            breathing.SetFloat("_Soft", 9);
+        }
+        int n = 0;
+        var wind = new Vector3(FogWeather.Wind.x, 0.35f, FogWeather.Wind.y) * 0.22f;
+        for (int i = 0; i < breaths.Length; i++)
+        {
+            ref var b = ref breaths[i];
+            if (b.life <= 0 || (b.age += dt) > b.life) { b.life = 0; continue; }
+            float t = b.age / b.life;
+            b.way = Vector3.Lerp(b.way, wind, 1 - Mathf.Exp(-3.2f * dt));
+            b.at += b.way * dt;
+            var m = Matrix4x4.zero;
+            m.m00 = b.size * (0.35f + 1.1f * Mathf.Sqrt(t));
+            m.m10 = b.seed;
+            m.m11 = 1.5f * Mathf.Min(1, t * 7) * (1 - t) * (1 - t);
+            var light = RenderSettings.fogColor.linear * 5 + b.light;
+            m.m02 = light.r; m.m12 = light.g; m.m22 = 1 + light.b;
+            m.m03 = b.at.x; m.m13 = b.at.y; m.m23 = b.at.z; m.m33 = 1;
+            clouds[n++] = m;
+        }
+        if (n == 0) return;
+        Graphics.RenderMeshInstanced(new RenderParams(breathing) { layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = new Bounds(eye, Vector3.one * 60) }, quad, 0, clouds, n);
+    }
+
     void OnEnable() { nextSearch = 0; }
+    void OnDestroy() { if (breathing != null) Destroy(breathing); if (veil != null) Destroy(veil); }
 
     void LateUpdate()
     {
@@ -51,6 +136,8 @@ public class MistField : MonoBehaviour
         }
         Collect(eye, Time.deltaTime, Time.time);
         Show(eye, null);
+        Overhead(eye, view);
+        Breathe(eye, Time.deltaTime);
     }
 
     /// For the editor's test pictures: the mist as it would hang around a camera.
@@ -62,6 +149,8 @@ public class MistField : MonoBehaviour
         for (int i = 0; i < Roamers; i++) hollows[i] = Hollow(Roam(i, eye, out _));
         Collect(eye, secondsToFade, time);
         Show(eye, camera);
+        Overhead(eye, camera);
+        Breathe(eye, 0);
     }
 
     bool Ready()

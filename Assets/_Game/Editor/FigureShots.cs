@@ -90,14 +90,16 @@ namespace ProtectTheKing.EditorTools
             figure.Sit(CartBody.KingSeat, false);
             if (i == 5) figure.SetStance(Stance.Crouched);
             for (float t = 0; t < 1.5f; t += Dt) figure.Rehearse(Dt);
-            float turn = new[] { 215f, 90, 20, 150, 300, 200 }[i];
+            float turn = new[] { 215f, 90, 20, 150, 0, 0 }[i];
             var way = Quaternion.Euler(0, turn, 0) * Vector3.forward;
-            bool near = i >= 4;
-            var at = new Vector3(0, near ? 1.4f : 1.1f, near ? -0.3f : 1.1f);
-            eye.fieldOfView = near ? 30 : 40;
-            eye.transform.position = at - way * (near ? 4.4f : 7.4f) + Vector3.up * 1.5f;
+            var at = new Vector3(0, 1.5f, 1.2f);
+            eye.fieldOfView = 46;
+            eye.transform.position = at - way * 10.5f + Vector3.up * 1.6f;
             eye.transform.LookAt(at);
-            if (i == 3) { eye.transform.SetPositionAndRotation(CartBody.GuestSeat + Vector3.up * 0.74f, Quaternion.Euler(8, -12, 0)); eye.fieldOfView = 70; }
+            // From the bench, inside the cabin, and from the balcony.
+            if (i == 3) { eye.transform.SetPositionAndRotation(CartBody.GuestSeat + Vector3.up * 0.76f, Quaternion.Euler(10, -4, 0)); eye.fieldOfView = 68; }
+            if (i == 4) { eye.transform.SetPositionAndRotation(new Vector3(0.6f, CartBody.Floor + 1.7f, 0.85f), Quaternion.Euler(20, 222, 0)); eye.fieldOfView = 72; }
+            if (i == 5) { eye.transform.SetPositionAndRotation(new Vector3(0.4f, CartBody.Floor + 1.7f, -2.4f), Quaternion.Euler(12, 0, 0)); eye.fieldOfView = 68; }
             return null;
         });
 

@@ -20,7 +20,73 @@ namespace ProtectTheKing
                 case Noise.Hoof: Hoof(v); break;
                 case Noise.CartRoll: CartRoll(v, version); break;
                 case Noise.Thunder: Thunder(v, version); break;
+                case Noise.Crunch: Crunch(v); break;
+                case Noise.Slash: Slash(v); break;
+                case Noise.Gnaw: Gnaw(v); break;
+                case Noise.Snore: Snore(v, version); break;
+                case Noise.Scrape: Scrape(v); break;
             }
+        }
+
+        // ---------------------------------------------------------------- Blows that tell, and what is heard from a lair
+
+        /// A skull, or a bone.
+        void Crunch(float v)
+        {
+            Crack(0, 0.9f, 760 * v);
+            Crack(Dice(0.02f, 0.035f), 0.5f, 1150 * v);
+            Thud(0, 1, 210 * v, 70, 0.05f, 0.8f);
+            Ticks(0.01f, 0.18f, 0.5f, new Line(0, 170, 0.18f, 25), 700, 2600, 0.005f, 0.6f);
+            Finish(0.38f);
+        }
+
+        /// A long cut that goes home.
+        void Slash(float v)
+        {
+            Air(0, 0.3f, 0.8f, new Line(0, 3600 * v, 0.08f, 2100, 0.3f, 480), 1.6f, new Line(0, 0, 0.015f, 1, 0.12f, 0.5f, 0.3f, 0), 0.5f, 70);
+            Thud(0.012f, 0.9f, 150 * v, 58, 0.07f, 0.8f);
+            Ticks(0.02f, 0.26f, 0.5f, new Line(0, 230, 0.26f, 20), 420, 1900, 0.007f, 0.65f);
+            Finish(0.38f);
+        }
+
+        /// Teeth on a bone, tearing and smacking.
+        void Gnaw(float v)
+        {
+            float t = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                float l = Dice(0.13f, 0.22f);
+                Ticks(t, l, 0.6f, new Line(0, 60, l * 0.6f, 150, l, 20), 420 * v, 1700 * v, 0.008f, 0.5f);
+                Air(t, l, 0.3f, new Line(0, 500 * v, l, 1300 * v), 1.6f, new Line(0, 0, l * 0.5f, 1, l, 0), 0.6f, 30);
+                if (i % 2 == 0) Tick(t + l * 0.6f, 0.5f, 1500 * v, 0.006f, 0.5f);
+                t += l + Dice(0.08f, 0.24f);
+            }
+            Finish(0.3f);
+        }
+
+        /// It sleeps. In, and rattling out.
+        void Snore(float v, int version)
+        {
+            float l = Dice(1, 1.3f), hz = version == 1 ? 52 : 40;
+            Air(0, l, 0.5f, new Line(0, 380 * v, l, 900 * v), 1.2f, new Line(0, 0, l * 0.6f, 1, l, 0), 0.7f, 19);
+            Throat(l * 1.1f, l * 1.2f, 0.7f, new Voice { Size = 1.15f * v, Rough = 0.25f, Breath = 0.9f, Drive = 1.6f, Growl = 0.6f, GrowlRate = 21 },
+                new Line(0, hz * v, l * 0.5f, hz * 1.2f * v, l * 1.2f, hz * 0.8f), new Line(0, 0.2f, l * 0.5f, 0.35f, l * 1.2f, 0.1f), new Line(0, 0, l * 0.3f, 1, l * 1.2f, 0));
+            Finish(0.24f);
+        }
+
+        /// Claws in the earth.
+        void Scrape(float v)
+        {
+            float t = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                float l = Dice(0.16f, 0.24f);
+                Air(t, l, 0.8f, new Line(0, 900 * v, l * 0.6f, 2100 * v, l, 700), 1, new Line(0, 0, l * 0.4f, 1, l, 0), 0.8f, 55);
+                Ticks(t + 0.03f, l, 0.35f, new Line(0, 140, l, 40), 700, 2800, 0.004f, 0.6f);
+                Thud(t + l * 0.8f, 0.25f, 120, 70, 0.04f, 0.5f);
+                t += l + Dice(0.1f, 0.2f);
+            }
+            Finish(0.26f);
         }
 
         // ---------------------------------------------------------------- Zombie: lungs full of earth and water

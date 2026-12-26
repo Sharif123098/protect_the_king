@@ -6,9 +6,10 @@ namespace ProtectTheKing
 {
     public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight, Shoot, Reload }
     public enum Stance { Easy, Wary, Crouched }
-    public enum Role { King, Guard, Enemy, Dummy }
+    public enum Role { King, Guard, Enemy, Dummy, Coachman }
 
     /// The visible body of a character. FigureBody draws it, FigureMotion moves it; others only talk to this class.
+    [DefaultExecutionOrder(70)] // after everybody has walked, and after cart and horses
     public sealed class Figure : MonoBehaviour
     {
         const float FarAway = 60, HalfRate = 25, Rough = 11; // metres from the eye
@@ -31,6 +32,10 @@ namespace ProtectTheKing
         float gestureTime, fallen, lying, waited;
         Vector3 seat;
         bool looks, playing, dead, settled, rough, sits, astride;
+        Horse mount;
+        Life life;
+        float nextBreath;
+        int posed; // the frame in which he was moved last
         int turn;
 
         /// Call before Build.
@@ -72,11 +77,28 @@ namespace ProtectTheKing
             sits = true;
             this.seat = seat;
             this.astride = astride;
-            if (motion != null) motion.Sit(seat, astride);
+            if (astride && mount == null) mount = GetComponentInChildren<Horse>();
+            if (motion != null) motion.Sit(seat, astride, Back);
         }
+
+        /// Riders turn and tilt with their horse.
+        Quaternion Back => astride && mount != null ? mount.SeatTurn : Quaternion.identity;
 
         /// Stands on his own feet again.
         public void GetUp() { sits = false; if (motion != null) motion.GetUp(); }
+
+        /// Where a fist is in the world, for reins and the like.
+        public Vector3 Hand(bool right) => bones == null || bones.Length <= Bone.HandR ? transform.position + Vector3.up : bones[right ? Bone.HandR : Bone.HandL].TransformPoint(0, -Bone.Grip, 0);
+
+        /// Where the ball of a foot (0 left, 1 right) really is while it stands on the ground. For checks: it must not slide.
+        public bool Stands(int foot, out Vector3 place)
+        {
+            place = bones[foot == 0 ? Bone.FootL : Bone.FootR].TransformPoint(0, -Bone.Ankle, FigureMotion.Ball);
+            return motion != null && !sits && !dead && (posed == Time.frameCount || !Application.isPlaying) && motion.Stands(foot);
+        }
+
+        /// What his legs are doing, for checks.
+        public string State() => motion == null ? "" : motion.State;
 
         /// Kept for the walkers. The body reads how it really moves from its transform.
         public void SetSpeed(float speed) { }
@@ -153,10 +175,11 @@ namespace ProtectTheKing
         {
             if (motion != null || frame == null || role == Role.Dummy) return;
             motion = new FigureMotion(transform, frame, bones, flame, role, duty, variant) { LooksAt = looks, Target = target, Stance = stance };
-            if (sits) motion.Sit(seat, astride);
+            if (sits) motion.Sit(seat, astride, Back);
+            life = GetComponent<Life>();
         }
 
-        void Update()
+        void LateUpdate()
         {
             if (frame == null || settled) return;
             float dt = Time.deltaTime;
@@ -169,9 +192,24 @@ namespace ProtectTheKing
             if (away > FarAway) { motion.Skip(waited); waited = 0; return; }
             if (away > (rough ? Rough - 1.5f : Rough) != rough) skin.sharedMesh = (rough = !rough) ? far : near;
             if (away > HalfRate && ((Time.frameCount + turn) & 1) == 0) return;
+            motion.Feels = away < 13;
+            motion.Lame = life == null || sits ? 0 : Mathf.InverseLerp(0.45f, 0.1f, life.Share);
+            if (sits && astride && mount != null && !mount.Away) motion.Sit(mount.Seat, true, mount.SeatTurn);
+            posed = Time.frameCount;
             motion.Step(Mathf.Min(waited, 0.1f), fallen, lying);
+            if (away < 9 && role != Role.Enemy && Time.time > nextBreath) Breathe();
             waited = 0;
             settled = dead && fallen >= 1;
+        }
+
+        /// His breath can be seen in the cold.
+        void Breathe()
+        {
+            bool first = nextBreath == 0;
+            nextBreath = Time.time + (motion.Strained ? Random.Range(1.1f, 1.7f) : Random.Range(2.6f, 4.2f));
+            if (first || dead) return;
+            var head = bones[Bone.Head];
+            MistField.Puff(head.TransformPoint(0, 0.045f, 0.16f), head.TransformDirection(0, -0.15f, 1) * 0.5f + motion.Velocity, 0.2f);
         }
 
         /// Distance from the eye, or endless while nobody can see him.
@@ -279,8 +317,8 @@ namespace ProtectTheKing
             if (role == Role.Dummy) { body = Dress(frame.gameObject, Drawn("Dummy", 0, true), palette[0]); return; }
 
             bool guard = role == Role.Guard;
-            int man = guard ? variant % 11 : role == Role.Enemy ? variant % 2 : 0;
-            string kind = guard ? "Guard " + duty + " " + (man + 1) : role == Role.Enemy ? "Enemy " + (man + 1) : "King";
+            int man = guard ? variant % 11 : role == Role.Enemy ? variant % 2 : role == Role.Coachman ? 9 : 0;
+            string kind = guard ? "Guard " + duty + " " + (man + 1) : role == Role.Enemy ? "Enemy " + (man + 1) : role == Role.Coachman ? "Coachman" : "King";
             frame.localScale = Vector3.one * (role == Role.King ? 1.04f : guard ? 0.97f + variant * 5 % 6 * 0.012f : 1.03f);
             near = Drawn(kind, man, true);
             far = Drawn(kind + " Far", man, false);

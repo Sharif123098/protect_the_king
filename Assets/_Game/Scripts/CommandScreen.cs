@@ -53,12 +53,20 @@ namespace ProtectTheKing
         float ownUntil, endedAt = -1, lifeAt = -1, ownAt = -1, helpedAt = -1, wokeAt;
 
         static CommandScreen instance;
+        const float MoreBar = 110;
         Text arms;
+        Image more; // how near the next arrow or shot is
+        float moreAt;
         CanvasGroup armsFade;
         Weapon armsOf;
         int armsLeft = -1;
         float armsUntil;
         string asked;
+        Text deed, rank;
+        Image rankBar;
+        CanvasGroup deedFade, rankFade;
+        float deedUntil, rankUntil, rankAt = -1;
+        int deedPoints;
 
         /// A few words in the middle of the screen.
         public static void Say(string words) { if (instance != null) instance.OnSaid(words); }
@@ -100,6 +108,8 @@ namespace ProtectTheKing
             Guard.GivenUp += OnLost;
             Journey.Rested += OnRested;
             Journey.Ended += OnEnded;
+            Renown.Earned += OnEarned;
+            Renown.Rose += OnRose;
             dirty = true;
         }
 
@@ -122,6 +132,8 @@ namespace ProtectTheKing
             Guard.GivenUp -= OnLost;
             Journey.Rested -= OnRested;
             Journey.Ended -= OnEnded;
+            Renown.Earned -= OnEarned;
+            Renown.Rose -= OnRose;
         }
 
         void OnDestroy()
@@ -137,6 +149,24 @@ namespace ProtectTheKing
         void OnDown(Guard guard) { dirty = true; OnSaid(guard.Title + " has fallen"); }
         void OnUp(Guard guard) { dirty = true; OnSaid(guard.Title + " stands again"); }
         void OnLost(Guard guard) { dirty = true; OnSaid(guard.Title + " is lost"); }
+        /// Deeds in quick succession add up on the screen.
+        void OnEarned(int points, string why)
+        {
+            float now = Time.unscaledTime;
+            deedPoints = now < deedUntil - 0.8f ? deedPoints + points : points;
+            deed.text = why + "  +" + deedPoints + (Renown.Streak > 1 ? "\n" + Renown.Streak + " in a row" : "");
+            deedUntil = now + 2.6f;
+            rankUntil = now + 5;
+            rank.text = Renown.Title;
+        }
+
+        void OnRose(int to)
+        {
+            OnSaid("The men call you " + Renown.Title + " now. You strike harder.");
+            rankAt = -1;
+            Sounds.Play(Noise.Horn, 0.35f);
+        }
+
         void OnRested() => OnSaid("Resting place reached. Everyone regains his strength.");
 
         void OnSaid(string words)
@@ -168,6 +198,9 @@ namespace ProtectTheKing
             ShowWheel(commander);
 
             Fade(saidFade, (saidUntil - now) / 0.6f);
+            Fade(deedFade, (deedUntil - now) / 0.7f);
+            Fade(rankFade, (rankUntil - now) / 1.2f);
+            if (rankFade.alpha > 0) Fill(rankBar, Renown.ToNext, OwnBar, ref rankAt);
             if (Input.GetKeyDown(KeyCode.F1)) hintsUntil = hintsUntil > now + 1 ? now + 0.3f : now + HintTime;
             Fade(hintFade, (hintsUntil - now) / 1.5f);
             if (hints.enabled != hintFade.alpha > 0) hints.enabled = !hints.enabled;
@@ -311,8 +344,9 @@ namespace ProtectTheKing
             if (turn != 0) arc.rectTransform.localRotation = Quaternion.Euler(0, 0, 14 - turn);
 
             var near = Rescue.Instance != null ? Rescue.Instance.Near : null;
-            bool cart = near == null && Cart.Instance != null && (Cart.Instance.CanSit || Cart.Instance.CanPush), push = cart && Cart.Instance.CanPush;
-            string ask = near != null ? near == beside ? asked : "Hold E to help " + near.Title + " up" : push ? "Hold E to push the cart free" : cart ? "E: sit down beside the king" : asked;
+            var carriage = Cart.Instance;
+            bool push = near == null && carriage != null && carriage.CanPush, cart = push || near == null && carriage != null && carriage.Prompt != null;
+            string ask = near != null ? near == beside ? asked : "Hold E to help " + near.Title + " up" : push ? "Hold E to push the carriage free" : cart ? carriage.Prompt : asked;
             if (ask != asked) helpText.text = asked = ask;
             if ((near != null || cart) && helpBar.activeSelf != (near != null || push)) helpBar.SetActive(near != null || push);
             beside = near;
@@ -339,6 +373,7 @@ namespace ProtectTheKing
                 }
             }
             Fade(armsFade, (armsUntil - now) / 0.5f);
+            if (a.Weapon != Weapon.Sword) Fill(more, a.Weapon == Weapon.Bow ? a.NextArrow : a.NextShot, MoreBar, ref moreAt);
         }
 
         void OnEnded(Outcome how)
@@ -353,6 +388,7 @@ namespace ProtectTheKing
                 foreach (var row in rows) men += row.Men;
                 endTitle.text = "The king has reached his throne";
                 endReason.text = Guard.All.Count == men ? "All of his guards came home with him." : Guard.All.Count + " of " + men + " guards came home with him.";
+                endReason.text += "   " + Renown.Title + ", " + Renown.Points + " renown.";
                 endKey.text = "Enter:  set out once more";
                 return;
             }
@@ -360,6 +396,7 @@ namespace ProtectTheKing
             endTitle.text = kings ? "The king is dead" : "You have fallen";
             float left = king != null && RoyalPath.Instance != null ? (RoyalPath.Instance.Count - king.PathIndex) * 0.002f : 0;
             endReason.text = (kings ? "He died " : "The king is left without his commander, ") + left.ToString("0.0", CultureInfo.InvariantCulture) + " km from his throne.";
+            endReason.text += "   " + Renown.Title + ", " + Renown.Points + " renown.";
             endKey.text = Journey.Resting > 0 ? "Enter:  try again from the last resting place" : "Enter:  try again";
         }
 
@@ -472,9 +509,9 @@ namespace ProtectTheKing
             Label("Name", mine.transform, Top, new Vector2(0, -3), new Vector2(OwnBar, 16), 12, TextAnchor.MiddleCenter, Dim).text = "Commander";
             ownLife = Track(mine.transform, new Vector2(0, -23), OwnBar, Blood);
 
-            var lift = Box("Help", fight.transform, Middle, new Vector2(0, -112), new Vector2(300, 46), new Color(Night.r, Night.g, Night.b, 0.78f));
+            var lift = Box("Help", fight.transform, Middle, new Vector2(0, -112), new Vector2(470, 46), new Color(Night.r, Night.g, Night.b, 0.78f));
             helpFade = lift.gameObject.AddComponent<CanvasGroup>();
-            helpText = Label("Words", lift.transform, Top, new Vector2(0, -6), new Vector2(290, 24), 17, TextAnchor.MiddleCenter, Gold);
+            helpText = Label("Words", lift.transform, Top, new Vector2(0, -6), new Vector2(460, 24), 17, TextAnchor.MiddleCenter, Gold);
             helpBar = new GameObject("Bar", typeof(RectTransform));
             var place = (RectTransform)helpBar.transform;
             place.SetParent(lift.transform, false);
@@ -486,6 +523,7 @@ namespace ProtectTheKing
             var box = Box("Arms", fight.transform, new Vector2(1, 0), new Vector2(-16, 16), new Vector2(150, 30), Night);
             armsFade = box.gameObject.AddComponent<CanvasGroup>();
             arms = Label("Left", box.transform, Middle, Vector2.zero, new Vector2(140, 28), 16, TextAnchor.MiddleCenter, Bone);
+            more = Track(box.transform, new Vector2(0, -25), MoreBar, Gold);
 
             arc = Box("Danger", fight.transform, Middle, Vector2.zero, new Vector2(500, 500), Danger, arcShape);
             arc.type = Image.Type.Filled;
@@ -530,16 +568,25 @@ namespace ProtectTheKing
             said.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
             saidFade = said.gameObject.AddComponent<CanvasGroup>();
             saidFade.alpha = 0;
+            // Deeds beside the middle, rank at the bottom.
+            deed = Label("Deed", live.transform, Middle, new Vector2(250, -40), new Vector2(300, 50), 18, TextAnchor.MiddleLeft, Gold);
+            deed.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
+            deedFade = deed.gameObject.AddComponent<CanvasGroup>();
+            var honour = Box("Renown", live.transform, Bottom, new Vector2(0, 58), new Vector2(OwnBar + 24, 32), Night);
+            rankFade = honour.gameObject.AddComponent<CanvasGroup>();
+            rank = Label("Rank", honour.transform, Top, new Vector2(0, -3), new Vector2(OwnBar + 20, 16), 12, TextAnchor.MiddleCenter, Gold);
+            rankBar = Track(honour.transform, new Vector2(0, -23), OwnBar, Gold);
+            deedFade.alpha = rankFade.alpha = 0;
         }
 
         void BuildHints()
         {
-            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -12), new Vector2(326, 330), Night); // the commander's sword is in the lower corner
+            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -12), new Vector2(326, 352), Night); // the commander's sword is in the lower corner
             hintFade = panel.gameObject.AddComponent<CanvasGroup>();
-            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 318), 14, TextAnchor.MiddleLeft, Gold).text =
-                "Left mouse\nRight mouse\nWheel, V\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nF1";
-            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 318), 14, TextAnchor.MiddleLeft, Bone).text =
-                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\nhold: help a fallen guard up\nsit in the king's cart / get out\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
+            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 340), 14, TextAnchor.MiddleLeft, Gold).text =
+                "Left mouse\nRight mouse\nWheel, V\nCtrl or R\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nF1";
+            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 340), 14, TextAnchor.MiddleLeft, Bone).text =
+                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\ncrouch: creep up on enemies\nhold: help a fallen guard up\nclimb onto the carriage, drive it\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
             foreach (var text in panel.GetComponentsInChildren<Text>()) text.lineSpacing = 1.45f;
         }
 

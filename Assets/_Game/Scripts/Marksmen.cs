@@ -6,12 +6,15 @@ namespace ProtectTheKing
     /// The guards who do not fight man to man: archers and gunners, who shoot past their comrades, and riders, who charge through the enemy.
     public sealed partial class Guard
     {
-        const float BowRange = 25, GunRange = 30, TooNear = 3, ArrowSpeed = 36, Gallop = 8.4f, LanceReach = 2.7f;
+        const float BowRange = 25, GunRange = 30, TooNear = 3, ArrowSpeed = 36, Gallop = 7.2f, LanceReach = 2.7f;
 
         Threat mark; // whom he shoots at or charges
         Horse mount;
         Vector3 pass; // where a charge leads to
         Vector2 patrol; // right and ahead of the king
+        Vector3 vantage, aimedAt; // from where he shoots, and at what place when he chose it
+        float vantageUntil, holdFireUntil;
+        int blocked;
         float shotAt, nextShot, reloadAt, chooseMarkAt, passUntil, remountAt, lanceAt;
         bool passing, rides;
 
@@ -37,22 +40,26 @@ namespace ProtectTheKing
             if (!Standing(mark) || (shotAt <= 0 && now >= chooseMarkAt)) { chooseMarkAt = now + 1.6f; mark = FindMark(centre, reach, range, onlyScary); }
             if (mark == null) { shotAt = 0; return false; }
             Vector3 way = Walker.Flat(mark.Position - Position);
+            if (holdFireUntil < alarmBegan) holdFireUntil = alarmBegan + Random.Range(2.5f, 6.5f); // aims with care, and leaves the first blow to the commander
             Say(now < nextShot && duty == Duty.Gunner && shotAt <= 0 ? "Loading" : "Shooting");
             float away = Walker.Flat(stand - Position).magnitude;
-            if (shotAt <= 0 && away > (resting ? 2.2f : 0.8f)) { resting = false; walker.GoTo(stand, Mathf.Clamp(1.5f + away, 2, Run), 0.5f); walker.Face(way); return true; }
+            if (shotAt <= 0 && away > (resting ? 2.2f : 0.8f)) { resting = false; walker.Strafes = away < 4; Go(stand, Mathf.Clamp(1.5f + away * 0.5f, 1.8f, Run), 0.5f); walker.Face(way); return true; }
             resting = true;
             walker.Stop();
             walker.Face(way);
+            if (now < holdFireUntil && !Pressing(mark) && !inTrouble) { Say("Taking aim"); return true; }
             if (shotAt > 0 || now < nextShot || now < winceAt || walker.Velocity.sqrMagnitude > 0.5f || Vector3.Angle(transform.forward, way) > 28) return true;
+            if (CartBetween(Position, mark.Position)) { nextShot = now + 0.6f; vantageUntil = 0; return true; }
             if (!Volley.Clear(Position, mark.Position, this)) // a comrade stands before him: a step to the side
             {
-                nextShot = now + 0.5f;
-                walker.GoTo(Position + new Vector3(way.z, 0, -way.x).normalized * (Random.value < 0.5f ? 1.3f : -1.3f), 2.5f, 0.2f);
+                nextShot = now + 0.6f;
+                if (++blocked > 2) { blocked = 0; vantageUntil = 0; return true; } // that does not help: another place
+                Go(Position + new Vector3(way.z, 0, -way.x).normalized * (Random.value < 0.5f ? 1.3f : -1.3f), 2.5f, 0.2f);
                 resting = true;
                 return true;
             }
             shotAt = now + Figure.ImpactTime(Gesture.Shoot);
-            nextShot = now + (duty == Duty.Archer ? Random.Range(2f, 3.8f) : Random.Range(5.4f, 7.6f));
+            nextShot = now + (duty == Duty.Archer ? Random.Range(2.8f, 5.2f) : Random.Range(6.5f, 10));
             if (figure != null) { figure.LookAt(mark.Position + Vector3.up); figure.Play(Gesture.Shoot); }
             if (duty == Duty.Archer) Sounds.Play(Noise.BowDraw, Position + Vector3.up * 1.4f, 0.5f);
             return true;
@@ -64,12 +71,12 @@ namespace ProtectTheKing
             float least = float.MaxValue;
             foreach (var t in Threat.All)
             {
-                if (!Standing(t) || (onlyScary && !t.ScaresKing)) continue;
+                if (!Standing(t) || (onlyScary && !t.ScaresKing) || (t == playersFoe && !inTrouble)) continue;
                 float far = (t.Position - Position).magnitude, off = (t.Position - centre).magnitude;
                 if (far > range || off > reach || far < 1.5f) continue;
                 int others = 0;
                 foreach (var g in All) if (g != this && g.mark == t) others++;
-                float worth = off + others * 3 + Random.Range(0f, 4f) - (duty == Duty.Gunner ? Mathf.Min(8, t.Full * 0.015f) : 0); // the big ones are for the guns
+                float worth = off + others * 3 + Random.Range(0f, 4f) + (t == playersMark && !inTrouble ? 9 : 0) - (duty == Duty.Gunner ? Mathf.Min(8, t.Full * 0.015f) : 0); // the big ones are for the guns
                 if (worth < least) { least = worth; best = t; }
             }
             return best;
@@ -99,26 +106,40 @@ namespace ProtectTheKing
             Sounds.Play(Noise.GunLoad, Position + Vector3.up, 0.5f);
         }
 
-        /// His place when there is danger: behind king and cart, with a free view past them.
-        Vector3 ShootingPlace(King king)
+        /// His place when there is danger: with a free view past carriage and comrades, and not where another marksman stands. Another one after a while.
+        Vector3 Vantage(King king)
         {
-            float hand = (place + (duty == Duty.Gunner ? 1 : 0)) % 2 == 0 ? -1 : 1, row = place / 2;
-            Vector3 way = ToDanger(king);
-            return king.Position + Outward(king.Rides ? new Vector2(hand * (2.5f + row * 1.2f), duty == Duty.Gunner ? 0.4f : -1.3f) : new Vector2(hand * (1.5f + row), -1.6f - (duty == Duty.Archer ? 0.9f : 0)), way);
+            float now = Time.time;
+            bool keeps = now < vantageUntil && (aimedAt - DangerPlace).sqrMagnitude < 80 && (vantage - king.Position).sqrMagnitude < 170;
+            if (keeps) return vantage;
+            Vector3 way = ToDanger(king), best = Position;
+            float least = float.MaxValue;
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 there = Quaternion.Euler(0, Random.Range(-125f, 125f), 0) * way, at = Cart.Outside(WalkOut(AtHull(king, there, 0.8f), there, Random.Range(0.3f, 5.5f), false), 0.8f);
+                float worth = Walker.Flat(at - Position).magnitude * 0.3f + Mathf.Abs(Walker.Flat(at - DangerPlace).magnitude - 12) * 0.25f + (Volley.Clear(at, DangerPlace, this) ? 0 : 3) + (CartBetween(at, DangerPlace) ? 6 : 0);
+                foreach (var g in All) if (g != this && g.Marksman) worth += Mathf.Max(0, 4.5f - Walker.Flat((now < g.vantageUntil ? g.vantage : g.Position) - at).magnitude) * 1.5f;
+                if (worth < least) { least = worth; best = at; }
+            }
+            vantage = best;
+            aimedAt = DangerPlace;
+            vantageUntil = now + Random.Range(7f, 18f);
+            return vantage;
         }
 
         /// Beside and behind the king while nothing happens.
         void MarchArmed(King king)
         {
             float hand = (place + (duty == Duty.Gunner ? 1 : 0)) % 2 == 0 ? -1 : 1, row = place / 2;
-            Stay(king, new Vector2(Fit(hand * (2 + Sway(0.1f, 0) * 0.7f)), (duty == Duty.Gunner ? 2.6f : -3.4f) - row * 2.2f + Sway(0.07f, 1) * 1.1f), king.Velocity.magnitude, 1.7f, "Watching");
+            Vector2 at = duty == Duty.Gunner ? new Vector2(hand * (CartSide(king) + 0.9f + Sway(0.05f, 0) * 0.4f), CartFront(king) - 1.9f - row * 1.6f) : new Vector2(hand * (1.2f + Sway(0.06f, 0) * 0.6f), -CartRear(king) - 3.6f - row * 2);
+            Stay(king, at + new Vector2(0, Sway(0.03f, 1) * 1.2f), king.Velocity.magnitude, 1.7f, "Watching");
         }
 
         /// Both hands against the back of the cart.
         void Push(King king)
         {
-            Vector3 slot = king.Beside(place % 2 == 0 ? -0.5f : 0.5f, -1.75f);
-            Keep(slot, slot, king.Heading, 0, king.Heading, Run, 0.3f, "Pushing the cart");
+            Vector3 slot = Cart.Outside(king.Beside(place % 2 == 0 ? -0.6f : 0.6f, -CartRear(king) - 0.65f), 0.65f);
+            Keep(slot, king.Heading, 0, king.Heading, Run, 0.3f, "Pushing the cart");
             if (figure == null || Walker.Flat(slot - Position).sqrMagnitude > 0.5f || Time.time < nextWord) return;
             nextWord = Time.time + Random.Range(1.5f, 2.6f);
             figure.Play(Gesture.Block);
@@ -128,7 +149,7 @@ namespace ProtectTheKing
         void MarchHeavy(King king)
         {
             float hand = Sway(0.03f, 6) < 0 ? -1 : 1, across = mates < 2 ? hand : place % 2 == 0 ? -1 : 1;
-            Stay(king, new Vector2(Fit(across * (1.9f + Sway(0.09f, 0) * 0.4f)), -2.1f + Sway(0.05f, 1) * 2.4f), king.Velocity.magnitude, 1.7f, "Guarding");
+            Stay(king, new Vector2(across * (CartSide(king) + 0.9f + Sway(0.05f, 0) * 0.3f), -1.5f + Sway(0.03f, 1) * 1.6f), king.Velocity.magnitude, 1.7f, "Guarding");
         }
 
         // ---- On horseback
@@ -142,7 +163,7 @@ namespace ProtectTheKing
         void Saddle(bool up)
         {
             rides = up;
-            if (walker != null) { if (up) walker.Setup(0.6f, 2.4f, 8, 3); else walker.Setup(0.45f, 1.8f, 12, 6); }
+            if (walker != null) Shoes();
             if (up || figure == null) return;
             figure.GetUp();
         }
@@ -188,11 +209,11 @@ namespace ProtectTheKing
             }
             if (passing)
             {
-                if (now < passUntil && !walker.Arrived) { walker.GoTo(pass, Gallop, 1); return true; }
+                if (now < passUntil && !There) { Go(pass, Gallop, 1); return true; }
                 passing = false;
             }
             if (far < 4.5f) RideOn(far > 0.3f ? way : transform.forward); // too near for a charge: first some way off
-            else { walker.Face(way); walker.GoTo(mark.Position + way.normalized * 1.5f, Gallop, 0.3f); }
+            else { walker.Face(way); Go(mark.Position + way.normalized * 1.5f, Gallop, 0.3f); }
             return true;
         }
 
@@ -200,7 +221,20 @@ namespace ProtectTheKing
         {
             passing = true;
             passUntil = Time.time + Random.Range(1.5f, 2.4f);
-            pass = WalkOut(Position, Quaternion.Euler(0, Random.Range(-28f, 28f), 0) * way.normalized, Random.Range(9f, 14f));
+            float least = float.MaxValue;
+            for (int i = 0; i < 4; i++) // where he rides down nobody
+            {
+                Vector3 to = WalkOut(Position, Quaternion.Euler(0, Random.Range(-45f, 45f), 0) * way.normalized, Random.Range(8f, 13f)), line = Walker.Flat(to - Position);
+                float far = Mathf.Max(1, line.magnitude), worth = (CartBetween(Position, to) ? 4 : 0) - far * 0.1f;
+                line /= far;
+                foreach (var g in All)
+                {
+                    Vector3 off = Walker.Flat(g.Position - Position);
+                    float along = Vector3.Dot(off, line);
+                    if (g != this && along > 0 && along < far && (off - line * along).sqrMagnitude < 2) worth++;
+                }
+                if (worth < least) { least = worth; pass = to; }
+            }
         }
 
         void Lance()
@@ -210,7 +244,7 @@ namespace ProtectTheKing
             float pace = walker.Velocity.magnitude;
             Sounds.Play(Noise.FleshHit, mark.Position + Vector3.up, 0.9f);
             mark.TakeHit(damage * (1.4f + pace * 0.24f), Position);
-            if (pace > 5) mark.Stagger(Position);
+            if (pace > 4.5f) mark.Stagger(Position);
         }
 
         /// Rides ahead, waits, falls back behind the others, and comes up again at a trot: never long in one place.
@@ -218,19 +252,19 @@ namespace ProtectTheKing
         {
             float now = Time.time, gone = Walker.Flat(king.Position - Position).magnitude, speed = king.Velocity.magnitude;
             Say("Riding");
-            if (gone > 45) { phase = Phase.None; walker.GoTo(king.Beside(Fit(2.4f), -6), Gallop); return; }
+            if (gone > 45) { phase = Phase.None; Go(king.Beside(Fit(2.4f), -CartRear(king) - 5), Run * 1.2f); return; }
             if (phase == Phase.Looking)
             {
-                if (now < until && (speed < 0.5f || Along(king) > -9)) return;
+                if (now < until && (speed < 0.5f || Along(king) > -CartRear(king) - 8)) return;
                 phase = Phase.None;
             }
             if (phase == Phase.Going)
             {
                 Vector3 to = king.Beside(patrol.x, patrol.y);
                 float away = Walker.Flat(to - Position).magnitude;
-                if (away < 2.2f || now > giveUpAt || (walker.Arrived && now > begunAt + 1))
+                if (away < 2.2f || now > giveUpAt || (There && now > begunAt + 1))
                 {
-                    if (speed > 0.5f && Random.value < 0.5f && now < giveUpAt) { giveUpAt = now + Random.Range(2f, 5f); begunAt = now; if (away > 1) walker.GoTo(to, speed + 1, 1); return; }
+                    if (speed > 0.5f && Random.value < 0.5f && now < giveUpAt) { giveUpAt = now + Random.Range(2f, 5f); begunAt = now; if (away > 1) Go(to, speed + 0.6f, 1); return; }
                     phase = Phase.Looking;
                     until = now + Random.Range(1.5f, speed > 0.5f ? 4f : 9f);
                     walker.Stop();
@@ -238,17 +272,17 @@ namespace ProtectTheKing
                     if (figure != null && Random.value < 0.4f) figure.Play(Gesture.LookAround);
                     return;
                 }
-                walker.GoTo(to, Mathf.Clamp(speed + away * 0.45f, 1.6f, pace), 1);
+                Go(to, Mathf.Clamp(speed + away * 0.35f, 1.2f, Mathf.Max(pace, speed * 1.3f)), 1);
                 return;
             }
             // The two riders keep to different ends of the column.
             bool front = place % 2 == 0 ^ Sway(0.02f, 7) > 0.3f;
             hand = Random.value < 0.5f ? -1 : 1;
-            patrol = new Vector2(Fit(hand * Random.Range(1.9f, 3.6f)), front ? Random.Range(9f, 19f) : Random.Range(-13f, -6f));
-            pace = Random.Range(3.4f, 6.6f);
+            patrol = new Vector2(Fit(hand * Random.Range(2.4f, 4.2f)), front ? CartFront(king) + Random.Range(5f, 13f) : -CartRear(king) - Random.Range(6f, 13f));
+            pace = Random.Range(2.6f, 4.6f);
             phase = Phase.Going;
             begunAt = now;
-            giveUpAt = now + 9;
+            giveUpAt = now + 14;
         }
     }
 }

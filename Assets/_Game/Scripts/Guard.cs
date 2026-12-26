@@ -24,7 +24,7 @@ namespace ProtectTheKing
         [SerializeField] Duty duty;
         [SerializeField] float damage = 17;
 
-        const float Beat = 0.2f, Run = 6.5f, Sprint = 9, Reach = 2.2f, BlowEvery = 1.1f, SelfDefence = 5, FarEnough = 45;
+        const float Beat = 0.2f, Run = Pace.Run, Reach = 2.2f, BlowEvery = 1.6f, SelfDefence = 5, FarEnough = 45;
         const int Squad = 19;
 
         // Metres to the right and ahead of the player.
@@ -89,6 +89,7 @@ namespace ProtectTheKing
             if (order == Order.HoldHere && point == Vector3.zero) point = Position;
 
             EndFight();
+            EndErrand();
             Order = order;
             OrderPoint = order == Order.HoldHere || order == Order.Scout ? point : Vector3.zero;
             Target = order == Order.Attack ? target : null;
@@ -145,7 +146,7 @@ namespace ProtectTheKing
 
         void Register()
         {
-            if (All.Count == 0) alarmUntil = lastGlance = 0;
+            if (All.Count == 0) { alarmUntil = lastGlance = 0; ForgetCommander(); }
             int at = 0;
             while (at < All.Count && All[at].number <= number) at++;
             All.Insert(at, this);
@@ -156,6 +157,7 @@ namespace ProtectTheKing
         {
             if (down) { Lie(); return; }
             float now = Time.time;
+            StayOut();
             if (rides) InSaddle(); else if (mount != null) MountAgain();
             if (now < upAt) return;
             if (now >= nextThink)
@@ -175,7 +177,7 @@ namespace ProtectTheKing
             }
             else if (striking && now >= nextBlow && now >= blockUntil && Standing(opponent))
             {
-                nextBlow = now + BlowEvery * Random.Range(1, 1.5f) * (duty == Duty.Axeman ? 1.5f : 1);
+                nextBlow = now + BlowEvery * Random.Range(0.9f, 1.8f) * (duty == Duty.Axeman ? 1.4f : 1) * (Pressing(opponent) ? 0.75f : 1);
                 landsAt = now + Figure.ImpactTime(Gesture.Attack);
                 if (figure != null) figure.Play(Gesture.Attack);
                 Sounds.Play(Noise.Swing, Position + Vector3.up, 0.5f);
@@ -188,9 +190,15 @@ namespace ProtectTheKing
             WatchPlayer();
             VaryMarch();
             var king = King.Instance;
+            MindCommander(king);
             LookForDanger();
+            Stride();
+            KeepClear(king);
+            React();
+            Spy(king);
+            walker.Strafes = false;
 
-            if (!Tend() && (opponent != null || rides || !StepAside(king)))
+            if (!Spying() && !Tend() && (opponent != null || rides || !StepAside()))
                 switch (Order)
                 {
                     case Order.ProtectKing: Protect(king); break;
@@ -213,7 +221,7 @@ namespace ProtectTheKing
                     case Order.FallBack: Retreat(king); break;
                 }
 
-            bool danger = opponent != null || Alarmed || Time.time < stopUntil || (king != null && king.State == KingState.Afraid);
+            bool danger = opponent != null || Aware || Time.time < stopUntil || Time.time < waryUntil || (king != null && king.State == KingState.Afraid);
             Stand(crouched && opponent == null ? Stance.Crouched : danger ? Stance.Wary : Stance.Easy);
             Glance(king);
         }
@@ -231,16 +239,20 @@ namespace ProtectTheKing
         {
             if (king == null) { Rest("Waiting"); return; }
             bool fights;
-            switch (duty)
+            Vector3 centre = Stead(king, out float near);
+            if (Alarmed && !Aware && (sees == null || (sees.Position - Position).sqrMagnitude > 49)) fights = false; // has not grasped it yet
+            else if (centre != king.Position) fights = Engage(centre, near, true, Position);
+            else switch (duty)
             {
                 case Duty.Shield: fights = Ward(king); break;
-                case Duty.Banner: fights = Defend(king.Position, 4, true, 3); break;
-                case Duty.Torch: fights = Defend(king.Position, 5.5f, true, 3.5f); break;
+                case Duty.Banner: fights = Defend(king.Position, 5.5f, true, 3); break;
+                case Duty.Torch: fights = Defend(king.Position, 7, true, 3.5f); break;
                 case Duty.Archer:
-                case Duty.Gunner: fights = Snipe(king.Position, 26, true, ShootingPlace(king)); break;
-                case Duty.Axeman: fights = Defend(king.Position, 8.5f, true); break;
+                case Duty.Gunner: fights = Snipe(king.Position, 26, true, Vantage(king)); break;
+                case Duty.Axeman: fights = Defend(king.Position, 10, true); break;
                 default: fights = Engage(king.Position, Venture, true, king.Position); break;
             }
+            if (fights && !ForCommander) EndErrand();
             if (fights) BeginDuty(); else DoDuty(king);
         }
 
@@ -250,16 +262,16 @@ namespace ProtectTheKing
             Vector2 at = AroundPlayer[Mathf.Min(spot, AroundPlayer.Length - 1)] + new Vector2(Sway(0.09f, 0), Sway(0.07f, 1)) * 0.7f;
             Vector3 outward = Outward(at, playerWay), slot = player.position + Vector3.down + outward;
             if (Engage(player.position + Vector3.down, 8, true, slot)) return;
-            Keep(slot, slot + playerVelocity * 0.6f, playerWay, playerVelocity.magnitude, outward, Sprint, 2.2f, "Following");
+            Keep(slot, playerWay, playerVelocity.magnitude, outward, Run, 2.2f, "Following");
         }
 
         void Hold()
         {
             if (Engage(post, 7, false, post)) return;
             float away = Walker.Flat(post - Position).magnitude;
-            walker.GoTo(post, Mathf.Clamp(1.5f + away, 2, Run));
+            Go(post, Mathf.Clamp(1 + away * 0.6f, 1.2f, brisk ? Run : Jog));
             if (Time.time >= turnedUntil) walker.Face(Alarmed ? DangerPlace - Position : lookout + (post - OrderPoint) * 0.5f);
-            Say(away < 1.5f || walker.Arrived ? "Holding" : "Moving");
+            Say(away < 1.5f || There ? "Holding" : "Moving");
         }
 
         void Scout(King king)
@@ -297,7 +309,7 @@ namespace ProtectTheKing
                 pace = king.Velocity.magnitude;
             }
             float away = Walker.Flat(goal - Position).magnitude;
-            walker.GoTo(goal, Mathf.Clamp(pace + (away - 2) * 0.6f, 1.8f, Run));
+            Go(goal, Mathf.Clamp(pace + (away - 2) * 0.5f, 1.4f, brisk ? Run : Jog));
             if (now >= turnedUntil) walker.Face(look);
             Say("Scouting");
         }
@@ -317,30 +329,32 @@ namespace ProtectTheKing
             Vector3 friend = king != null ? king.Position : player.position + Vector3.down;
             Vector3 goal = king != null ? king.Beside(across, back) : friend + Outward(new Vector2(across, back), playerWay);
             if (Walker.Flat(friend - Position).sqrMagnitude < 42) { Give(Order.ProtectKing); return; }
-            walker.GoTo(goal, Run);
+            Go(goal, Run);
             Say("Falling back");
         }
 
         // ---- Keeping a place beside someone
 
-        /// slot: his place now. ahead: where to walk so that he keeps pace. loose: how far he may be off before he moves again.
-        void Keep(Vector3 slot, Vector3 ahead, Vector3 way, float pace, Vector3 outward, float top, float loose, string doing)
+        /// slot: his place now. way, pace: how the others go. loose: how far he may be off before he moves again.
+        void Keep(Vector3 slot, Vector3 way, float pace, Vector3 outward, float top, float loose, string doing)
         {
+            slot = Cart.Outside(slot, rides ? 1.1f : 0.65f);
             Vector3 off = Walker.Flat(slot - Position);
             float away = off.magnitude;
-            Say(away > (Doing == "Catching up" ? 3 : 8) ? "Catching up" : doing);
+            Say(away > (Doing == "Catching up" ? 4 : 8) ? "Catching up" : doing);
             if (Time.time >= turnedUntil) walker.Face(outward);
+            if (!brisk) top = Mathf.Max(Mathf.Min(top, away > 5 ? Jog : Pace.Hurry), Mathf.Min(Run, pace * 1.2f + 0.4f)); // running is for danger, and beside a carriage that rolls fast
 
             if (pace < 0.5f)
             {
-                if (away < (resting ? loose : 0.8f) || (away < loose && walker.Arrived))
+                if (away < (resting ? loose : 0.8f) || (away < loose && There))
                 {
                     if (!resting) walker.Stop();
                     resting = true;
                     return;
                 }
                 resting = false;
-                walker.GoTo(slot, Mathf.Clamp(0.8f + away, 1.3f, top));
+                Go(slot, Mathf.Clamp(0.7f + away * 0.7f, 0.9f, top));
                 return;
             }
 
@@ -348,14 +362,14 @@ namespace ProtectTheKing
             float behind = Vector3.Dot(off, way);
             Vector3 aside = off - way * behind;
             float beside = aside.magnitude;
-            if (behind < -1.5f && behind > -8 && beside < 4) // too far ahead: clears the way and lets them come up
+            if (behind < -1.2f && behind > -16 && beside < 4.5f) // too far ahead: strolls on and lets them come up
             {
-                if (Time.time >= turnedUntil) walker.Face(way);
-                if (beside > 0.7f) walker.GoTo(Position + aside, 3);
-                else walker.Stop();
+                if (behind > -4.5f) { Go(Position + way * 2.5f + aside * 0.7f, Mathf.Max(0.7f, pace * 0.5f)); return; }
+                walker.Stop();
                 return;
             }
-            walker.GoTo(ahead, Mathf.Clamp(pace + behind * 0.9f + beside * 0.5f, 1, top));
+            // Now and then he loses a few steps, and then has to lengthen them.
+            Go(slot + way * Mathf.Max(1.2f, pace * 1.5f), Mathf.Clamp(pace / Mathf.Max(0.6f, ground) * (!brisk && Time.time < lagUntil ? 0.72f : 1) + behind * 0.4f + beside * 0.3f, 0.7f, top));
         }
 
         void Rest(string doing)
@@ -365,8 +379,8 @@ namespace ProtectTheKing
             Say(doing);
         }
 
-        /// Gets out of the player's way, and gives room to a comrade who comes too near. True while he does.
-        bool StepAside(King king)
+        /// Gets out of the player's way. True while he does.
+        bool StepAside()
         {
             if (Time.time < asideUntil) return true;
             Vector3 here = Position, step = Vector3.zero;
@@ -387,28 +401,11 @@ namespace ProtectTheKing
                 }
                 else if (from.sqrMagnitude < 0.9f) step = from.sqrMagnitude > 0.01f ? from.normalized : transform.right;
             }
-            if (step == Vector3.zero)
-            {
-                bool standing = walker.Velocity.sqrMagnitude < 0.3f;
-                if (!standing) return false;
-                if (king != null) step = Room(here - king.Position);
-                for (int i = 0; i < All.Count && step == Vector3.zero; i++)
-                    if (All[i].number < number) step = Room(here - All[i].Position);
-            }
-            if (step == Vector3.zero) return false;
-            walker.GoTo(here + step, step.sqrMagnitude > 1 ? 4 : 2, 0.1f);
+            if (step == Vector3.zero || aboard) return false;
+            walker.GoTo(Cart.Outside(here + step, 0.6f), step.sqrMagnitude > 1 ? Pace.Hurry : Pace.Walk, 0.1f);
             asideUntil = Time.time + 0.55f;
             resting = false;
             return true;
-        }
-
-        static Vector3 Room(Vector3 from)
-        {
-            from.y *= 0.4f;
-            float near = from.sqrMagnitude;
-            if (near > 0.81f) return Vector3.zero;
-            from.y = 0;
-            return near > 0.01f ? from.normalized * 0.75f : Vector3.right * 0.75f;
         }
 
         static Vector3 Outward(Vector2 at, Vector3 way) => way * at.y + new Vector3(way.z, 0, -way.x) * at.x;
@@ -493,7 +490,7 @@ namespace ProtectTheKing
         static bool Standing(Threat t) => t != null && t.Alive && !t.Hidden && t.isActiveAndEnabled;
 
         /// How far from the king the scattered guards look for a fight. The longer something lurks out there, the further they go for it.
-        static float Venture => 13 + Mathf.Clamp((Time.time - alarmBegan - 3) * 2, 0, 9);
+        static float Venture => 14 + Mathf.Clamp((Time.time - alarmBegan - 3) * 2, 0, 9);
 
         /// Not even on an order does anyone run out into the dark alone.
         static bool TooFar(Threat t, King king) =>
@@ -506,6 +503,9 @@ namespace ProtectTheKing
             foreach (var g in All) if (g.duty == Duty.Shield && g.number < number) return false;
             return true;
         }
+
+        /// It is at the king or his carriage: no time for caution.
+        static bool Pressing(Threat t) => King.Instance != null && (King.Instance.Rides ? Cart.Gap(t.Position) < 2.5f : (t.Position - King.Instance.Position).sqrMagnitude < 20);
 
         float Arm => Reach - 0.4f + opponent.Girth;
 
@@ -545,8 +545,10 @@ namespace ProtectTheKing
                 if (far > reach * reach || !Standing(t) || (onlyScary && !t.ScaresKing) || (t == outOfReach && Time.time < reachAgainAt)) continue;
                 int busy = 0;
                 foreach (var g in All) if (g != this && g.opponent == t && g.side >= 0) busy++;
-                if (busy >= (t.Full <= 100 ? 2 : t.Full <= 500 ? 3 : 4)) continue;
-                float worth = (t.Position - Position).magnitude + Mathf.Sqrt(far) * 0.5f + (busy < 2 ? 0 : (busy - 1) * 4) - (t == opponent ? 2 : 0);
+                bool upon = (t.Position - Position).sqrMagnitude < 5.8f; // it is upon him: no time to count
+                if (busy >= Enough(t) + (upon ? 1 : 0)) continue;
+                if (!upon && opponent == null && far > 36 && Plenty()) continue;
+                float worth = (t.Position - Position).magnitude + Mathf.Sqrt(far) * 0.5f + (busy < 2 ? 0 : (busy - 1) * 4) - (t == opponent ? 2 : 0) - (Pressing(t) ? 5 : 0);
                 if (worth < least) { least = worth; best = t; }
             }
             return best;
@@ -558,8 +560,13 @@ namespace ProtectTheKing
             opponent = threat;
             foughtFrom = Position;
             wasAway = 0;
-            side = FreeSide(Bearing(Position - threat.Position), -1);
-            nextBlow = Mathf.Max(nextBlow, Time.time + Random.Range(0.1f, 0.8f)); // nobody is ready in the first moment
+            // The first one holds it where he meets it, the others take it from the flanks.
+            float bearing = Bearing(Position - threat.Position), front = 0, wish = bearing;
+            int others = 0;
+            foreach (var g in All) if (g != this && g.opponent == threat && g.side >= 0 && g.duty != Duty.Shield) { others++; if (others == 1) front = g.side * 60; else front += Mathf.DeltaAngle(front, g.side * 60) * 0.5f; }
+            if (others > 0) { float flank = others == 1 ? 120 : 180; wish = front + (Mathf.DeltaAngle(front, bearing) < 0 ? -flank : flank); }
+            side = FreeSide(wish, -1);
+            nextBlow = Mathf.Max(nextBlow, Time.time + Random.Range(0.5f, 2)); // nobody is ready in the first moment
             shiftAt = Time.time + Random.Range(2.5f, 6);
         }
 
@@ -578,19 +585,29 @@ namespace ProtectTheKing
             float now = Time.time, distance = from.magnitude, bearing = Bearing(from), closing = wasAway > 0 ? (wasAway - distance) / Beat : 0;
             wasAway = distance;
             swift = Mathf.Abs(closing) > 2;
-            Say(distance < 4.5f ? "Fighting" : "Attacking");
+            walker.Strafes = distance < 7;
+            if (StandsBy()) // the commander has this one
+            {
+                striking = chasing = false;
+                float at = (bearing + Sway(0.12f, 2) * 25) * Mathf.Deg2Rad;
+                Go(opponent.Position + new Vector3(Mathf.Sin(at), 0, Mathf.Cos(at)) * (3.7f + opponent.Girth), Mathf.Clamp(distance * 0.5f, 1.4f, Run), 0.7f);
+                walker.Face(-from);
+                Say("Standing by");
+                return true;
+            }
+            Say(distance < 4.5f ? "Fighting" : side >= 0 && Mathf.Abs(Mathf.DeltaAngle(bearing, side * 60)) > 40 ? "Flanking" : "Attacking");
 
             if (side < 0) side = FreeSide(bearing, -1);
             if (side < 0) // six are at him already: stands ready behind them
             {
                 float around = (number * 360f / Squad + Sway(0.15f, 2) * 12) * Mathf.Deg2Rad;
-                walker.GoTo(opponent.Position + new Vector3(Mathf.Sin(around), 0, Mathf.Cos(around)) * (3.8f + opponent.Girth), Mathf.Clamp(distance, 2, Run), 0.6f);
+                Go(opponent.Position + new Vector3(Mathf.Sin(around), 0, Mathf.Cos(around)) * (3.8f + opponent.Girth), Mathf.Clamp(distance, 2, Run), 0.6f);
                 walker.Face(-from);
                 return true;
             }
 
             float turn = Mathf.DeltaAngle(bearing, side * 60);
-            bool rushing = closing > 2 && distance < Arm + 6, there = walker.Arrived || rushing || distance < Arm - 0.7f || (distance < Arm - 0.3f && Mathf.Abs(turn) < 25);
+            bool rushing = closing > 2 && distance < Arm + 6, there = There || rushing || distance < Arm - 0.7f || (distance < Arm - 0.3f && Mathf.Abs(turn) < 25);
             striking = distance < (striking ? Arm + 0.4f : Arm) && (striking || there);
             if (striking && now >= shiftAt && landsAt <= 0) // does not stand rooted to the spot
             {
@@ -606,17 +623,19 @@ namespace ProtectTheKing
                 misses = 0;
                 return true;
             }
-            if (chasing && walker.Arrived)
+            if (chasing && There)
             {
                 if (++misses > 6) return false;
                 int other = FreeSide(side * 60 + 60, side);
                 if (other >= 0) side = other;
                 turn = Mathf.DeltaAngle(bearing, side * 60);
             }
-            // Walks around him rather than through him.
-            bool past = distance < Arm + 1.5f && Mathf.Abs(turn) > 60;
-            float angle = past ? bearing + Mathf.Sign(turn) * 50 : side * 60;
-            walker.GoTo(opponent.Position + Quaternion.Euler(0, angle, 0) * new Vector3(0, 0, opponent.Girth + (past ? 1.7f : 1.1f)), Run, 0.3f);
+            // In a wide bow to his own side first, and only from there at him.
+            float off = Mathf.Abs(turn), angle = side * 60, radius = opponent.Girth + 1.1f;
+            bool arc = off > 32;
+            if (distance > 9) { angle = bearing + Mathf.Clamp(turn, -60, 60); radius = 5; }
+            else if (arc) { angle = bearing + Mathf.Sign(turn) * Mathf.Min(off, 55); radius = Mathf.Clamp(distance * 0.92f, Arm + 1.5f, 5.5f); }
+            Go(opponent.Position + Quaternion.Euler(0, angle, 0) * new Vector3(0, 0, radius), distance > 7 ? Run : arc ? 3.4f : Pace.Hurry, 0.3f);
             walker.Face(-from);
             chasing = true;
             return true;
@@ -635,16 +654,25 @@ namespace ProtectTheKing
                 else if (d < next) { second = t; next = d; }
             }
             var foe = place % 2 == 1 && second != null ? second : first;
+            // Not around the whole carriage because another one is a step nearer now.
+            if (foe != null && opponent != null && opponent != foe && Standing(opponent) && Walker.Flat(opponent.Position - king.Position).magnitude < Walker.Flat(foe.Position - king.Position).magnitude + 2.5f)
+            {
+                bool taken = false;
+                foreach (var g in All) if (g != this && g.duty == Duty.Shield && g.opponent == opponent) taken = true;
+                if (!taken) foe = opponent;
+            }
             if (foe == null) { if (!ReferenceEquals(opponent, null)) EndFight(); return false; }
             if (opponent != foe) { EndFight(); opponent = foe; side = -1; }
 
             Vector3 way = Walker.Flat(foe.Position - king.Position), to = Walker.Flat(foe.Position - Position);
             float far = way.magnitude, across = mates < 2 || second != null ? 0 : place % 2 == 0 ? -0.75f : 0.75f;
             way = far > 0.3f ? way / far : king.Heading;
-            Vector3 slot = king.Position + Outward(new Vector2(across, Mathf.Clamp(far - foe.Girth - 0.9f, 0.9f, 2.1f)), way);
+            // In the carriage: at its wall, where the attacker comes. On foot: right before the king.
+            Vector3 slot = king.Rides ? AtHull(king, Quaternion.Euler(0, across * 26, 0) * way, 0.85f) : king.Position + Outward(new Vector2(across, Mathf.Clamp(far - foe.Girth - 0.9f, 0.9f, 2.1f)), way);
+            walker.Strafes = true;
             striking = to.magnitude < (striking ? Arm + 0.4f : Arm);
             float away = Walker.Flat(slot - Position).magnitude;
-            if (away > (resting ? 0.7f : 0.35f)) { resting = false; walker.GoTo(slot, Mathf.Clamp(1.5f + away * 2, 2, Run), 0.2f); }
+            if (away > (resting ? 0.7f : 0.35f)) { resting = false; Go(slot, Mathf.Clamp(1.5f + away * 1.5f, 2, Run), 0.2f); }
             else { resting = true; walker.Stop(); }
             walker.Face(to);
             Say(striking ? "Fighting" : "Shielding");
