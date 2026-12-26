@@ -1,14 +1,23 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using ProtectTheKing;
 
-/// Keeps lamps cheap: only the ones near the camera are on, and those flicker gently.
+/// How a lamp burns.
+public enum LampHabit : byte { Steady, Breathing, Nervous, Gusty, Dying, Strobe, Ghost }
+
+/// Keeps lamps cheap: only the ones near the camera are on. Each burns in its own way and at its own pace, and gusts of wind put some out for a while.
 /// Also draws the glow each lamp throws into the fog, which can be seen a little further than the lamp's own light.
 [ExecuteAlways]
 public class NightLights : MonoBehaviour
 {
-    const int MostGlows = 48;
+    const int MostGlows = 64;
+    const float FadeIn = 9; // metres over which a far lamp comes on
 
     [SerializeField] Light[] lights = new Light[0];
+    [SerializeField] LampHabit[] habits = new LampHabit[0];
+    [Tooltip("How fast each lamp flickers, 1 = normal")]
+    [SerializeField] float[] paces = new float[0];
     [SerializeField] float range = 55;
     [SerializeField] Material glow;
     [SerializeField] Mesh card;
@@ -17,7 +26,11 @@ public class NightLights : MonoBehaviour
     [SerializeField] float boost = 1;
 
     struct Gust { public Vector3 place; public float reach, start, end; }
-    static readonly System.Collections.Generic.List<Gust> gusts = new System.Collections.Generic.List<Gust>();
+    static readonly List<Gust> gusts = new List<Gust>();
+
+    public static NightLights Instance { get; private set; }
+    /// The mood of the night makes all lamps a little stronger or weaker.
+    public static float Mood { get; set; } = 1;
 
     /// Something passes that light cannot bear: lamps, torches and lanterns around a place die down for some seconds, then come back.
     public static void Snuff(Vector3 place, float reach, float seconds)
@@ -42,14 +55,18 @@ public class NightLights : MonoBehaviour
     }
 
     readonly Matrix4x4[] matrices = new Matrix4x4[MostGlows];
-    float[] strength, reach;
+    readonly List<int> near = new List<int>(128);
+    float[] strength, reach, shine, alight; // shine: how brightly it burns now; alight: 0 while the wind has put it out
+    Color[] colours;
     Vector3[] places;
     Transform view;
-    int next;
+    float nextLook;
 
-    public void Assign(Light[] all, Material glowMaterial, Mesh glowCard)
+    public void Assign(Light[] all, LampHabit[] habits, float[] paces, Material glowMaterial, Mesh glowCard)
     {
         lights = all;
+        this.habits = habits;
+        this.paces = paces;
         glow = glowMaterial;
         card = glowCard;
         Remember();
@@ -57,20 +74,31 @@ public class NightLights : MonoBehaviour
 
     void Remember()
     {
-        strength = new float[lights.Length];
-        reach = new float[lights.Length];
-        places = new Vector3[lights.Length];
-        for (int i = 0; i < lights.Length; i++)
+        int n = lights.Length;
+        strength = new float[n];
+        reach = new float[n];
+        shine = new float[n];
+        alight = new float[n];
+        colours = new Color[n];
+        places = new Vector3[n];
+        for (int i = 0; i < n; i++)
         {
+            shine[i] = alight[i] = 1;
             if (lights[i] == null) continue;
             strength[i] = lights[i].intensity * (Application.isPlaying ? boost : 1);
             reach[i] = lights[i].range;
             places[i] = lights[i].transform.position;
+            colours[i] = Halo(lights[i].color);
         }
+        nextLook = 0;
     }
+
+    /// Fog drinks the pale part of a light: its glow is deeper in colour than what it shines on.
+    static Color Halo(Color c) => new Color(Mathf.Pow(c.r, 1.9f), Mathf.Pow(c.g, 1.9f), Mathf.Pow(c.b, 1.9f));
 
     void OnEnable()
     {
+        Instance = this;
         Remember();
         RenderPipelineManager.beginCameraRendering += DrawGlows;
     }
@@ -78,34 +106,103 @@ public class NightLights : MonoBehaviour
     /// How strongly a carried light glows in the fog, and how wide.
     public static float GlowOf(Light light) => Mathf.Sqrt(light.intensity);
 
-    void OnDisable() { RenderPipelineManager.beginCameraRendering -= DrawGlows; }
+    void OnDisable()
+    {
+        RenderPipelineManager.beginCameraRendering -= DrawGlows;
+        if (Instance == this) Instance = null;
+    }
 
     void Start()
     {
         if (!Application.isPlaying) return;
         gusts.Clear();
-        for (int i = 0; i < lights.Length; i++) Check(i);
+        Mood = 1;
+        Look();
     }
 
     void Update()
     {
         if (!Application.isPlaying) return;
-        for (int i = 0; i < 12 && lights.Length > 0; i++) Check(next = (next + 1) % lights.Length);
-        for (int i = 0; i < lights.Length; i++)
-            if (lights[i] != null && lights[i].enabled) lights[i].intensity = strength[i] * Flicker(i) * Left(places[i]);
+        if (Time.time >= nextLook) Look();
+        if (view == null) return;
+        var eye = view.position;
+        float far = LightRange;
+        foreach (int i in near)
+        {
+            if (lights[i] == null) continue;
+            shine[i] = Burn(i) * Left(places[i]) * Mood;
+            if (!lights[i].enabled) continue;
+            float edge = Mathf.Clamp01((far + 2 - Vector3.Distance(places[i], eye)) / FadeIn); // comes on softly, far away in the fog
+            lights[i].intensity = strength[i] * shine[i] * edge;
+        }
     }
 
-    static float Flicker(int i) => 0.8f + 0.3f * Mathf.PerlinNoise(Time.time * 3, i * 7.3f);
+    /// Lamps the fog hides anyway need not shine.
+    float LightRange => Mathf.Min(range, FogWeather.VisibleDistance + 16);
 
-    void Check(int i)
+    /// Finds the lamps around the camera, a few times a second.
+    void Look()
     {
-        if (lights[i] == null) return;
         if (view == null)
         {
             if (Camera.main == null) return;
             view = Camera.main.transform;
         }
-        lights[i].enabled = (places[i] - view.position).sqrMagnitude < range * range;
+        nextLook = Time.time + 0.2f;
+        near.Clear();
+        var eye = view.position;
+        float on = LightRange + 2;
+        for (int i = 0; i < lights.Length; i++)
+        {
+            if (lights[i] == null) continue;
+            float away = (places[i] - eye).sqrMagnitude;
+            bool wanted = away < on * on;
+            if (lights[i].enabled != wanted)
+            {
+                if (wanted) lights[i].intensity = 0;
+                lights[i].enabled = wanted;
+            }
+            if (away < glowRange * glowRange) near.Add(i);
+        }
+    }
+
+    static float Wave(float a, float b) => Mathf.PerlinNoise(a, b);
+    static float Step(float from, float to, float value) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from, to, value));
+
+    /// How brightly a lamp burns at this moment, from 0 to about 1.1.
+    float Burn(int i)
+    {
+        var habit = i < habits.Length ? habits[i] : LampHabit.Gusty;
+        float seed = i * 7.31f, own = i * 0.6180339f % 1, t = Time.time * (i < paces.Length ? paces[i] : 1) + own * 400, light;
+        switch (habit)
+        {
+            case LampHabit.Steady: light = 0.93f + 0.12f * Wave(t * 1.2f, seed); break;
+            case LampHabit.Breathing: light = 0.76f + 0.24f * Mathf.Sin(t * 0.85f + Wave(t * 0.2f, seed) * 4) + 0.08f * Wave(t * 3, seed); break;
+            case LampHabit.Nervous: light = 0.55f + 0.62f * Wave(t * 7.5f, seed); break;
+            case LampHabit.Ghost: light = 0.62f + 0.3f * Mathf.Sin(t * 0.5f + seed) + 0.25f * Wave(t * 1.7f, seed); break;
+            case LampHabit.Dying:
+            {
+                // Burns badly, and every so often goes dark for a while. Sputters before and after.
+                float off = Wave(t * 0.17f, seed + 90);
+                light = 0.6f + 0.5f * Wave(t * 5, seed);
+                if (off > 0.5f) light *= Mathf.Lerp(1, 0.25f + Wave(t * 15, seed), Step(0.5f, 0.56f, off)) * (1 - 0.97f * Step(0.57f, 0.61f, off));
+                break;
+            }
+            case LampHabit.Strobe:
+            {
+                // Quiet for a long time, then a short fit.
+                float fit = Step(0.62f, 0.66f, Wave(t * 0.23f, seed + 40));
+                light = 0.95f - 0.85f * fit * Step(0.42f, 0.56f, Wave(t * 9, seed));
+                break;
+            }
+            default: light = 0.78f + 0.34f * Wave(t * 3, seed); break;
+        }
+        float wind = FogWeather.Gust;
+        if (habit == LampHabit.Ghost) return light; // no wind touches these
+        if (wind > 0.02f) light *= 1 - wind * (habit == LampHabit.Gusty ? 0.75f : 0.45f) * Wave(Time.time * 11, seed);
+        bool blownOut = wind > 0.55f + own * (habit == LampHabit.Gusty || habit == LampHabit.Dying ? 1.1f : 2.2f);
+        alight[i] = Mathf.MoveTowards(alight[i], blownOut ? 0.02f : 1, Time.deltaTime * (blownOut ? 3 : 0.45f));
+        return light * alight[i];
     }
 
     void DrawGlows(ScriptableRenderContext context, Camera camera)
@@ -113,30 +210,22 @@ public class NightLights : MonoBehaviour
         if (glow == null || card == null || places == null || camera.cameraType == CameraType.Preview || camera.cameraType == CameraType.Reflection) return;
         var eye = camera.transform.position;
         int count = 0;
-        for (int i = 0; i < places.Length && count < MostGlows; i++)
+        float thick = 0.0126f + 0.42f * RenderSettings.fogDensity; // as in LampGlow.shader
+        bool playing = Application.isPlaying;
+        for (int k = 0, all = playing ? near.Count : places.Length; k < all && count < MostGlows; k++)
         {
+            int i = playing ? near[k] : k;
             float away = (places[i] - eye).sqrMagnitude;
             if (away > glowRange * glowRange || strength[i] <= 0) continue;
-            float edge = 1 - Mathf.InverseLerp(glowRange * 0.8f, glowRange, Mathf.Sqrt(away)); // No popping in.
-            var m = Matrix4x4.identity;
-            m.m00 = reach[i] * glowSize;
-            m.m11 = Mathf.Max(0.0001f, Mathf.Sqrt(strength[i]) * glowStrength * edge * (Application.isPlaying ? Flicker(i) * Left(places[i]) : 1));
-            m.m03 = places[i].x;
-            m.m13 = places[i].y;
-            m.m23 = places[i].z;
-            matrices[count++] = m;
+            away = Mathf.Sqrt(away);
+            float edge = 1 - Mathf.InverseLerp(glowRange * 0.8f, glowRange, away); // No popping in.
+            float bright = Mathf.Sqrt(strength[i]) * glowStrength * edge * (playing ? shine[i] : 1);
+            if (bright * Mathf.Exp(-away * thick) > 0.004f) Glow(ref matrices[count++], places[i], reach[i] * glowSize, bright, colours[i]);
         }
-        foreach (var carried in ProtectTheKing.CarriedLight.All)
+        foreach (var carried in CarriedLight.All)
         {
             if (count == MostGlows) break;
-            var place = carried.Place;
-            var m = Matrix4x4.identity;
-            m.m00 = carried.Light.range * glowSize * 0.75f;
-            m.m11 = Mathf.Max(0.0001f, GlowOf(carried.Light) * glowStrength * 0.75f * carried.Edge(eye, glowRange));
-            m.m03 = place.x;
-            m.m13 = place.y;
-            m.m23 = place.z;
-            matrices[count++] = m;
+            Glow(ref matrices[count++], carried.Place, carried.Light.range * glowSize * 0.75f, GlowOf(carried.Light) * glowStrength * 0.75f * carried.Edge(eye, glowRange), Halo(carried.Light.color));
         }
         if (count == 0) return;
         var settings = new RenderParams(glow)
@@ -148,5 +237,19 @@ public class NightLights : MonoBehaviour
             worldBounds = new Bounds(eye, Vector3.one * glowRange * 2.5f)
         };
         Graphics.RenderMeshInstanced(settings, card, 0, matrices, count);
+    }
+
+    /// The matrix carries everything the shader needs: x of the first column = radius, y of the second = strength, the third = colour.
+    static void Glow(ref Matrix4x4 m, Vector3 place, float radius, float bright, Color colour)
+    {
+        m = Matrix4x4.identity;
+        m.m00 = radius;
+        m.m11 = Mathf.Max(0.0001f, bright);
+        m.m02 = colour.r;
+        m.m12 = colour.g;
+        m.m22 = colour.b;
+        m.m03 = place.x;
+        m.m13 = place.y;
+        m.m23 = place.z;
     }
 }

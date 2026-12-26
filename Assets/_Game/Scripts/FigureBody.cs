@@ -48,9 +48,9 @@ namespace ProtectTheKing
             s = new Shape(fine);
         }
 
-        public static bool Sheathed(Role role, Duty duty) => role == Role.King || role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout || duty == Duty.Banner);
-        public static bool HasShield(Role role, Duty duty) => role == Role.Guard && (duty == Duty.Shield || duty == Duty.Outer);
-        public static int Count(Role role, Duty duty) => role != Role.Guard || duty == Duty.Torch ? 20 : duty == Duty.Banner ? 22 : 21;
+        public static bool Sheathed(Role role, Duty duty) => role == Role.King || role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Archer);
+        public static bool HasShield(Role role, Duty duty) => role == Role.Guard && (duty == Duty.Shield || duty == Duty.Outer || duty == Duty.Rider);
+        public static int Count(Role role, Duty duty) => role != Role.Guard || duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Axeman ? 20 : duty == Duty.Banner ? 22 : 21;
 
         /// Rest place and turn of a bone in the space of the figure.
         public static void Rest(Role role, Duty duty, int bone, out Vector3 place, out Quaternion turn)
@@ -99,20 +99,21 @@ namespace ProtectTheKing
 
         void Person()
         {
-            bool heavy = guard && duty == Duty.Shield, scout = guard && duty == Duty.Scout, torch = guard && duty == Duty.Torch, outer = guard && duty == Duty.Outer, banner = guard && duty == Duty.Banner;
-            Ink tunic = king ? Ink.Violet : enemy ? Ink.Rag : scout ? Ink.Moss : man % 2 == 0 ? Ink.Blue : Ink.DeepBlue;
-            Ink trousers = king ? Ink.DeepRed : enemy ? Ink.DarkRag : heavy ? Ink.Mail : scout ? Ink.Umber : Ink.Cloth;
-            Ink sleeve = king ? Ink.Violet : enemy ? Ink.Rag : heavy || outer || banner ? Ink.Mail : scout ? Ink.Umber : torch ? Ink.Hide : Ink.Cloth;
-            float stout = king ? 1.06f : enemy ? 0.96f : heavy ? 1.05f : scout ? 0.9f : 0.97f + man * 7 % 5 * 0.02f;
+            bool archer = guard && duty == Duty.Archer, gunner = guard && duty == Duty.Gunner, axeman = guard && duty == Duty.Axeman, rider = guard && duty == Duty.Rider;
+            bool heavy = guard && duty == Duty.Shield || axeman || rider, scout = guard && duty == Duty.Scout, torch = guard && duty == Duty.Torch, outer = guard && duty == Duty.Outer, banner = guard && duty == Duty.Banner;
+            Ink tunic = king ? Ink.Violet : enemy ? Ink.Rag : scout ? Ink.Moss : archer ? (man % 2 == 0 ? Ink.Umber : Ink.DeepMoss) : gunner ? (man % 2 == 0 ? Ink.DeepRed : Ink.Umber) : axeman ? Ink.Hide : man % 2 == 0 ? Ink.Blue : Ink.DeepBlue;
+            Ink trousers = king ? Ink.DeepRed : enemy ? Ink.DarkRag : axeman ? Ink.Cloth : heavy ? Ink.Mail : scout ? Ink.Umber : archer ? Ink.Moss : Ink.Cloth;
+            Ink sleeve = king ? Ink.Violet : enemy ? Ink.Rag : axeman ? Ink.Skin : archer ? Ink.Sack : gunner ? tunic : heavy || outer || banner ? Ink.Mail : scout ? Ink.Umber : torch ? Ink.Hide : Ink.Cloth;
+            float stout = king ? 1.06f : enemy ? 0.96f : heavy ? 1.05f : scout || archer ? 0.92f : axeman ? 1.12f : 0.97f + man * 7 % 5 * 0.02f;
 
             for (int side = -1; side <= 1; side += 2)
             {
                 Leg(side, trousers, enemy ? Ink.Hide : king ? Ink.Leather : Ink.Boot, heavy);
-                Arm(side, sleeve, heavy ? Ink.Steel : king ? Ink.Violet : enemy ? Ink.Hide : Ink.Leather, king ? Ink.Tan : enemy ? Ink.Bone : Ink.Boot, heavy);
+                Arm(side, sleeve, axeman ? Ink.Leather : heavy ? Ink.Steel : king ? Ink.Violet : enemy ? Ink.Hide : Ink.Leather, king ? Ink.Tan : enemy ? Ink.Bone : Ink.Boot, heavy);
             }
             Torso(tunic, stout);
             Head();
-            if (king) DressKing(); else if (enemy) DressEnemy(); else if (heavy) DressShield(tunic); else if (outer) DressOuter(tunic, stout); else if (torch) DressTorch(tunic, stout); else if (scout) DressScout(tunic, stout); else DressBanner(tunic, stout);
+            if (king) DressKing(); else if (enemy) DressEnemy(); else if (archer) DressArcher(tunic, stout); else if (gunner) DressGunner(tunic, stout); else if (axeman) DressAxeman(stout); else if (rider) DressRider(tunic); else if (heavy) DressShield(tunic); else if (outer) DressOuter(tunic, stout); else if (torch) DressTorch(tunic, stout); else if (scout) DressScout(tunic, stout); else DressBanner(tunic, stout);
         }
 
         void Leg(int side, Ink trousers, Ink boot, bool heavy)
@@ -167,7 +168,7 @@ namespace ProtectTheKing
             // Hands: the grip runs along z through the fist, the thumb is in front and inside.
             s.On(wrist);
             if (!king && !enemy) s.Loft(8, hand, new[] { new Ring(0.835f, 0.035f), new Ring(0.905f, 0.05f) }, true);
-            bool open = king || guard && (duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Torch) && side > 0 || enemy && side < 0;
+            bool open = king || guard && (duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Torch || duty == Duty.Archer) && side > 0 || enemy && side < 0;
             s.Ball(V(0, 0.835f, 0), V(0.024f, 0.045f, 0.042f), hand, -90, 8, 4);
             float inner = -side;
             for (int i = 0; i < (s.Fine ? 4 : 1); i++)
@@ -197,7 +198,7 @@ namespace ProtectTheKing
             Vector4 Under(Vector3 p) => new Vector4(0, 0, 0, -0.18f * Part(0.12f, 0.17f, Mathf.Abs(p.x)) * Part(1.42f, 1.36f, p.y));
             s.Loft(14, ink, new[] { new Ring(0.86f, 0.12f, 0.09f, 0.1f), new Ring(0.94f, 0.15f * stout, 0.105f, 0.122f), new Ring(1.02f, 0.142f * stout, 0.106f, 0.106f), new Ring(1.09f, 0.133f * stout, 0.104f, 0.094f, 0, -0.06f), new Ring(1.18f, 0.147f * stout, 0.116f, 0.102f),
                 new Ring(1.29f, 0.17f * stout, 0.128f, 0.118f, 0, 0.05f), new Ring(1.37f, 0.18f, 0.118f, 0.122f, 0, 0.04f), new Ring(1.42f, 0.166f, 0.1f, 0.115f), new Ring(1.46f, 0.12f, 0.08f, 0.092f), new Ring(1.485f, 0.07f, 0.066f, 0.07f) }, false, 0, 2.3f, Under);
-            s.Loft(10, king ? Ink.Tan : enemy ? Ink.DarkRag : guard && duty == Duty.Scout ? Ink.DeepMoss : guard && duty == Duty.Torch ? Ink.Cloth : Ink.Mail, new[] { new Ring(1.45f, 0.07f, 0.06f, 0.068f), new Ring(1.5f, 0.058f, 0.056f, 0.06f, 0, -0.12f), new Ring(1.6f, 0.056f, 0.052f, 0.06f, 0, -0.12f) });
+            s.Loft(10, king ? Ink.Tan : enemy ? Ink.DarkRag : guard && duty == Duty.Scout ? Ink.DeepMoss : guard && duty == Duty.Axeman ? Ink.Skin : guard && (duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner) ? Ink.Cloth : Ink.Mail, new[] { new Ring(1.45f, 0.07f, 0.06f, 0.068f), new Ring(1.5f, 0.058f, 0.056f, 0.06f, 0, -0.12f), new Ring(1.6f, 0.056f, 0.052f, 0.06f, 0, -0.12f) });
         }
 
         void Belt(float stout, Ink strap = Ink.Leather, Ink buckle = Ink.Gold, bool pouch = true, float grow = 0)
@@ -708,6 +709,207 @@ namespace ProtectTheKing
             Scabbard(0.58f, 0.022f, Ink.Boot, Ink.Gold);
             OnWeapon();
             Sword(0.6f, 0.023f, Ink.Pale, Ink.Gold);
+            s.AtFeet();
+        }
+
+        /// The hair of those without a helmet that covers it. Drawn from the chin.
+        void Hair(Ink hair, float low = 0.03f)
+        {
+            s.Loft(12, hair, new[] { new Ring(low, 0.08f, 0.05f, 0.1f, -0.01f, -0.05f, 0.05f, 76), new Ring(0.11f, 0.08f, 0.08f, 0.112f, 0, 0.02f, 0.03f, 58), new Ring(0.185f, 0.079f, 0.097f, 0.108f, 0, 0.03f, 0, 36), new Ring(0.235f, 0.05f, 0.058f, 0.066f), new Ring(0.25f, 0.004f, 0.004f, 0.004f) }, true, 7);
+        }
+
+        void Quiver(Vector3 low, Vector3 high, int arrows)
+        {
+            Vector3 along = (high - low).normalized;
+            s.Rod(low, high, 0.04f, 0.052f, Ink.Leather, 8);
+            s.Rod(high - along * 0.04f, high + along * 0.004f, 0.056f, 0.056f, Ink.Gold, 8);
+            for (int i = 0; i < (s.Fine ? arrows : 3); i++)
+            {
+                float a = i * 2.4f;
+                Vector3 foot = high + V(Mathf.Sin(a) * 0.026f, 0, Mathf.Cos(a) * 0.026f), tip = foot + along * (0.13f + i % 3 * 0.018f);
+                s.Rod(foot, tip, 0.004f, 0.004f, Ink.Wood, 3);
+                s.Box(tip - along * 0.03f, V(0.028f, 0.055f, 0.003f), i % 2 == 0 ? Ink.Pale : Ink.Crimson, Quaternion.LookRotation(V(Mathf.Cos(a), 0, Mathf.Sin(a)), along));
+            }
+        }
+
+        /// A tall war bow around the left fist: its limbs along z, the string towards the arm.
+        void DressArcher(Ink tunic, float stout)
+        {
+            s.Group = 10;
+            Tunic(tunic, Ink.Leather, 0.62f, 0.205f, stout, 8, 0.08f);
+            Belt(stout);
+            s.Bones = Trunk;
+            // A padded jerkin with a strap across, bracers, and a short cloak with a hood thrown back.
+            s.Loft(14, Ink.Leather, new[] { new Ring(1.06f, 0.15f * stout, 0.12f, 0.112f, 0, -0.06f), new Ring(1.2f, 0.158f * stout, 0.129f, 0.115f), new Ring(1.32f, 0.182f * stout, 0.139f, 0.13f, 0, 0.05f), new Ring(1.41f, 0.17f, 0.112f, 0.124f) }, false, 0, 2.3f);
+            s.At(V(0, 1.23f, 0), Quaternion.Euler(0, 0, -40));
+            s.Loft(14, Ink.Hide, new[] { new Ring(-0.02f, 0.2f, 0.158f, 0.145f, 0, -0.05f), new Ring(0.02f, 0.2f, 0.16f, 0.147f, 0, 0.05f) }, true);
+            s.AtFeet();
+            CloakOn(man % 2 == 0 ? Ink.DeepMoss : Ink.Moss, Ink.Umber, 0.66f, 0.24f, 104, Ink.Umber, 0.08f);
+            s.Loft(14, man % 2 == 0 ? Ink.DeepMoss : Ink.Moss, new[] { new Ring(1.44f, 0.17f, 0.1f, 0.2f, -0.02f, 0, 0.05f), new Ring(1.5f, 0.15f, 0.08f, 0.2f, -0.03f, 0.05f, 0.05f), new Ring(1.55f, 0.1f, 0.06f, 0.14f, -0.05f, -0.1f, 0.04f) }, true, 7);
+            s.Group = 13;
+            s.On(Bone.Head);
+            s.At(V(0, 1.56f, 0.012f));
+            Hair(man % 2 == 0 ? Ink.Hair : Ink.Blond);
+            // A pointed felt hat with a long feather.
+            Ink felt = man % 2 == 0 ? Ink.DeepRed : Ink.DeepMoss;
+            s.Loft(12, felt, new[] { new Ring(0.172f, 0.112f, 0.175f, 0.132f, 0, -0.1f), new Ring(0.18f, 0.114f, 0.18f, 0.134f, 0, 0.06f), new Ring(0.2f, 0.09f, 0.11f, 0.112f), new Ring(0.25f, 0.07f, 0.084f, 0.088f), new Ring(0.29f, 0.03f, 0.04f, 0.05f), new Ring(0.3f, 0.003f, 0.003f, 0.003f) });
+            s.Rod(V(0.088f, 0.2f, 0.02f), V(0.11f, 0.3f, -0.07f), 0.012f, 0.02f, Ink.Pale, 5); s.Rod(V(0.11f, 0.3f, -0.07f), V(0.1f, 0.33f, -0.2f), 0.02f, 0.002f, Ink.Pale, 5, 0.06f);
+            s.AtFeet();
+            s.Group = 16;
+            s.On(Bone.Chest);
+            Quiver(V(-0.08f, 1.02f, -0.225f), V(0.16f, 1.44f, -0.205f), 9);
+            s.Group = 33;
+            s.On(Bone.HandL);
+            s.At(Bone.GripL);
+            int parts = s.Fine ? 12 : 6;
+            Vector3 Bow(float t) { float k = t * 2 - 1; return V(0, 0.2f * k * k - (Mathf.Abs(k) > 0.86f ? (Mathf.Abs(k) - 0.86f) * 0.55f : 0), k * 0.74f); }
+            for (int i = 0; i < parts; i++) { float a = i / (float)parts, b = (i + 1f) / parts; s.Rod(Bow(a), Bow(b), Mathf.Lerp(0.018f, 0.008f, Mathf.Abs(a * 2 - 1)), Mathf.Lerp(0.018f, 0.008f, Mathf.Abs(b * 2 - 1)), Mathf.Abs(a + b - 1) < 0.18f ? Ink.Leather : Ink.Wood, 6); }
+            s.Rod(Bow(0.02f), Bow(0.98f), 0.0035f, 0.0035f, Ink.Fur, 3);
+            s.AtFeet();
+            Scabbard(0.36f, 0.02f, Ink.Hide, Ink.Iron);
+            OnWeapon();
+            Sword(0.38f, 0.022f, Ink.Pale, Ink.Iron);
+            s.AtFeet();
+        }
+
+        void DressGunner(Ink tunic, float stout)
+        {
+            s.Group = 10;
+            // A long buttoned coat, crossed belts with powder flasks, and a broad hat.
+            Tunic(tunic, Ink.Gold, 0.5f, 0.225f, stout, 9, 0.07f);
+            Belt(stout);
+            s.Bones = Trunk;
+            foreach (int way in new[] { -1, 1 })
+            {
+                s.At(V(0, 1.23f, 0), Quaternion.Euler(0, 0, way * 40));
+                s.Loft(14, Ink.Leather, new[] { new Ring(-0.022f, 0.203f, 0.153f, 0.146f, 0, -0.05f), new Ring(0.022f, 0.203f, 0.155f, 0.148f, 0, 0.05f) }, true);
+            }
+            s.AtFeet();
+            s.On(Bone.Chest);
+            for (int i = 0; i < (s.Fine ? 5 : 3); i++) { float k = i / 4f; var at = V(Mathf.Lerp(-0.115f, 0.1f, k), Mathf.Lerp(1.36f, 1.13f, k), 0.152f + 0.012f * Mathf.Sin(k * Mathf.PI)); s.Rod(at + V(0, 0.02f, 0), at - V(0, 0.045f, -0.004f), 0.012f, 0.015f, i % 2 == 0 ? Ink.Wood : Ink.Hide, 6); }
+            s.On(Bone.Hips);
+            s.Rod(V(0.19f, 1.03f, 0.03f), V(0.21f, 0.86f, 0.09f), 0.045f, 0.012f, Ink.Bone, 8); // the powder horn
+            Pauldrons(Ink.Iron, Ink.Leather, 0.08f, 1);
+            s.Group = 13;
+            s.On(Bone.Head);
+            s.At(V(0, 1.56f, 0.012f), Quaternion.Euler(-4, 0, man % 2 == 0 ? 5 : -5));
+            Hair(man % 2 == 0 ? Ink.Black : Ink.Red);
+            float wide = 0.2f + man % 2 * 0.02f;
+            s.Loft(16, Ink.Boot, new[] { new Ring(0.17f, wide, wide + 0.02f, wide + 0.02f, 0, -0.05f, 0.05f), new Ring(0.178f, wide, wide + 0.02f, wide + 0.02f, 0, 0.1f, 0.05f), new Ring(0.176f, 0.1f, 0.125f, 0.13f, 0, -0.1f), new Ring(0.27f, 0.082f, 0.1f, 0.105f), new Ring(0.3f, 0.05f, 0.06f, 0.065f, 0, 0.05f), new Ring(0.305f, 0.003f, 0.003f, 0.003f) }, true, 4);
+            s.Loft(14, Ink.Gold, new[] { new Ring(0.184f, 0.1f, 0.123f, 0.128f), new Ring(0.208f, 0.096f, 0.117f, 0.123f, 0, 0.05f) }, true);
+            var plume = new[] { V(-0.09f, 0.2f, -0.03f), V(-0.115f, 0.28f, -0.09f), V(-0.12f, 0.31f, -0.19f), V(-0.11f, 0.27f, -0.28f) };
+            for (int i = 0; i < 3; i++) s.Rod(plume[i], plume[i + 1], 0.016f + i % 2 * 0.012f, i == 2 ? 0.003f : 0.028f, Ink.Crimson, 6, i * 0.04f);
+            s.AtFeet();
+            OnWeapon();
+            Musket(s, 1.02f);
+            s.AtFeet();
+        }
+
+        /// A long gun around the grip point behind the lock, pointing along z, its upper side along y.
+        public static void Musket(Shape s, float barrel)
+        {
+            // Butt, neck and fore-end of dark wood.
+            s.Box(V(0, -0.075f, -0.31f), V(0.046f, 0.135f, 0.2f), Ink.Umber, Quaternion.Euler(-9, 0, 0));
+            s.Box(V(0, -0.078f, -0.415f), V(0.05f, 0.145f, 0.018f), Ink.Iron, Quaternion.Euler(-9, 0, 0));
+            s.Rod(V(0, -0.05f, -0.23f), V(0, -0.004f, 0.02f), 0.04f, 0.026f, Ink.Umber, 7);
+            s.Box(V(0, 0.01f, 0.12f), V(0.05f, 0.056f, 0.24f), Ink.Umber);
+            s.Rod(V(0, 0.008f, 0.22f), V(0, 0.018f, barrel * 0.86f), 0.024f, 0.018f, Ink.Umber, 7);
+            s.Rod(V(0, 0.045f, 0.03f), V(0, 0.045f, barrel), 0.021f, 0.0155f, Ink.Iron, 8);
+            s.Rod(V(0, 0.045f, barrel - 0.03f), V(0, 0.045f, barrel + 0.004f), 0.021f, 0.022f, Ink.Gold, 8);
+            foreach (float z in new[] { 0.34f, 0.62f }) s.Rod(V(0, 0.032f, z), V(0, 0.032f, z + 0.025f), 0.034f, 0.033f, Ink.Gold, 8);
+            s.Rod(V(0, -0.008f, 0.3f), V(0, 0.0f, barrel * 0.95f), 0.005f, 0.005f, Ink.Wood, 4); // the ramrod
+            // Lock, cock and trigger guard.
+            s.Box(V(0.028f, 0.02f, 0.08f), V(0.01f, 0.036f, 0.13f), Ink.Steel);
+            s.Rod(V(0.034f, 0.03f, 0.05f), V(0.034f, 0.085f, 0.03f), 0.01f, 0.007f, Ink.Steel, 5); s.Box(V(0.034f, 0.088f, 0.045f), V(0.014f, 0.016f, 0.03f), Ink.Iron);
+            s.Rod(V(0, -0.02f, 0.02f), V(0, -0.052f, 0.06f), 0.006f, 0.006f, Ink.Gold, 4); s.Rod(V(0, -0.052f, 0.06f), V(0, -0.016f, 0.13f), 0.006f, 0.006f, Ink.Gold, 4);
+        }
+
+        void DressAxeman(float stout)
+        {
+            s.Group = 10;
+            Tunic(Ink.Umber, Ink.Leather, 0.6f, 0.23f, stout, 8, 0.09f);
+            Belt(stout, Ink.Leather, Ink.Iron, true, 0.012f);
+            s.Bones = Trunk;
+            // A scarred iron plate on straps over a hide, and the pelt of a wolf.
+            s.Loft(14, Ink.Hide, new[] { new Ring(1.06f, 0.152f * stout, 0.124f, 0.114f, 0, -0.06f), new Ring(1.2f, 0.16f * stout, 0.134f, 0.118f), new Ring(1.32f, 0.186f * stout, 0.144f, 0.134f, 0, 0.04f), new Ring(1.41f, 0.178f, 0.116f, 0.126f) }, false, 0, 2.3f);
+            s.On(Bone.Chest);
+            s.Ball(V(0, 1.27f, 0.12f), V(0.115f, 0.125f, 0.05f), Ink.Iron, -90, 10, 6, 0.04f);
+            s.Ball(V(0, 1.27f, 0.168f), V(0.03f, 0.03f, 0.018f), Ink.Gold, -90, 7, 4);
+            s.Bones = Mantle;
+            s.Loft(16, Ink.MattedFur, new[] { new Ring(1.27f, 0.325f, 0.17f, 0.21f, 0, -0.1f, 0.12f), new Ring(1.36f, 0.33f, 0.185f, 0.215f, 0, 0, 0.09f), new Ring(1.44f, 0.29f, 0.165f, 0.19f, 0, 0.06f, 0.08f), new Ring(1.5f, 0.2f, 0.13f, 0.15f, 0, 0.05f, 0.05f), new Ring(1.53f, 0.1f, 0.095f, 0.11f, 0, -0.1f) }, true, 9);
+            CloakOn(Ink.MattedFur, Ink.Hide, 0.7f, 0.27f, 100, Ink.Umber, 0.11f);
+            s.Group = 13;
+            s.On(Bone.Head);
+            s.At(V(0, 1.56f, 0.012f));
+            Hair(man % 2 == 0 ? Ink.Red : Ink.Grey, -0.06f);
+            // Iron cap with a nose guard and two short horns.
+            Bowl(Ink.Iron, 0.15f, 0.02f, false);
+            s.Loft(14, Ink.Gold, new[] { new Ring(0.14f, 0.095f, 0.118f, 0.123f), new Ring(0.166f, 0.094f, 0.116f, 0.122f, 0, 0.05f) });
+            s.Box(V(0, 0.112f, 0.127f), V(0.022f, 0.09f, 0.011f), Ink.Gold, null, 0.02f, 1);
+            for (int side = -1; side <= 1; side += 2) { s.Rod(V(side * 0.08f, 0.2f, 0), V(side * 0.15f, 0.235f, 0.01f), 0.028f, 0.022f, Ink.OldBone, 7); s.Rod(V(side * 0.15f, 0.235f, 0.01f), V(side * 0.175f, 0.32f, 0.02f), 0.022f, 0.002f, Ink.OldBone, 7, 0.06f); }
+            s.AtFeet();
+            // The long axe: both hands on the haft.
+            OnWeapon();
+            s.Rod(V(0, 0, -0.52f), V(0, 0, 0.62f), 0.0165f, 0.019f, Ink.Wood, 7);
+            s.Rod(V(0, 0, -0.55f), V(0, 0, -0.5f), 0.024f, 0.02f, Ink.Iron, 7);
+            foreach (float z in new[] { -0.34f, -0.05f }) s.Rod(V(0, 0, z), V(0, 0, z + 0.14f), 0.0205f, 0.0205f, Ink.Leather, 7);
+            s.Box(V(0, 0, 0.53f), V(0.045f, 0.07f, 0.13f), Ink.Iron);
+            foreach (int way in new[] { -1, 1 })
+            {
+                var edge = new[] { V(0, way * 0.2f, 0.36f), V(0, way * 0.245f, 0.45f), V(0, way * 0.255f, 0.53f), V(0, way * 0.245f, 0.61f), V(0, way * 0.2f, 0.7f) };
+                for (int side = -1; side <= 1; side += 2)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector3 a = V(side * 0.018f, way * 0.03f, 0.49f + i * 0.02f), b = V(side * 0.018f, way * 0.03f, 0.51f + i * 0.02f), c = Vector3.Lerp(a, edge[i], 0.76f), d = Vector3.Lerp(b, edge[i + 1], 0.76f);
+                        c.x = d.x = side * 0.01f;
+                        s.Facet(V(side, 0, 0), Ink.Iron, i % 2 * 0.05f, a, b, d, c); s.Facet(V(side, 0, 0), Ink.Pale, 0.05f, c, d, edge[i + 1], edge[i]);
+                    }
+            }
+            s.Blade(0.6f, 0.66f, 0.78f, 0.018f, 0.008f, Ink.Pale, 1);
+            s.AtFeet();
+        }
+
+        void DressRider(Ink tunic)
+        {
+            s.Group = 10;
+            s.Bones = Trunk;
+            s.Loft(14, Ink.Steel, new[] { new Ring(1.07f, 0.15f, 0.122f, 0.11f, 0, -0.08f), new Ring(1.15f, 0.155f, 0.134f, 0.114f), new Ring(1.26f, 0.174f, 0.154f, 0.128f, 0, 0.05f), new Ring(1.35f, 0.184f, 0.14f, 0.134f, 0, 0.05f), new Ring(1.42f, 0.14f, 0.1f, 0.115f, 0, -0.05f) }, false, 0, 2.2f, p => new Vector4(0, 0, p.z > 0 ? 0.012f * Part(0.04f, 0, Mathf.Abs(p.x)) : 0, 0));
+            s.Bones = _ => (Bone.Chest, Bone.Chest, 0);
+            s.At(V(0, 1.23f, 0), Quaternion.Euler(0, 0, 40));
+            s.Loft(14, Ink.Crimson, new[] { new Ring(-0.035f, 0.203f, 0.168f, 0.15f, 0, -0.05f), new Ring(0.035f, 0.203f, 0.17f, 0.152f, 0, 0.05f) }, true);
+            s.AtFeet();
+            Tunic(tunic, Ink.Gold, 0.66f, 0.23f, 1.04f, 8, 0.07f);
+            Belt(1.04f, Ink.Leather, Ink.Gold, true, 0.015f);
+            Pauldrons(Ink.Steel, Ink.Gold, 0.094f, 2);
+            CloakOn(Ink.Crimson, Ink.Gold, 0.4f, 0.32f, 96, Ink.DeepRed, 0.08f);
+            s.Group = 13;
+            MailHood();
+            // A closed helmet with a slit and a horse's tail on top.
+            Bowl(Ink.Steel, 0.15f, 0.02f, true);
+            s.Loft(14, Ink.Steel, new[] { new Ring(-0.02f, 0.085f, 0.128f, 0.11f, 0.004f, -0.1f), new Ring(0.04f, 0.092f, 0.142f, 0.12f, 0.004f, 0.03f), new Ring(0.098f, 0.092f, 0.13f, 0.12f, 0.002f) }, true);
+            s.Loft(14, Ink.Night, new[] { new Ring(0.098f, 0.085f, 0.118f, 0.114f), new Ring(0.132f, 0.085f, 0.115f, 0.114f) });
+            s.Loft(14, Ink.Gold, new[] { new Ring(0.13f, 0.095f, 0.121f, 0.123f), new Ring(0.158f, 0.094f, 0.118f, 0.122f, 0, 0.05f) });
+            s.Rod(V(0, 0.26f, 0), V(0, 0.31f, -0.01f), 0.014f, 0.02f, Ink.Gold, 6);
+            var tail = new[] { V(0, 0.31f, -0.01f), V(0, 0.34f, -0.08f), V(0, 0.29f, -0.18f), V(0, 0.16f, -0.235f), V(0, 0.02f, -0.24f) };
+            for (int i = 0; i < 4; i++) s.Rod(tail[i], tail[i + 1], i == 0 ? 0.018f : 0.034f, i == 3 ? 0.004f : 0.036f, man % 2 == 0 ? Ink.Crimson : Ink.Pale, 6, i % 2 * 0.05f);
+            s.AtFeet();
+            // A lance with a pennant, longer than any spear.
+            OnWeapon();
+            s.Rod(V(0, 0, -0.75f), V(0, 0, 1.75f), 0.02f, 0.0145f, Ink.Wood, 7);
+            s.Rod(V(0, 0, 0.1f), V(0, 0, 0.17f), 0.06f, 0.024f, Ink.Iron, 10);
+            s.Rod(V(0, 0, 1.68f), V(0, 0, 1.8f), 0.022f, 0.013f, Ink.Iron, 6);
+            s.Blade(1.79f, 1.87f, 2.08f, 0.034f, 0.009f, Ink.Pale, 1);
+            foreach (int side in new[] { 1, -1 }) { s.Facet(V(side, 0, 0), Ink.Crimson, side * 0.05f, V(0, -0.015f, 1.66f), V(0, -0.02f, 1.3f), V(0.02f, -0.34f, 1.42f), V(0, -0.2f, 1.48f)); s.Facet(V(side, 0, 0), Ink.Gold, side * 0.05f, V(0, -0.015f, 1.66f), V(0, -0.2f, 1.48f), V(-0.02f, -0.36f, 1.6f)); }
+            // A small round shield.
+            s.Group = 32;
+            s.On(Bone.Extra);
+            s.At(Bone.GripL);
+            var outline = new Vector2[s.Fine ? 16 : 9];
+            for (int i = 0; i < outline.Length; i++) { float a = i * Mathf.PI * 2 / outline.Length; outline[i] = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 0.25f; }
+            var bulge = new Vector2(0.6f, 0.6f);
+            s.Board(outline, bulge, Ink.Gold, Ink.Crimson, 0.9f);
+            s.Stripe(new Vector2(-0.22f, 0), new Vector2(0.22f, 0), 0.05f, bulge, Ink.Gold, 4);
+            s.Ball(V(0, 0, 0), V(0.06f, 0.06f, 0.05f), Ink.Steel, 0, 10, 3, 0, Quaternion.Euler(90, 0, 0));
             s.AtFeet();
         }
 

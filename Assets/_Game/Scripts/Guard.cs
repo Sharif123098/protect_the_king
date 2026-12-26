@@ -6,7 +6,8 @@ using Random = UnityEngine.Random;
 namespace ProtectTheKing
 {
     /// What he does in the escort. Shield: beside the king. Outer: scattered in the forest around. Torch: lights the way. Scout: checks the way ahead. Banner: carries the king's colours.
-    public enum Duty { Shield, Outer, Torch, Scout, Banner }
+    /// Archer and Gunner: shoot from beside the king. Axeman: strikes hard with a two-handed axe. Rider: a lancer on horseback.
+    public enum Duty { Shield, Outer, Torch, Scout, Banner, Archer, Gunner, Axeman, Rider }
     public enum Order { ProtectKing, FollowMe, HoldHere, Attack, Scout, FallBack }
 
     /// A bodyguard. Does what the commander ordered; without other orders he does his duty around the king (Duties.cs).

@@ -1,24 +1,31 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-/// Patches of ground fog that drift around the player. Only the nearest few are drawn, all in one batch.
+/// Patches of ground fog that flow with the wind. Some rise again and again over water and in hollows, the others roam through the forest
+/// and thicken where a fog bank travels, so that it can be seen rolling in. Only the nearest are drawn, all in one batch.
 public class MistField : MonoBehaviour
 {
-    const int Shown = 28, Capacity = 64;
+    const int Shown = 26, Roamers = 30, Capacity = 64;
+    const float Tile = 124; // m; the roaming patches live in a square of this size around the camera
+    const float Lift = 0.13f; // height of the centre, times the width
 
     [Tooltip("Fixed places: x, y, z of the centre, and width in metres")]
     [SerializeField] Vector4[] banks = new Vector4[0];
     [SerializeField] Material material;
     [SerializeField] Mesh quad;
-    [SerializeField] float range = 70, wander = 4, secondsToFade = 3;
+    [SerializeField] float range = 70, secondsToFade = 3;
 
     readonly Matrix4x4[] matrices = new Matrix4x4[Capacity];
     readonly int[] nearest = new int[Shown];
     readonly float[] distances = new float[Shown];
+    readonly float[] hollows = new float[Roamers]; // how low the ground under each roaming patch lies
     float[] fades;
-    bool[] wanted;
+    Vector2[] shifts; // how far the wind has carried each fixed patch from its place
+    bool[] wanted, wet;
     Camera view;
+    Terrain ground;
     float nextSearch;
+    int count, checking;
 
     public void Assign(Vector4[] banks, Material material, Mesh quad)
     {
@@ -32,54 +39,126 @@ public class MistField : MonoBehaviour
 
     void LateUpdate()
     {
-        if (material == null || quad == null || banks.Length == 0) return;
         if (view == null) view = Camera.main;
-        if (view == null) return;
-        if (fades == null || fades.Length != banks.Length)
-        {
-            fades = new float[banks.Length];
-            wanted = new bool[banks.Length];
-            nextSearch = 0;
-        }
-
+        if (view == null || !Ready()) return;
         var eye = view.transform.position;
         if (Time.time >= nextSearch)
         {
             FindNearest(eye);
             nextSearch = Time.time + 0.25f;
         }
+        Collect(eye, Time.deltaTime, Time.time);
+        Show(eye, null);
+    }
 
-        int count = 0;
-        float step = Time.deltaTime / secondsToFade, clock = Time.time * 0.045f;
+    /// For the editor's test pictures: the mist as it would hang around a camera.
+    public void DrawFor(Camera camera, float time)
+    {
+        if (!Ready()) return;
+        var eye = camera.transform.position;
+        FindNearest(eye);
+        for (int i = 0; i < Roamers; i++) hollows[i] = Hollow(Roam(i, eye, out _));
+        Collect(eye, secondsToFade, time);
+        Show(eye, camera);
+    }
+
+    bool Ready()
+    {
+        if (ground == null) ground = Terrain.activeTerrain;
+        if (material == null || quad == null || ground == null) return false;
+        if (fades != null && fades.Length == banks.Length) return true;
+        fades = new float[banks.Length];
+        shifts = new Vector2[banks.Length];
+        wanted = new bool[banks.Length];
+        wet = new bool[banks.Length];
+        for (int i = 0; i < banks.Length; i++)
+        {
+            wet[i] = banks[i].y - banks[i].w * 0.18f > Ground(banks[i].x, banks[i].z) + 0.3f;
+            // They start spread out over their way.
+            float turn = i * 2.39996f;
+            shifts[i] = new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)) * (Travel(i) * (Own(i, 3) * 1.6f - 0.8f));
+        }
+        nextSearch = 0;
+        return true;
+    }
+
+    float Ground(float x, float z) => ground.SampleHeight(new Vector3(x, 0, z)) + ground.transform.position.y;
+    /// A number from 0 to 1 that belongs to a patch.
+    static float Own(int i, int which) => (i * 0.6180339f + which * 0.7548777f + i * which * 0.1381f) % 1;
+    static float Travel(int i) => 9 + 12 * Own(i, 1);
+
+    void Collect(Vector3 eye, float step, float now)
+    {
+        count = 0;
+        var wind = FogWeather.Wind;
+        float clock = now * 0.045f, far = Mathf.Min(range, FogWeather.VisibleDistance * 1.05f);
         for (int i = 0; i < banks.Length; i++)
         {
             if (!wanted[i] && fades[i] <= 0) continue;
-            fades[i] = Mathf.MoveTowards(fades[i], wanted[i] ? 1 : 0, step);
+            fades[i] = Mathf.MoveTowards(fades[i], wanted[i] ? 1 : 0, step / secondsToFade);
+            // Rises where the wind comes from, flows over its place, and dissolves on the other side.
+            float travel = Travel(i), own = Own(i, 2);
+            var shift = shifts[i] + wind * (step * (0.45f + 0.5f * own));
+            float gone = shift.magnitude / travel;
+            if (gone >= 1) { shift = -shift * (0.98f / gone); gone = 0.98f; }
+            shifts[i] = shift;
             var place = banks[i];
-            float seed = i * 0.6180339f % 1;
-            float x = place.x + (Mathf.PerlinNoise(clock, seed * 91) - 0.5f) * 2 * wander;
-            float z = place.z + (Mathf.PerlinNoise(seed * 57, clock) - 0.5f) * 2 * wander;
-            float dx = x - eye.x, dz = z - eye.z, distance = Mathf.Sqrt(dx * dx + dz * dz);
-            float opacity = fades[i] * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(range * 0.6f, range, distance)));
-            opacity *= 0.65f + 0.35f * Mathf.PerlinNoise(clock * 2.3f, seed * 33); // Thickens and thins slowly.
-            if (opacity < 0.01f || count == Capacity) continue;
-
-            // See Mist.shader: scale x = width, y = opacity, z = 1 + seed.
-            var matrix = Matrix4x4.zero;
-            matrix.m00 = place.w;
-            matrix.m11 = opacity;
-            matrix.m22 = 1 + seed;
-            matrix.m03 = x;
-            matrix.m13 = place.y;
-            matrix.m23 = z;
-            matrix.m33 = 1;
-            matrices[count++] = matrix;
+            float x = place.x + shift.x, z = place.z + shift.y, y = Ground(x, z) + place.w * Lift;
+            if (wet[i]) y = Mathf.Max(y, place.y);
+            float opacity = fades[i] * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.45f, 0.98f, gone)));
+            Add(eye, x, y, z, place.w * (0.8f + 0.5f * gone), own, opacity * (0.6f + 0.4f * Mathf.PerlinNoise(clock * 2.3f, own * 33)), far);
         }
-        if (count == 0) return;
 
+        checking = (checking + 1) % Roamers;
+        for (int i = 0; i < Roamers; i++)
+        {
+            var at = Roam(i, eye, out float edge);
+            if (i == checking) hollows[i] = Mathf.Lerp(hollows[i], Hollow(at), 0.5f);
+            float thick = FogWeather.Bank(at.x, at.y) * 0.85f + 0.15f, width = 8 + 19 * Own(i, 2) * Own(i, 2) + 5 * thick;
+            Add(eye, at.x, Ground(at.x, at.y) + width * Lift, at.y, width, Own(i, 4), edge * thick * (0.35f + 0.65f * hollows[i]) * (0.55f + 0.5f * Own(i, 5)), far);
+        }
+    }
+
+    /// Where a roaming patch is. It flows with the wind and starts again on the other side of the square, where it cannot be seen.
+    static Vector2 Roam(int i, Vector3 eye, out float edge)
+    {
+        var drift = FogWeather.Drift * (0.75f + 0.5f * Own(i, 6));
+        float x = Mathf.Repeat(Own(i, 1) * Tile + drift.x - eye.x, Tile) - Tile / 2, z = Mathf.Repeat(Own(i, 3) * Tile + drift.y - eye.z, Tile) - Tile / 2;
+        edge = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Tile * 0.36f, Tile * 0.49f, Mathf.Max(Mathf.Abs(x), Mathf.Abs(z))));
+        return new Vector2(x + eye.x, z + eye.z);
+    }
+
+    /// 1 in a hollow, 0 on a hump.
+    float Hollow(Vector2 at)
+    {
+        float here = Ground(at.x, at.y), around = (Ground(at.x + 13, at.y) + Ground(at.x - 13, at.y) + Ground(at.x, at.y + 13) + Ground(at.x, at.y - 13)) / 4;
+        return Mathf.Clamp01(0.55f + (around - here) * 0.28f);
+    }
+
+    /// See Mist.shader: scale x = width, y = opacity, z = 1 + seed.
+    void Add(Vector3 eye, float x, float y, float z, float width, float seed, float opacity, float far)
+    {
+        float dx = x - eye.x, dz = z - eye.z, distance = Mathf.Sqrt(dx * dx + dz * dz);
+        opacity *= 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(far * 0.6f, far, distance));
+        if (opacity < 0.015f || count == Capacity) return;
+        var matrix = Matrix4x4.zero;
+        matrix.m00 = width;
+        matrix.m11 = opacity;
+        matrix.m22 = 1 + seed;
+        matrix.m03 = x;
+        matrix.m13 = y;
+        matrix.m23 = z;
+        matrix.m33 = 1;
+        matrices[count++] = matrix;
+    }
+
+    void Show(Vector3 eye, Camera only)
+    {
+        if (count == 0) return;
         var settings = new RenderParams(material)
         {
             layer = gameObject.layer,
+            camera = only,
             shadowCastingMode = ShadowCastingMode.Off,
             receiveShadows = false,
             worldBounds = new Bounds(eye, Vector3.one * (range * 2 + 40))

@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight }
+    public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight, Shoot, Reload }
     public enum Stance { Easy, Wary, Crouched }
     public enum Role { King, Guard, Enemy, Dummy }
 
@@ -29,7 +29,8 @@ namespace ProtectTheKing
         Vector3 target;
         Stance stance;
         float gestureTime, fallen, lying, waited;
-        bool looks, playing, dead, settled, rough;
+        Vector3 seat;
+        bool looks, playing, dead, settled, rough, sits, astride;
         int turn;
 
         /// Call before Build.
@@ -64,6 +65,19 @@ namespace ProtectTheKing
         public Vector3 LightPoint => flame != null ? flame.position + Vector3.up * 0.2f + transform.forward * 0.12f : transform.position + Vector3.up * 2;
         public bool CarriesLight => role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout);
 
+        /// Sits at a place as seen from his own feet: astride on a horse, or on a bench. May be called every frame.
+        public void Sit(Vector3 seat, bool astride)
+        {
+            if (!sits && skin != null) skin.localBounds = new Bounds(new Vector3(0, 1.05f + seat.y * 0.5f, 0), new Vector3(3, 3.6f + seat.y, 3.4f));
+            sits = true;
+            this.seat = seat;
+            this.astride = astride;
+            if (motion != null) motion.Sit(seat, astride);
+        }
+
+        /// Stands on his own feet again.
+        public void GetUp() { sits = false; if (motion != null) motion.GetUp(); }
+
         /// Kept for the walkers. The body reads how it really moves from its transform.
         public void SetSpeed(float speed) { }
 
@@ -87,6 +101,7 @@ namespace ProtectTheKing
                 case Gesture.Hit: return 0.06f;
                 case Gesture.Die: return 0.9f;
                 case Gesture.Kneel: return 0.7f;
+                case Gesture.Shoot: return 0.95f;
                 default: return 0.35f;
             }
         }
@@ -105,6 +120,7 @@ namespace ProtectTheKing
                 case Gesture.LookAround: return 3.4f;
                 case Gesture.Kneel: return 3.1f;
                 case Gesture.Beckon: return 2.1f;
+                case Gesture.Shoot: return 1.7f;
                 default: return 3; // RaiseLight
             }
         }
@@ -134,6 +150,7 @@ namespace ProtectTheKing
         {
             if (motion != null || frame == null || role == Role.Dummy) return;
             motion = new FigureMotion(transform, frame, bones, flame, role, duty, variant) { LooksAt = looks, Target = target, Stance = stance };
+            if (sits) motion.Sit(seat, astride);
         }
 
         void Update()
@@ -282,7 +299,7 @@ namespace ProtectTheKing
             skin.sharedMesh = near;
             skin.bones = bones;
             skin.rootBone = frame;
-            bool tall = guard && (duty == Duty.Banner || duty == Duty.Outer);
+            bool tall = guard && (duty == Duty.Banner || duty == Duty.Outer || duty == Duty.Rider);
             skin.localBounds = new Bounds(new Vector3(0, tall ? 1.5f : 1.05f, -0.1f), new Vector3(2.4f, tall ? 3.4f : 2.5f, 3));
             skin.updateWhenOffscreen = false;
             skin.quality = SkinQuality.Bone2;

@@ -148,12 +148,14 @@ namespace ProtectTheKing
         {
             switch (noise)
             {
-                case Noise.StalkerAttack: case Noise.RootfiendAttack: case Noise.RootfiendDie: case Noise.WraithAttack: case Noise.Sting: return 1;
-                case Noise.CrawlerAttack: case Noise.StalkerDie: case Noise.WraithDie: case Noise.Won: case Noise.Lost: case Noise.Horn: case Noise.CommanderHurt: case Noise.Parry: return 0.85f;
-                case Noise.CrawlerCall: case Noise.WraithCall: case Noise.TwigSnap: return 0.65f;
-                case Noise.Rustle: case Noise.Swing: case Noise.Owl: case Noise.Release: case Noise.LightsDie: case Noise.HelpUp: return 0.5f;
+                case Noise.StalkerAttack: case Noise.RootfiendAttack: case Noise.RootfiendDie: case Noise.WraithAttack: case Noise.Sting: case Noise.GunShot: return 1;
+                case Noise.CrawlerAttack: case Noise.StalkerDie: case Noise.WraithDie: case Noise.Won: case Noise.Lost: case Noise.Horn: case Noise.CommanderHurt: case Noise.Parry: case Noise.ZombieAttack: return 0.85f;
+                case Noise.CrawlerCall: case Noise.WraithCall: case Noise.TwigSnap: case Noise.ZombieCall: case Noise.BowShot: case Noise.HorseCall: case Noise.Thunder: return 0.65f;
+                case Noise.Rustle: case Noise.Swing: case Noise.Owl: case Noise.Release: case Noise.LightsDie: case Noise.HelpUp: case Noise.GunLoad: return 0.5f;
                 case Noise.Whisper: case Noise.FarCall: case Noise.Breath: return 0.45f;
-                case Noise.Step: return 0.35f;
+                case Noise.BowDraw: return 0.4f;
+                case Noise.Step: case Noise.Hoof: return 0.35f;
+                case Noise.CartRoll: return 0.3f;
                 default: return 0.75f;
             }
         }

@@ -15,8 +15,8 @@ namespace ProtectTheKing
             switch (noise)
             {
                 case Noise.Horn: case Noise.Won: case Noise.Lost: case Noise.Heartbeat: case Noise.Release: return 1;
-                case Noise.LightsDie: case Noise.Owl: case Noise.Breath: case Noise.HelpUp: case Noise.RootfiendDie: case Noise.StalkerDie: case Noise.WraithDie: case Noise.Parry: return 2;
-                case Noise.Step: case Noise.FleshHit: case Noise.SteelHit: case Noise.Swing: return 4;
+                case Noise.LightsDie: case Noise.Owl: case Noise.Breath: case Noise.HelpUp: case Noise.RootfiendDie: case Noise.StalkerDie: case Noise.WraithDie: case Noise.Parry: case Noise.BowDraw: case Noise.GunLoad: return 2;
+                case Noise.Step: case Noise.FleshHit: case Noise.SteelHit: case Noise.Swing: case Noise.CrawlerCall: case Noise.CrawlerAttack: case Noise.ZombieCall: case Noise.HorseCall: case Noise.Hoof: return 4;
                 default: return 3;
             }
         }
@@ -26,8 +26,8 @@ namespace ProtectTheKing
             switch (noise)
             {
                 case Noise.SteelHit: case Noise.Parry: case Noise.TwigSnap: return Bright;
-                case Noise.CrawlerCall: case Noise.CrawlerAttack: case Noise.CrawlerHurt: case Noise.WraithAttack: case Noise.Rustle: case Noise.Whisper: case Noise.Swing: case Noise.Step: return Clear;
-                case Noise.Won: case Noise.Lost: case Noise.Release: case Noise.Heartbeat: case Noise.Owl: case Noise.FarCall: return Low;
+                case Noise.CrawlerCall: case Noise.CrawlerAttack: case Noise.CrawlerHurt: case Noise.WraithAttack: case Noise.Rustle: case Noise.Whisper: case Noise.Swing: case Noise.Step: case Noise.BowDraw: case Noise.BowShot: case Noise.GunShot: case Noise.GunLoad: case Noise.HorseCall: return Clear;
+                case Noise.Won: case Noise.Lost: case Noise.Release: case Noise.Heartbeat: case Noise.Owl: case Noise.FarCall: case Noise.CartRoll: case Noise.Thunder: return Low;
                 default: return Plain;
             }
         }
@@ -93,6 +93,7 @@ namespace ProtectTheKing
                 case Noise.FarCall: FarCall(v, version); break;
                 case Noise.Sting: Sting(v, version); break;
                 case Noise.Release: Release(); break;
+                default: MakeMore(noise, v, version); break;
             }
             Trim();
         }

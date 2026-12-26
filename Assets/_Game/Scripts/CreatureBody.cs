@@ -4,9 +4,10 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    /// Crawler: a fast thing on all fours, comes in packs. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die.
-    public enum Kind { Crawler, Stalker, Rootfiend, Wraith }
-    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die }
+    /// Crawler: a fast thing on all fours, comes in packs. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die. Zombie: the buried, slow and many.
+    public enum Kind { Crawler, Stalker, Rootfiend, Wraith, Zombie }
+    /// Return: gets up again after it has died.
+    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return }
     /// Lurk: slow and watchful. Hunt: goes for someone.
     public enum CreatureMood { Lurk, Hunt }
 
@@ -30,6 +31,9 @@ namespace ProtectTheKing
     {
         public Transform root; // the creature: feet on the ground, looks along z
         public Transform[] bones;
+        public int variant;
+        /// Its hiding place is a grave: it comes out of the ground.
+        public bool buried;
 
         public abstract int Count { get; }
         /// Rest place and turn of a bone in body space. Parents come before their children; -1: the body itself.
@@ -40,6 +44,10 @@ namespace ProtectTheKing
         public abstract Bounds Reach { get; }
         /// How big the whole creature is for a variant.
         public virtual float Size(int variant) => 1;
+        /// How much bigger or smaller one may be than another, as a part of its size.
+        public virtual float Varies => 0;
+        /// It wakes as somebody else: draws lots for all that is its own.
+        public virtual void Fate(uint dice) { }
         /// Uses the ghost material instead of the solid one.
         public virtual bool Ghostly => false;
         /// The bone that carries the glowing eyes, their places in that bone's space, their size and colour.
@@ -57,6 +65,7 @@ namespace ProtectTheKing
                 case Kind.Crawler: return new CrawlerRig();
                 case Kind.Stalker: return new StalkerRig();
                 case Kind.Rootfiend: return new RootfiendRig();
+                case Kind.Zombie: return new ZombieRig();
                 default: return new WraithRig();
             }
         }
@@ -65,7 +74,7 @@ namespace ProtectTheKing
     /// The visible body of a creature of the jungle. The brain only talks to this class; the rigs draw and move it.
     public sealed class CreatureBody : MonoBehaviour
     {
-        const float FarAway = 55, HalfRate = 25, Rough = 13; // metres from the eye
+        const float FarAway = 55, HalfRate = 25, SlowHalfRate = 12, Rough = 13; // metres from the eye; the slow ones need fewer pictures
 
         [SerializeField] Kind kind;
         [SerializeField] int variant;
@@ -88,6 +97,8 @@ namespace ProtectTheKing
         int turn;
 
         public Kind Kind => kind;
+        /// It lies in a grave, and not on the ground.
+        public bool Buried { get => Rig.buried; set => Rig.buried = value; }
         public int Variant => variant;
         /// Somebody can see it right now.
         public bool Seen => skin != null && skin.isVisible;
@@ -124,6 +135,14 @@ namespace ProtectTheKing
             if (move == CreatureMove.Emerge) Hide(false, Length(move));
         }
 
+        /// It was dead, and gets up again.
+        public void Return()
+        {
+            dead = false;
+            Play(CreatureMove.Return);
+            SetEyes(true);
+        }
+
         /// As new, for one that is used again.
         public void Restore()
         {
@@ -132,6 +151,9 @@ namespace ProtectTheKing
             moveTime = -1;
             hidden = wantsHidden = 0;
             Mood = CreatureMood.Lurk;
+            Rig.buried = false;
+            Rig.Fate((uint)Random.Range(1, int.MaxValue));
+            if (Rig.Varies > 0) frame.localScale = Vector3.one * (Rig.Size(variant) * Random.Range(1 - Rig.Varies, 1 + Rig.Varies));
             Vanish(false);
             SetEyes(true);
         }
@@ -144,6 +166,7 @@ namespace ProtectTheKing
             var made = CreatureRig.For(kind);
             made.root = transform;
             made.bones = bones;
+            made.variant = variant;
             return made;
         }
 
@@ -161,11 +184,18 @@ namespace ProtectTheKing
                 if (skin.forceRenderingOff != gone) Vanish(gone);
                 if (gone) { waited = 0; started = false; return; }
             }
+            else if (kind == Kind.Zombie)
+            {
+                // Nobody draws what is under the earth.
+                bool gone = Rig.buried && hidden >= 1 && wantsHidden >= 1;
+                if (skin.forceRenderingOff != gone) Vanish(gone);
+                if (gone) { waited = 0; started = false; return; }
+            }
             waited += dt;
             float away = Away();
             if (away > FarAway) { if (dead && moveTime > Length(CreatureMove.Die)) moveTime = Length(CreatureMove.Die); if (waited > 0.3f) started = false; return; }
             Detail(away);
-            if (away > HalfRate && ((Time.frameCount + turn) & 1) == 0) return;
+            if (away > (kind == Kind.Zombie ? SlowHalfRate : HalfRate) && ((Time.frameCount + turn) & 1) == 0) return;
             if (waited <= 0) return;
 
             Vector3 here = transform.position;
@@ -186,7 +216,15 @@ namespace ProtectTheKing
             now.near = away < Rough;
             Rig.Step(Mathf.Min(waited, 0.1f), now);
             waited = 0;
-            settled = (dead && now.dead >= 1) || (hidden >= 1 && wantsHidden >= 1 && moveTime < 0 && kind == Kind.Rootfiend);
+            settled = (dead && now.dead >= 1) || (hidden >= 1 && wantsHidden >= 1 && moveTime < 0 && (kind == Kind.Rootfiend || kind == Kind.Zombie));
+        }
+
+        /// One step of its movement without the game, to look at it in the editor.
+        public void Rehearse(float dt, in CreatureNow state, bool buried, uint fate)
+        {
+            if (fate > 0) Rig.Fate(fate);
+            Rig.buried = buried;
+            Rig.Step(dt, state);
         }
 
         /// From afar the eyes would be a single pixel; they grow with distance, so that they can be seen in the dark before the body.

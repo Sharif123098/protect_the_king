@@ -52,7 +52,7 @@ namespace ProtectTheKing
         protected struct Paw
         {
             public Vector3 at, from, home; // in the world, home in the body
-            public float yaw, fromYaw, part, time, lift, roll, offset;
+            public float yaw, fromYaw, part, time, lift, roll, offset, splay; // splay: how far it is turned aside, in degrees
             public bool up;
         }
 
@@ -102,6 +102,7 @@ namespace ProtectTheKing
         }
 
         public override int Count => 25;
+        public override float Varies => 0.035f;
         public override void Rest(int bone, out int parent, out Vector3 place, out Quaternion turn) { parent = Parent(bone); place = rest[bone]; turn = Quaternion.identity; }
 
         int Parent(int bone)
@@ -178,6 +179,7 @@ namespace ProtectTheKing
         // ---------------------------------------------------------------- Small tools
 
         protected float Next() { dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5; return (dice & 0xFFFFFF) / 16777216f; }
+        protected void Shuffle(uint seed) => dice = seed * 2654435761u | 1;
         protected float Next(float from, float to) => from + (to - from) * Next();
         protected static float Ease(float from, float to, float t) { t = Mathf.Clamp01((t - from) / (to - from)); return t * t * (3 - 2 * t); }
         /// Up and down again.
@@ -200,13 +202,13 @@ namespace ProtectTheKing
             if (frame == null)
             {
                 frame = bones[0].parent;
-                size = frame.localScale.y;
                 dice = (uint)root.GetInstanceID() * 2654435761u | 1;
                 for (int i = 0; i < 4; i++) Next();
                 clock = Next(0, 100); phase = Next();
                 fresh = true;
             }
             else fresh = (at - last).sqrMagnitude > 6;
+            size = frame.localScale.y; // may be another one each time it wakes
             last = at;
             clock += dt;
             if (fresh) { yaw = heading; probeAt = 0; look = lookSpeed = Vector2.zero; slow = Vector3.zero; }
@@ -261,7 +263,7 @@ namespace ProtectTheKing
                 ref var paw = ref paws[i];
                 float free = i == ArmL ? p.armL.free : i == ArmR ? p.armR.free : i == LegL ? p.legL.free : p.legR.free;
                 Vector3 home = last + ToWorld(paw.home), goal = home;
-                float toes = yaw + Side(i) * (i < 2 ? 14 : 20) * (walking ? 0.5f : 1);
+                float toes = yaw + Side(i) * (i < 2 ? 14 : 20) * (walking ? 0.5f : 1) + paw.splay;
                 if (fresh || i < first || free > 0.6f)
                 {
                     // In the air: when it comes back, it is put down below.
