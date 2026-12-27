@@ -30,8 +30,6 @@ Material:
     m_Ints: []
     m_Floats:
     - _Exposure: 1
-    - _High: 1.05
-    - _Low: 0.3
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

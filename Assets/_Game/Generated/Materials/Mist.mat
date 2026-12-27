@@ -28,7 +28,9 @@ Material:
     - _Brighten: 2
     - _Drift: 0.07
     - _Far: 160
+    - _Near: 3
     - _Opacity: 0.5
+    - _Soft: 0.3
     m_Colors:
     - _Tint: {r: 0.78, g: 0.88, b: 1, a: 1}
   m_BuildTextureStacks: []
