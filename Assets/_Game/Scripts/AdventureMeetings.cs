@@ -259,8 +259,8 @@ namespace ProtectTheKing
     {
         static readonly (string name, string words, int price)[] wares =
         {
-            ("Quiver and powder", "Everything full again.", 20), ("The king's draught", "Closes every wound. Lifts the fallen.", 45), ("Whetstone", "Your blows hurt a quarter more until the castle.", 60), ("Map of bones", "Shows you where the next five packs sleep.", 30),
-            ("Black mail", "Blows hurt you less until the castle.", 60), ("A box without a key", "He does not know what is in it, or does not say.", 25), ("Lamp of a lighthouse", "The fog is thinner until the castle.", 40), ("Bread for the men", "All guards are well again.", 25)
+            ("Quiver and powder", "Everything full again.", 20), ("The king's draught", "Closes every wound. Lifts the fallen.", 45), ("Whetstone", "Your blows hurt a quarter more until this road ends.", 60), ("Map of bones", "Shows you where the next five packs sleep.", 30),
+            ("Black mail", "Blows hurt you less until this road ends.", 60), ("A box without a key", "He does not know what is in it, or does not say.", 25), ("Lamp of a lighthouse", "The fog is thinner until this road ends.", 40), ("Bread for the men", "All guards are well again.", 25)
         };
         const int Blood = 100;
         readonly Deed trade = new Deed("trade");

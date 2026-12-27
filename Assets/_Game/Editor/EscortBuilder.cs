@@ -14,16 +14,14 @@ namespace ProtectTheKing.EditorTools
     static class EscortBuilder
     {
         const string ScenePath = "Assets/_Game/Scenes/World.unity", RootName = "Escort", ScreenName = "Command Screen", Looks = EscortGround.Folder + "/Figures";
-        /// Name, duty, and where he starts: metres to the right of the king and ahead of him.
-        static readonly (string name, Duty duty, float right, float ahead)[] Squad =
+        /// Every man who could march, as many of each kind as the king has. The player picks his nineteen in the menu, and only those walk along.
+        static System.Collections.Generic.List<ArmyPlan.Place> Squad()
         {
-            ("Aldric", Duty.Shield, -1.5f, 0.6f), ("Bram", Duty.Shield, 1.5f, 0.6f), ("Osric", Duty.Banner, 0.9f, 4.4f),
-            ("Cedric", Duty.Torch, -1.3f, 3), ("Doran", Duty.Torch, 1.2f, -2.8f),
-            ("Edmund", Duty.Outer, -6, 5), ("Falk", Duty.Outer, 6, 6), ("Garrick", Duty.Outer, -6, -5), ("Hale", Duty.Outer, 6, -4),
-            ("Ivo", Duty.Scout, -1.5f, 11), ("Jarek", Duty.Scout, 1.6f, 13),
-            ("Konrad", Duty.Archer, -2.2f, -4), ("Leofric", Duty.Archer, 2.2f, -4.6f), ("Merek", Duty.Gunner, -2.4f, 2.8f), ("Norbert", Duty.Gunner, 2.4f, 3.4f),
-            ("Oswin", Duty.Axeman, -2, -1.6f), ("Penn", Duty.Axeman, 2, -1.2f), ("Quentin", Duty.Rider, -1.6f, 16), ("Roland", Duty.Rider, 1.4f, -9)
-        };
+            var all = ArmyPlan.Usual().ToList();
+            for (int k = 0; k < ArmyPlan.Kinds; k++)
+                for (int n = all.Count(p => p.duty == (Duty)k); n < ArmyPlan.Most[k]; n++) all.Add(new ArmyPlan.Place((Duty)k, n % 2 == 0 ? -4 : 4, 12 + 2 * k));
+            return all;
+        }
         const int Start = 4; // where the player stands on the path
 
         [MenuItem("Tools/Protect the King/Place Characters")]
@@ -84,10 +82,13 @@ namespace ProtectTheKing.EditorTools
             var king = Person("King", Role.King, 0, On(kingAt, 0, 0), Way(points, kingAt), Duty.Shield);
             king.AddComponent<King>();
             king.AddComponent<Life>().Setup(Who.King, 400);
-            for (int i = 0; i < Squad.Length; i++)
+            var squad = Squad();
+            var called = new int[ArmyPlan.Kinds];
+            for (int i = 0; i < squad.Count; i++)
             {
-                var (name, duty, right, ahead) = Squad[i];
-                var guard = Person(name, Role.Guard, i, On(kingAt, right, ahead), Way(points, kingAt), duty);
+                var duty = squad[i].duty;
+                string name = ArmyPlan.NameOf(duty, called[(int)duty]++);
+                var guard = Person(name, Role.Guard, i, On(kingAt, squad[i].right, squad[i].ahead), Way(points, kingAt), duty);
                 guard.AddComponent<Guard>().Setup(name, i, duty);
                 guard.AddComponent<Life>().Setup(Who.Guard, duty == Duty.Rider ? 160 : duty == Duty.Axeman ? 130 : duty == Duty.Archer || duty == Duty.Gunner ? 85 : 100);
                 if (duty == Duty.Rider)
@@ -120,6 +121,7 @@ namespace ProtectTheKing.EditorTools
                     dummies++;
                 }
             string creatures = CreatureBuilder.Fill(escort, points, realWorld);
+            if (realWorld) creatures += ", " + TownBuilder.Fill(escort, points, palette);
             loaded.Remove();
 
             foreach (var mesh in ProtectTheKing.Figure.Meshes.Values.Distinct())
@@ -133,7 +135,7 @@ namespace ProtectTheKing.EditorTools
             new GameObject(ScreenName).AddComponent<CommandScreen>();
             escort.gameObject.AddComponent<Journey>();
             escort.gameObject.AddComponent<Rescue>();
-            return "king, " + Squad.Length + " guards and " + dummies + " training dummies placed, " + creatures;
+            return "king, " + squad.Count + " guards and " + dummies + " training dummies placed, " + creatures;
 
             GameObject Figure(string name, Role role, int variant, Vector3 at, Vector3 way, Duty duty = Duty.Shield)
             {

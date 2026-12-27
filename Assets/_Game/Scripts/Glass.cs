@@ -113,7 +113,7 @@ namespace ProtectTheKing
             for (int i = 0; i < Fingers; i++) if (!touched[i] && fingers[i].On != Part.None) Lift(i);
 
             if (Input.GetKeyDown(KeyCode.Escape)) OpenMenu(!menuOpen); // the back button of the phone
-            Controls.Press(Act.Confirm, Journey.Over && AnyFinger());
+            Controls.Press(Act.Confirm, (Journey.Over || Story.Plays && !menuOpen) && AnyFinger());
             Assist();
             Show();
         }
@@ -147,7 +147,7 @@ namespace ProtectTheKing
         /// What lies under a new finger. Buttons are a little larger than they look; the left part of the glass is the stick.
         Part Find(Vector2 at)
         {
-            if (menuOpen || Journey.Over || Choices.Open) return Part.Menu;
+            if (menuOpen || Journey.Over || Story.Plays || Choices.Open) return Part.Menu;
             if (Commander.Instance != null && Commander.Instance.WheelOpen) return Part.Wheel;
             Button best = null;
             float closest = 1;
@@ -282,7 +282,7 @@ namespace ProtectTheKing
             var arsenal = Arsenal.Instance;
             var cart = Cart.Instance;
             var commander = Commander.Instance;
-            bool over = Journey.Over, drives = cart != null && cart.Driving, seated = cart != null && cart.Seated, turning = commander != null && commander.WheelOpen, choosing = Choices.Open;
+            bool over = Journey.Over || Story.Plays, drives = cart != null && cart.Driving, seated = cart != null && cart.Seated, turning = commander != null && commander.WheelOpen, choosing = Choices.Open;
             if (arsenal != null && arsenal.Weapon != weapon)
             {
                 weapon = arsenal.Weapon;

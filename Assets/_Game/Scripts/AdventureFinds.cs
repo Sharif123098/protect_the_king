@@ -432,7 +432,7 @@ namespace ProtectTheKing
             Renown.Earn(18, "Beacon lit");
             AdventureScreen.Tell("The beacon burns. Fog and beasts draw back.", 3.2f);
             Startle(Place, 45);
-            Remark(Place, "Ha! Run, you devils!", "I can see my own feet again!", "They will see that at the castle!");
+            Remark(Place, "Ha! Run, you devils!", "I can see my own feet again!", "They will see that from the towers!");
         }
     }
 

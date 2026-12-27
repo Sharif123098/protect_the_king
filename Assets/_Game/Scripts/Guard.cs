@@ -27,14 +27,6 @@ namespace ProtectTheKing
         const float Beat = 0.2f, Run = Pace.Run, Reach = 2.2f, BlowEvery = 1.6f, SelfDefence = 5, FarEnough = 45;
         const int Squad = 19;
 
-        // Metres to the right and ahead of the player.
-        static readonly Vector2[] AroundPlayer =
-        {
-            new Vector2(-2.3f, -1.4f), new Vector2(2.4f, -1.7f), new Vector2(-1.1f, -3.3f), new Vector2(1.3f, -3.6f), new Vector2(-3.4f, -3.7f), new Vector2(3.5f, -3.3f),
-            new Vector2(0.2f, -5.4f), new Vector2(-2.3f, -5.8f), new Vector2(2.5f, -5.5f), new Vector2(-0.8f, -7.4f), new Vector2(1.4f, -7.7f),
-            new Vector2(-3.6f, -6.6f), new Vector2(3.9f, -7), new Vector2(-2.6f, -9), new Vector2(3, -9.4f), new Vector2(0.3f, -10), new Vector2(-4.2f, -10.5f), new Vector2(4.4f, -11), new Vector2(-1.4f, -12)
-        };
-
         static bool placesChanged;
         static Transform player;
         static Vector3 playerWas, playerVelocity, playerWay = Vector3.forward;
@@ -188,10 +180,12 @@ namespace ProtectTheKing
         {
             if (placesChanged) SharePlaces();
             WatchPlayer();
-            VaryMarch();
             var king = King.Instance;
+            WeighUp(king);
+            VaryMarch();
             MindCommander(king);
             LookForDanger();
+            Unwind();
             Stride();
             KeepClear(king);
             React();
@@ -255,15 +249,6 @@ namespace ProtectTheKing
             }
             if (fights && !ForCommander) EndErrand();
             if (fights) BeginDuty(); else DoDuty(king);
-        }
-
-        void Follow()
-        {
-            if (player == null) { Rest("Waiting"); return; }
-            Vector2 at = AroundPlayer[Mathf.Min(spot, AroundPlayer.Length - 1)] + new Vector2(Sway(0.09f, 0), Sway(0.07f, 1)) * 0.7f;
-            Vector3 outward = Outward(at, playerWay), slot = player.position + Vector3.down + outward;
-            if (Engage(player.position + Vector3.down, 8, true, slot)) return;
-            Keep(slot, playerWay, playerVelocity.magnitude, outward, Run, 2.2f, "Following");
         }
 
         void Hold()
@@ -360,17 +345,16 @@ namespace ProtectTheKing
             }
 
             resting = false;
-            float behind = Vector3.Dot(off, way);
+            float behind = Vector3.Dot(off, way), even = pace / Mathf.Clamp(ground * stride, 0.6f, 1.2f); // his own step, but as fast as the others
             Vector3 aside = off - way * behind;
             float beside = aside.magnitude;
             if (behind < -1.2f && behind > -16 && beside < 4.5f) // too far ahead: strolls on and lets them come up
             {
-                if (behind > -4.5f) { Go(Position + way * 2.5f + aside * 0.7f, Mathf.Max(0.7f, pace * 0.5f)); return; }
+                if (behind > -7) { Go(Position + way * 2.5f + aside * 0.7f, Mathf.Max(0.6f, even + behind * 0.24f)); return; }
                 walker.Stop();
                 return;
             }
-            // Now and then he loses a few steps, and then has to lengthen them.
-            Go(slot + way * Mathf.Max(1.2f, pace * 1.5f), Mathf.Clamp(pace / Mathf.Max(0.6f, ground) * (!brisk && Time.time < lagUntil ? 0.72f : 1) + behind * 0.4f + beside * 0.3f, 0.7f, top));
+            Go(slot + way * Mathf.Max(1.2f, pace * 1.5f), Mathf.Clamp(even + behind * (behind > 0 ? 0.42f : 0.3f) + beside * 0.3f, 0.6f, top));
         }
 
         void Rest(string doing)
@@ -445,6 +429,8 @@ namespace ProtectTheKing
             return best;
         }
 
+        static readonly int[] many = new int[ArmyPlan.Kinds]; // how many there are of each kind
+
         /// Counts those who do the same duty around the king, so that they share the places.
         static void SharePlaces()
         {
@@ -459,7 +445,10 @@ namespace ProtectTheKing
                     g.mates++;
                     if (other.number < g.number) g.place++;
                 }
+                g.DrawCharacter();
             }
+            System.Array.Clear(many, 0, many.Length);
+            foreach (var g in All) if (g.OnDuty) many[(int)g.duty]++;
         }
 
         bool OnDuty => Order == Order.ProtectKing || (Order == Order.Scout && duty == Duty.Scout && OrderPoint == Vector3.zero);
@@ -487,6 +476,7 @@ namespace ProtectTheKing
             playerWas = player.position;
             playerVelocity = passed > 0 && passed < 1 ? Vector3.ClampMagnitude(Vector3.Lerp(playerVelocity, step / passed, 0.6f), 13) : Vector3.zero;
             if (playerVelocity.sqrMagnitude > 1) playerWay = Walker.Turn(playerWay, playerVelocity, 0.5f);
+            Foresee(now);
         }
 
         // ---- Fighting
@@ -669,7 +659,7 @@ namespace ProtectTheKing
             if (opponent != foe) { EndFight(); opponent = foe; side = -1; }
 
             Vector3 way = Walker.Flat(foe.Position - king.Position), to = Walker.Flat(foe.Position - Position);
-            float far = way.magnitude, across = mates < 2 || second != null ? 0 : place % 2 == 0 ? -0.75f : 0.75f;
+            float far = way.magnitude, across = mates < 2 || second != null && mates < 3 ? 0 : (place - (mates - 1) * 0.5f) * (mates > 2 ? 1.1f : 1.5f);
             way = far > 0.3f ? way / far : king.Heading;
             // In the carriage: at its wall, where the attacker comes. On foot: right before the king.
             Vector3 slot = king.Rides ? AtHull(king, Quaternion.Euler(0, across * 26, 0) * way, 0.85f) : king.Position + Outward(new Vector2(across, Mathf.Clamp(far - foe.Girth - 0.9f, 0.9f, 2.1f)), way);

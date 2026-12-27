@@ -4,9 +4,13 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight, Shoot, Reload, Nod, Halt, Wave, Hush, Bandage }
+    public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight, Shoot, Reload, Nod, Halt, Wave, Hush, Bandage,
+        // Of the people in castle and village. King and queen know them too.
+        Bow, Give, Take, Feed, Clap, Talk, Hammer, Sweep, Stir, Chop, Carry, Weep, Pray, Homage, Cower, WarmHands, CrossArms, Sow, Fork, Tend }
     public enum Stance { Easy, Wary, Crouched }
-    public enum Role { King, Guard, Enemy, Dummy, Coachman }
+    public enum Role { King, Guard, Enemy, Dummy, Coachman, Queen, Lady, Worker, Villager, Peasant, Healer, Elder, Child, Patient }
+    /// What somebody carries in his right hand.
+    public enum Held { None, Bottle, Basket, Broom, Hammer, Bucket, Sack, Bread, Lantern, Pitchfork, Axe, Ladle, Crate, Staff }
 
     /// The visible body of a character. FigureBody draws it, FigureMotion moves it; others only talk to this class.
     [DefaultExecutionOrder(70)] // after everybody has walked, and after cart and horses
@@ -37,6 +41,9 @@ namespace ProtectTheKing
         float nextBreath;
         int posed; // the frame in which he was moved last
         int turn;
+        Transform thing;
+        Held holds;
+        int work = -1;
 
         /// Call before Build.
         public void Setup(Role what, Duty task, int which) { role = what; duty = task; variant = which; }
@@ -113,6 +120,42 @@ namespace ProtectTheKing
             if (motion != null) motion.Play(gesture);
         }
 
+        /// Goes on with a gesture until Rest, also after others that come between. For work such as Hammer, Sweep, Talk or Weep.
+        public void Work(Gesture gesture) { work = (int)gesture; Ready(); if (motion != null) motion.Loop(work); }
+
+        /// Ends what Work began.
+        public void Rest() { work = -1; if (motion != null) motion.Loop(-1); }
+
+        /// How many blows, strokes or stirs his work has done so far, for its sounds.
+        public int Strokes => motion == null ? 0 : motion.Strokes;
+
+        /// Puts something into his right hand, or takes it away with None.
+        public void Hold(Held what)
+        {
+            if (what == holds || bones == null || bones.Length <= Bone.HandR) return;
+            holds = what;
+            if (thing != null) { if (Application.isPlaying) Destroy(thing.gameObject); else DestroyImmediate(thing.gameObject); }
+            thing = null;
+            if (what != Held.None)
+            {
+                thing = new GameObject("Held Thing").transform;
+                thing.SetParent(bones[Bone.HandR], false);
+                thing.localPosition = new Vector3(0, -Bone.Grip, 0);
+                Dress(thing.gameObject, TownThings.Of(what), body.sharedMaterial);
+                var glow = TownThings.GlowOf(what);
+                if (glow != null)
+                {
+                    var shine = new GameObject("Shine");
+                    shine.transform.SetParent(thing, false);
+                    Dress(shine, glow, TownThings.Glow);
+                }
+            }
+            if (motion != null) motion.Hold(thing, what);
+        }
+
+        /// What he carries now.
+        public Held Holds => holds;
+
         /// Seconds from the start of a gesture until it lands (when an attack should hurt), and until it is over.
         public static float ImpactTime(Gesture gesture)
         {
@@ -124,6 +167,11 @@ namespace ProtectTheKing
                 case Gesture.Die: return 0.9f;
                 case Gesture.Kneel: return 0.7f;
                 case Gesture.Shoot: return 0.95f;
+                case Gesture.Bow: return 0.9f;
+                case Gesture.Give: return 1;
+                case Gesture.Take: return 1.9f; // has it in his hand
+                case Gesture.Feed: return 2; // it touches the lips
+                case Gesture.Homage: return 0.8f;
                 default: return 0.35f;
             }
         }
@@ -148,6 +196,16 @@ namespace ProtectTheKing
                 case Gesture.Wave: return 2.9f;
                 case Gesture.Hush: return 2.1f;
                 case Gesture.Bandage: return 3.3f;
+                case Gesture.Bow: return 2.5f;
+                case Gesture.Give: return 2.8f;
+                case Gesture.Take: return 3.7f;
+                case Gesture.Feed: return 4.6f;
+                case Gesture.Clap: return 3.2f;
+                case Gesture.Talk: return 4;
+                case Gesture.Homage: return 4.2f;
+                case Gesture.Hammer: case Gesture.Sweep: case Gesture.Stir: case Gesture.Chop: case Gesture.Carry: case Gesture.Fork: return 6;
+                case Gesture.Weep: case Gesture.Pray: case Gesture.Cower: case Gesture.WarmHands: case Gesture.CrossArms: case Gesture.Tend: return 5;
+                case Gesture.Sow: return 3;
                 default: return 3; // RaiseLight
             }
         }
@@ -181,6 +239,8 @@ namespace ProtectTheKing
             if (motion != null || frame == null || role == Role.Dummy) return;
             motion = new FigureMotion(transform, frame, bones, flame, role, duty, variant) { LooksAt = looks, Target = target, Stance = stance };
             if (sits) motion.Sit(seat, astride, Back);
+            if (work >= 0) motion.Loop(work);
+            motion.Hold(thing, holds);
             life = GetComponent<Life>();
         }
 
@@ -244,7 +304,8 @@ namespace ProtectTheKing
             0x56544E, 0xAE2226, 0x641318, 0xE0AC3C, 0xE8DFCC, 0x4C2C5A, 0x4B5A3C, 0x323E2E, 0x35302E, 0x211E21, 0x744A32, 0x6E5034, 0xC2A056, 0xA48A64, 0x8A7048, 0xBDB295,
             0x5C4634, 0xDCD9D0, 0x0B0A0D, 0xC41E30, 0x2E62C4, 0x4A3B2E,
             0x4B4136, 0x2E2923, 0x6F7A58, 0x7A4A2C, 0xA99F94, 0x6E5A62, 0x5E1418, 0x2B2523, 0x3A322C, 0xA89D82, 0x5A4A38, 0x59656E, 0x232A31, 0x1C0608, 0x17130F, 0x9C8F5E,
-            0xFF6A1E, 0x86E03A, 0x7FD4FF, 0xFF2A14
+            0xFF6A1E, 0x86E03A, 0x7FD4FF, 0xFF2A14,
+            0xF1E7DC, 0x1F6A5C, 0x7E3D1F, 0xB55C66, 0xE6BC9F, 0xCDC0B4 // the last six: see Dye
         };
 
         /// Every mesh made so far, by name. Figures of the same kind share them. Save these as assets; Clear before making new versions.
@@ -315,16 +376,17 @@ namespace ProtectTheKing
                 if (Application.isPlaying) Destroy(old); else DestroyImmediate(old);
             }
             motion = null;
+            thing = null; holds = Held.None; work = -1;
             bones = null; flame = null; skin = null; ring = null; rough = false;
             frame = new GameObject("Body").transform;
             frame.SetParent(transform, false);
 
             if (role == Role.Dummy) { body = Dress(frame.gameObject, Drawn("Dummy", 0, true), palette[0]); return; }
 
-            bool guard = role == Role.Guard;
-            int man = guard ? variant % 11 : role == Role.Enemy ? variant % 2 : role == Role.Coachman ? 9 : 0;
-            string kind = guard ? "Guard " + duty + " " + (man + 1) : role == Role.Enemy ? "Enemy " + (man + 1) : role == Role.Coachman ? "Coachman" : "King";
-            frame.localScale = Vector3.one * (role == Role.King ? 1.04f : guard ? 0.97f + variant * 5 % 6 * 0.012f : 1.03f);
+            bool guard = role == Role.Guard, folk = role >= Role.Queen;
+            int man = folk ? variant % FigureBody.Kinds(role) : guard ? variant % 11 : role == Role.Enemy ? variant % 2 : role == Role.Coachman ? 9 : 0;
+            string kind = folk ? role + " " + (man + 1) : guard ? "Guard " + duty + " " + (man + 1) : role == Role.Enemy ? "Enemy " + (man + 1) : role == Role.Coachman ? "Coachman" : "King";
+            frame.localScale = Vector3.one * (folk ? FigureBody.Tall(role, variant) : role == Role.King ? 1.04f : guard ? 0.97f + variant * 5 % 6 * 0.012f : 1.03f);
             near = Drawn(kind, man, true);
             far = Drawn(kind + " Far", man, false);
 
@@ -340,6 +402,8 @@ namespace ProtectTheKing
                 var back = parent < 0 ? Quaternion.identity : Quaternion.Inverse(turns[parent]);
                 bones[i].SetLocalPositionAndRotation(back * (places[i] - (parent < 0 ? Vector3.zero : places[parent])), back * turns[i]);
             }
+
+            if (role == Role.Child || role == Role.Patient) bones[Bone.Head].localScale = Vector3.one * 1.27f; // children have big heads
 
             skin = frame.gameObject.AddComponent<SkinnedMeshRenderer>();
             skin.sharedMesh = near;

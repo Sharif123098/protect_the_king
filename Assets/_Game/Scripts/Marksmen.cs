@@ -127,30 +127,24 @@ namespace ProtectTheKing
             return vantage;
         }
 
-        /// Beside and behind the king while nothing happens.
-        void MarchArmed(King king)
-        {
-            float hand = (place + (duty == Duty.Gunner ? 1 : 0)) % 2 == 0 ? -1 : 1, row = place / 2;
-            Vector2 at = duty == Duty.Gunner ? new Vector2(hand * (CartSide(king) + 0.9f + Sway(0.05f, 0) * 0.4f), CartFront(king) - 1.9f - row * 1.6f) : new Vector2(hand * (1.2f + Sway(0.06f, 0) * 0.6f), -CartRear(king) - 3.6f - row * 2);
-            Stay(king, at + new Vector2(0, Sway(0.03f, 1) * 1.2f), king.Velocity.magnitude, 1.7f, "Watching");
-        }
+        /// At his home while nothing happens, his weapon at hand.
+        void MarchArmed(King king) => Stay(king, Placed(king, 2.3f), king.Velocity.magnitude, 1.7f, "Watching");
+
+        /// The axemen push a cart that is stuck, or whoever else is strong enough if there are none.
+        bool Pushes => !rides && place < 4 && duty == (many[(int)Duty.Axeman] > 0 ? Duty.Axeman : many[(int)Duty.Outer] > 0 ? Duty.Outer : many[(int)Duty.Gunner] > 0 ? Duty.Gunner : Duty.Archer);
 
         /// Both hands against the back of the cart.
         void Push(King king)
         {
-            Vector3 slot = Cart.Outside(king.Beside(place % 2 == 0 ? -0.6f : 0.6f, -CartRear(king) - 0.65f), 0.65f);
+            Vector3 slot = Cart.Outside(king.Beside((place % 2 == 0 ? -1 : 1) * (place < 2 ? 0.6f : CartSide(king) + 0.5f), place < 2 ? -CartRear(king) - 0.65f : -1.8f), 0.65f);
             Keep(slot, king.Heading, 0, king.Heading, Run, 0.3f, "Pushing the cart");
             if (figure == null || Walker.Flat(slot - Position).sqrMagnitude > 0.5f || Time.time < nextWord) return;
             nextWord = Time.time + Random.Range(1.5f, 2.6f);
             figure.Play(Gesture.Block);
         }
 
-        /// The axeman walks where a breakthrough is likely: now behind the king, now at his flank.
-        void MarchHeavy(King king)
-        {
-            float hand = Sway(0.03f, 6) < 0 ? -1 : 1, across = mates < 2 ? hand : place % 2 == 0 ? -1 : 1;
-            Stay(king, new Vector2(across * (CartSide(king) + 0.9f + Sway(0.05f, 0) * 0.3f), -1.5f + Sway(0.03f, 1) * 1.6f), king.Velocity.magnitude, 1.7f, "Guarding");
-        }
+        /// The axeman walks heavily, and wanders more than others about his home.
+        void MarchHeavy(King king) => Stay(king, Placed(king, 2.1f), king.Velocity.magnitude, 1.7f, "Guarding");
 
         // ---- On horseback
 
@@ -247,15 +241,16 @@ namespace ProtectTheKing
             if (pace > 4.5f) mark.Stagger(Position);
         }
 
-        /// Rides ahead, waits, falls back behind the others, and comes up again at a trot: never long in one place.
+        /// Rides about his home: ahead of it, back behind the others, up again at a trot, and never long in one place.
         void Patrol(King king)
         {
-            float now = Time.time, gone = Walker.Flat(king.Position - Position).magnitude, speed = king.Velocity.magnitude;
+            Vector2 home = HomeNow(king);
+            float now = Time.time, gone = Walker.Flat(king.Position - Position).magnitude, speed = king.Velocity.magnitude, front = CartFront(king) + 2.6f, rear = -CartRear(king) - 2.8f;
             Say("Riding");
-            if (gone > 45) { phase = Phase.None; Go(king.Beside(Fit(2.4f), -CartRear(king) - 5), Run * 1.2f); return; }
+            if (gone > 48) { phase = Phase.None; Go(king.Beside(Fit(king, 2.4f, rear), Mathf.Clamp(home.y, rear, front)), Run * 1.2f); return; }
             if (phase == Phase.Looking)
             {
-                if (now < until && (speed < 0.5f || Along(king) > -CartRear(king) - 8)) return;
+                if (now < until && (speed < 0.5f || Along(king) > home.y - 5)) return;
                 phase = Phase.None;
             }
             if (phase == Phase.Going)
@@ -264,7 +259,9 @@ namespace ProtectTheKing
                 float away = Walker.Flat(to - Position).magnitude;
                 if (away < 2.2f || now > giveUpAt || (There && now > begunAt + 1))
                 {
-                    if (speed > 0.5f && Random.value < 0.5f && now < giveUpAt) { giveUpAt = now + Random.Range(2f, 5f); begunAt = now; if (away > 1) Go(to, speed + 0.6f, 1); return; }
+                    bool leads = Along(king) > home.y; // only who is ahead of his place may stop
+                    if (speed > 0.5f && now < giveUpAt && (!leads || Random.value < 0.6f)) { giveUpAt = Mathf.Min(giveUpAt, now + Random.Range(2f, 6f)); begunAt = now; if (away > 1) Go(to, speed + 0.6f, 1); return; }
+                    if (speed > 0.5f && !leads) { phase = Phase.None; return; }
                     phase = Phase.Looking;
                     until = now + Random.Range(1.5f, speed > 0.5f ? 4f : 9f);
                     walker.Stop();
@@ -275,10 +272,12 @@ namespace ProtectTheKing
                 Go(to, Mathf.Clamp(speed + away * 0.35f, 1.2f, Mathf.Max(pace, speed * 1.3f)), 1);
                 return;
             }
-            // The two riders keep to different ends of the column.
-            bool front = place % 2 == 0 ^ Sway(0.02f, 7) > 0.3f;
-            hand = Random.value < 0.5f ? -1 : 1;
-            patrol = new Vector2(Fit(hand * Random.Range(2.4f, 4.2f)), front ? CartFront(king) + Random.Range(5f, 13f) : -CartRear(king) - Random.Range(6f, 13f));
+            float reach = 6 * roves * Mathf.Lerp(0.4f, 1.3f, free), along = home.y + Random.Range(-reach, reach), side = CartSide(king) + 1.5f, across = home.x + Random.Range(-1.6f, 1.6f);
+            if (home.y > front - 2) along = Mathf.Max(front, along);
+            else if (home.y < rear + 2) along = Mathf.Min(rear, along);
+            else if (RoomAt(king, 0, home.x) < side) along = home.y > 0 ? Mathf.Max(front, along) : Mathf.Min(rear, along);
+            else { along = Mathf.Clamp(along, rear, front); across = home.x < 0 ? Mathf.Min(across, -side) : Mathf.Max(across, side); }
+            patrol = new Vector2(Fit(king, across, along), along);
             pace = Random.Range(2.6f, 4.6f);
             phase = Phase.Going;
             begunAt = now;

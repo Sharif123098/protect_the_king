@@ -29,6 +29,15 @@ namespace ProtectTheKing
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void NewGame() { Points = Rank = Streak = 0; Worth = 1; streakUntil = 0; Earned = null; Rose = null; }
 
+        internal static void Clear() { Points = Rank = Streak = 0; Worth = 1; streakUntil = 0; }
+        /// A saved game goes on.
+        internal static void Set(int points)
+        {
+            Clear();
+            Points = points;
+            while (Rank < Steps.Length - 1 && Points >= Steps[Rank + 1]) Rank++;
+        }
+
         /// Pays with it; the rank stays. False if there is not enough.
         public static bool Spend(int points) { if (Points < points) return false; Points -= points; return true; }
 
@@ -39,6 +48,7 @@ namespace ProtectTheKing
             streakUntil = Time.time + 9;
             points = Mathf.RoundToInt(points * Worth * Mathf.Min(3, 1 + (Streak - 1) * 0.25f));
             Points += points;
+            Score.Win(points, null); // what for already stands in the middle of the screen
             Earned?.Invoke(points, why);
             while (Rank < Steps.Length - 1 && Points >= Steps[Rank + 1]) { Rank++; Rose?.Invoke(Rank); }
         }

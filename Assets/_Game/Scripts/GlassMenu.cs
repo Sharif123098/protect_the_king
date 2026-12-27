@@ -3,23 +3,23 @@ using UnityEngine.UI;
 
 namespace ProtectTheKing
 {
-    /// The pause of the phone: go on, how fast the view turns, help with aiming, picture, sound, leave.
+    /// The pause of the phone: go on, how fast the view turns, help with aiming, picture, sound, main menu, leave.
     public sealed partial class Glass
     {
-        const int Entries = 6;
+        const int Entries = 7;
         readonly RectTransform[] entryAt = new RectTransform[Entries];
         readonly Text[] entry = new Text[Entries];
         float timeBefore = 1;
-        bool sure;
+        int sure; // the entry that has asked back
         Text trouble;
 
         void OpenMenu(bool open)
         {
-            if (open == menuOpen || open && (Journey.Over || Choices.Open)) return;
+            if (open == menuOpen || open && (Journey.Over || Choices.Open || Curtain.Covers)) return;
             if (menuCanvas == null) BuildMenu();
             menuOpen = open;
             menuCanvas.enabled = open;
-            sure = false;
+            sure = 0;
             Release();
             if (sneaks) Controls.Press(Act.Sneak, true);
             if (open)
@@ -41,12 +41,15 @@ namespace ProtectTheKing
             entry[3].text = "Picture:  " + Phone.Picture + (Phone.State.Length > 0 ? "   (" + Phone.State + ")" : "");
             entry[4].text = "Sound:  " + (Phone.Sound ? "on" : "off");
             trouble.text = Phone.Trouble;
-            entry[5].text = sure ? "Really leave? The journey ends." : "Leave the game";
+            string really = Game.CanContinue ? "Really? You go on from the last rest" : "Really leave? The journey ends.";
+            entry[5].text = sure == 5 ? really : "Main menu";
+            entry[6].text = sure == 6 ? really : "Leave the game";
         }
 
         /// A finger came down on the menu.
         void Pick(Vector2 at)
         {
+            if (Curtain.Covers) return; // on the way out
             Vector2 middle = size * 0.5f;
             for (int i = 0; i < Entries; i++)
             {
@@ -59,9 +62,13 @@ namespace ProtectTheKing
                     case 2: Phone.TurnHelp(); break;
                     case 3: Phone.TurnPicture(); break;
                     case 4: Phone.TurnSound(); break;
-                    case 5: if (sure) { PlayerPrefs.Save(); Application.Quit(); } sure = !sure; Write(); return;
+                    case 5: case 6:
+                        if (sure != i) { sure = i; Write(); return; }
+                        PlayerPrefs.Save();
+                        if (i == 5) Game.ToMenu(); else Application.Quit();
+                        return;
                 }
-                sure = false;
+                sure = 0;
                 Write();
                 return;
             }
@@ -79,9 +86,9 @@ namespace ProtectTheKing
             trouble.color = new Color(0.95f, 0.5f, 0.4f);
             for (int i = 0; i < Entries; i++)
             {
-                var back = Box("Entry", place, new Vector2(520, 74), null, i == 0 ? new Color(0.16f, 0.12f, 0.06f, 0.95f) : new Color(0.06f, 0.07f, 0.09f, 0.95f), out _);
+                var back = Box("Entry", place, new Vector2(520, 66), null, i == 0 ? new Color(0.16f, 0.12f, 0.06f, 0.95f) : new Color(0.06f, 0.07f, 0.09f, 0.95f), out _);
                 back.anchorMin = back.anchorMax = Vector2.one * 0.5f;
-                back.anchoredPosition = new Vector2(0, 215 - i * 86);
+                back.anchoredPosition = new Vector2(0, 234 - i * 76);
                 entryAt[i] = back;
                 entry[i] = Word("Words", back, Vector2.zero, 26, "");
                 entry[i].enabled = true;

@@ -37,6 +37,13 @@ namespace ProtectTheKing
             return instance.Take(who, words, urgency);
         }
 
+        /// A line of somebody who is no guard, such as the king, the queen or a villager. Story lines use urgency 0.9.
+        public static bool Say(string name, Vector3 place, string words, float urgency = 0.3f)
+        {
+            if (string.IsNullOrEmpty(words) || !Ready()) return false;
+            return instance.Take(null, words, urgency, name, place);
+        }
+
         /// Would small talk be heard now, or is it better to keep quiet?
         public static bool Quiet => instance == null || Time.time >= instance.quietUntil;
 
@@ -101,12 +108,15 @@ namespace ProtectTheKing
 
         void OnDestroy() { if (instance == this) instance = null; }
 
-        bool Take(Guard who, string words, float urgency)
+        bool Take(Guard who, string words, float urgency, string name = null, Vector3 place = default)
         {
+            if (Story.Plays) return false; // now the king has the word
             float now = Time.time;
+            bool known = who != null || name != null;
+            if (who != null) { name = who.Title; place = who.Position; }
             if (urgency < 0.5f ? now < quietUntil || now < hideAt : now < hideAt && (urgency < urgent || now < shownAt + (urgency > 0.8f ? 0.7f : 1.6f))) return false;
             var eye = Ambushes.Eye;
-            Vector3 way = who != null && eye != null ? who.Position - eye.position : Vector3.zero;
+            Vector3 way = known && eye != null ? place - eye.position : Vector3.zero;
             if (way.sqrMagnitude > Hearing * Hearing) return false;
             for (int i = 0; i < Recent; i++) if (heard[i] == words && now < heardAt[i] + (urgency > 0.8f ? 12 : Memory)) return false;
             heard[next] = words;
@@ -115,9 +125,9 @@ namespace ProtectTheKing
 
             // Who cannot be seen is heard from his side.
             string line = words;
-            if (who != null)
+            if (known)
             {
-                line = "<color=#EBB85C>" + who.Title + ":</color> " + words;
+                line = "<color=#EBB85C>" + name + ":</color> " + words;
                 if (eye != null)
                 {
                     float side = Vector3.SignedAngle(Walker.Flat(eye.forward), Walker.Flat(way), Vector3.up);
@@ -133,7 +143,7 @@ namespace ProtectTheKing
             LastAt = now;
             Speaker = who;
             Last = words;
-            if (who != null) Sounds.Play(urgency > 0.8f ? Noise.ManShout : Noise.ManTalk, who.Position + Vector3.up * 1.6f, urgency > 0.8f ? 1.3f : 0.55f);
+            if (known) Sounds.Play(who != null && urgency > 0.8f ? Noise.ManShout : Noise.ManTalk, place + Vector3.up * 1.6f, urgency > 0.8f ? 1.3f : 0.55f);
             Lines++;
             canvas.enabled = enabled = true;
             return true;
@@ -142,6 +152,7 @@ namespace ProtectTheKing
         void Update()
         {
             float now = Time.time;
+            if (Story.Plays) hideAt = Mathf.Min(hideAt, now + 0.2f);
             bool more = false;
             for (int i = 0; i < Waiting; i++)
             {

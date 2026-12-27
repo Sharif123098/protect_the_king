@@ -61,8 +61,8 @@ namespace ProtectTheKing.EditorTools
             Part("Forest", parent => ForestBuilder.Build(terrain, parent));
             BuildLighting();
             BuildPlayer();
-            Night.Apply();
             log.AppendLine(EscortBuilder.Fill());
+            Night.Apply(); // after the men: it also dims their own faint light
 
             Kit.EnsureFolder(Path.GetDirectoryName(ScenePath).Replace('\\', '/'));
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -219,14 +219,6 @@ namespace ProtectTheKing.EditorTools
             camera.fieldOfView = 65;
             camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             eye.AddComponent<AudioListener>();
-            // The commander's own small lantern: just enough for the next few steps.
-            var lantern = Kit.Group("Lantern", eye.transform).gameObject.AddComponent<Light>();
-            lantern.transform.localPosition = new Vector3(0.4f, -0.3f, 0.3f);
-            lantern.type = LightType.Point;
-            lantern.color = new Color(1f, 0.62f, 0.3f);
-            lantern.range = 8;
-            lantern.intensity = 1.6f;
-            lantern.shadows = LightShadows.None;
             player.AddComponent<PlayerMovement>().playerCamera = camera;
         }
     }

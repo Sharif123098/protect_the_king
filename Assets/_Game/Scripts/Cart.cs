@@ -18,6 +18,8 @@ namespace ProtectTheKing
         [SerializeField] Light lamp, cabinLamp;
         [SerializeField] Figure coachman;
         [SerializeField] int lastStop; // the point of the path where the king gets out: the carriage does not go into the castle
+        /// Where it stands in the village, counted from there.
+        public const int VillageStop = 10;
 
         readonly float[] ground = new float[4]; // front, rear, left, right: height over the king's feet
         readonly bool[] open = new bool[2];
@@ -46,6 +48,8 @@ namespace ProtectTheKing
         public string Prompt { get; private set; }
         public Vector3 Heading => transform.forward;
         public int LastStop => lastStop;
+        /// The point of the path where it waits before the journey.
+        public int FirstStop { get; private set; }
         /// 0 to 1: how long the horses can still trot.
         public float Wind => wind;
 
@@ -169,7 +173,28 @@ namespace ProtectTheKing
             return part.transform;
         }
 
-        void Awake() => Instance = this;
+        void Awake()
+        {
+            Instance = this;
+            FirstStop = VillageStop;
+            var path = RoyalPath.Instance;
+            if (Game.Homeward || path == null) return;
+            FirstStop = path.Count - 1 - lastStop;
+            lastStop = path.Count - 1 - VillageStop;
+        }
+
+        /// It waits there, empty, until the king gets in.
+        public void Wait(Vector3 at, Vector3 way)
+        {
+            last = at;
+            trailer = at - way * Trail;
+            horseYaw = Quaternion.LookRotation(way).eulerAngles.y;
+            transform.SetPositionAndRotation(at, Quaternion.LookRotation(way));
+            for (int i = 0; i < 4; i++) Probe(i, 1);
+        }
+
+        /// The place on the ground behind its steps, where one reaches into it.
+        public Vector3 Steps => transform.TransformPoint(new Vector3(0, 0, CartBody.Tail - 0.55f));
         void OnEnable() => Journey.Ended += OnEnded;
         void OnDisable() { Journey.Ended -= OnEnded; if (Seated) StepOut(); }
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -393,7 +418,7 @@ namespace ProtectTheKing
         {
             Prompt = null;
             Vector3 there = player.position + Vector3.down;
-            bool near = !Seated && Carries && !Journey.Over && Time.time > leftAt + 0.6f && Mathf.Abs(there.y - transform.position.y) < 1.6f && Off(transform, there, CartBody.Side, CartBody.Tail, CartBody.Nose) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
+            bool near = !Seated && Carries && !Journey.Over && !Story.Plays && Time.time > leftAt + 0.6f && Mathf.Abs(there.y - transform.position.y) < 1.6f && Off(transform, there, CartBody.Side, CartBody.Tail, CartBody.Nose) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
             CanSit = near && !Stuck;
             CanPush = near && Stuck;
             wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / Tired : dt / 22));
@@ -428,6 +453,9 @@ namespace ProtectTheKing
 
         /// Climbs on: at the front to the bench, otherwise to the balcony.
         public void SitDown() => Board(player != null && transform.InverseTransformPoint(player.position).z > 0.6f);
+
+        /// The story needs him on the ground.
+        public void StepDown() { if (Seated) StepOut(); }
 
         public void Board(bool front)
         {

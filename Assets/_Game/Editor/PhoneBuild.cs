@@ -17,7 +17,7 @@ namespace ProtectTheKing.EditorTools
     /// This project and its settings stay as they are.
     public static class PhoneBuild
     {
-        const string World = "Assets/_Game/Scenes/World.unity", Begin = "Assets/_Game/Scenes/Start.unity";
+        const string World = "Assets/_Game/Scenes/World.unity", Begin = "Assets/_Game/Scenes/Start.unity", Menu = "Assets/_Game/Scenes/Menu.unity";
         /// Short and without spaces, because the Android tools stumble over long paths.
         const string Copy = @"C:\ptk_phone";
 
@@ -48,12 +48,12 @@ namespace ProtectTheKing.EditorTools
 
         static string Orders => "-batchmode -quit -projectPath \"" + Copy + "\" -buildTarget Android -executeMethod ProtectTheKing.EditorTools.PhoneBuild.Make -logFile \"" + Copy + "\\build.log\" -ptkApk \"" + Apk + "\"";
 
-        /// Brings the small copy up to date: only what the two scenes need, and all of the game's own code.
+        /// Brings the small copy up to date: only what the three scenes need, and all of the game's own code.
         [BridgeCommand("phonesync")]
         public static string Sync()
         {
             if (!File.Exists(Begin)) MakeStart();
-            var wanted = new HashSet<string>(AssetDatabase.GetDependencies(new[] { World, Begin }, true).Where(p => p.StartsWith("Assets/")), StringComparer.OrdinalIgnoreCase);
+            var wanted = new HashSet<string>(AssetDatabase.GetDependencies(new[] { World, Begin, Menu }, true).Where(p => p.StartsWith("Assets/")), StringComparer.OrdinalIgnoreCase);
             foreach (var p in AssetDatabase.GetAllAssetPaths())
                 if (File.Exists(p) && (p.StartsWith("Assets/_Game/Scripts/") || p.StartsWith("Assets/_Game/Editor/") || p.StartsWith("Assets/_Game/Shaders/") || p.StartsWith("Assets/_Game/Icon/") || p.StartsWith("Assets/Settings/") || p == "Assets/PlayerMovement.cs"
                     || (p.EndsWith(".hlsl") || p.EndsWith(".cginc") || p.EndsWith(".shadersubgraph")) && wanted.Any(w => w.Split('/')[1] == p.Split('/')[1]))) wanted.Add(p);
@@ -107,7 +107,18 @@ namespace ProtectTheKing.EditorTools
             File.WriteAllText(to, text);
         }
 
-        /// The first scene of the phone: nearly empty, so that it is there at once.
+        /// The game's three scenes come first in the list of the computer version. What else stands there stays, behind them.
+        [BridgeCommand("scenelist")]
+        public static string ListScenes()
+        {
+            var ours = new[] { Begin, Menu, World };
+            foreach (var path in ours) if (!File.Exists(path)) return "ERROR missing " + path;
+            EditorBuildSettings.scenes = ours.Select(p => new EditorBuildSettingsScene(p, true)).Concat(EditorBuildSettings.scenes.Where(s => !ours.Contains(s.path))).ToArray();
+            AssetDatabase.SaveAssets();
+            return string.Join(", ", EditorBuildSettings.scenes.Select(s => s.path + (s.enabled ? "" : " (off)")));
+        }
+
+        /// The first scene: nearly empty, so that it is there at once.
         [BridgeCommand("startscene")]
         public static string MakeStart()
         {
@@ -180,7 +191,7 @@ namespace ProtectTheKing.EditorTools
             AssetDatabase.SaveAssets();
             EditorUserBuildSettings.buildAppBundle = false;
             Directory.CreateDirectory(Path.GetDirectoryName(apk));
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Begin, World }, locationPathName = apk, target = BuildTarget.Android, options = BuildOptions.CompressWithLz4HC });
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Begin, Menu, World }, locationPathName = apk, target = BuildTarget.Android, options = BuildOptions.CompressWithLz4HC });
             var sum = report.summary;
             Debug.Log("PTK BUILD " + sum.result + ", " + sum.totalSize / 1048576 + " MB, " + sum.totalTime + ", errors " + sum.totalErrors);
             EditorApplication.Exit(sum.result == BuildResult.Succeeded ? 0 : 1);

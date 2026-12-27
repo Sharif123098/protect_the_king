@@ -208,8 +208,8 @@ public class FogWeather : MonoBehaviour
         Overhead(view.transform.position, now, Time.deltaTime);
     }
 
-    /// Thick fog catches more moonlight.
-    Color Shade(float multiplier) => (MoodColour.maxColorComponent > 0 ? MoodColour : colour) * Mathf.Lerp(0.92f, 1.25f, Mathf.InverseLerp(Clearest, 2, multiplier));
+    /// Thick fog catches a little more moonlight.
+    Color Shade(float multiplier) => (MoodColour.maxColorComponent > 0 ? MoodColour : colour) * Mathf.Lerp(0.92f, 1.12f, Mathf.InverseLerp(Clearest, 2, multiplier));
 
     float Multiplier(Vector3 eye) => PlaceMultiplier(eye) * Mathf.Lerp(0.7f, 1.75f, Bank(eye.x, eye.z)) * MoodThickness * ProtectTheKing.Boons.Lifted;
 

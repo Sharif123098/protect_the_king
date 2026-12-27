@@ -94,7 +94,7 @@ namespace ProtectTheKing
         void Update()
         {
             if (eye == null) return;
-            if (Journey.Over) { CloseWheel(); Aimed = null; return; }
+            if (Journey.Over || Story.Plays) { CloseWheel(); Aimed = null; return; }
             if (Time.unscaledTime >= nextAim) { nextAim = Time.unscaledTime + 0.1f; Aimed = FindAimed(); }
 
             if (Choices.Open) { CloseWheel(); return; } // the number keys belong to the cards
@@ -154,7 +154,7 @@ namespace ProtectTheKing
 
         // ---- With fingers
 
-        public void OpenByTouch() { if (!WheelOpen && !Journey.Over && Time.timeScale > 0) OpenWheel(); }
+        public void OpenByTouch() { if (!WheelOpen && !Journey.Over && !Story.Plays && Time.timeScale > 0) OpenWheel(); }
         /// off: from the middle of the wheel, 1 = its rim.
         public void PointByTouch(Vector2 off)
         {

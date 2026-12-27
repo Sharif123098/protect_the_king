@@ -34,11 +34,37 @@ namespace ProtectTheKing.EditorTools
         {
             if (EditorApplication.isPlaying) return "ERROR already playing";
             for (int i = 0; i < EditorSceneManager.sceneCount; i++) if (EditorSceneManager.GetSceneAt(i).isDirty) return "ERROR unsaved changes in the scene";
+            if (!Early && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "World") EditorSceneManager.OpenScene("Assets/_Game/Scenes/World.unity");
             File.Delete(Log);
             SessionState.SetBool(Running, true);
             EditorApplication.isPlaying = true;
             return "started";
         }
+
+        /// Takes away the best score and the saved journey that test plays leave behind.
+        [BridgeCommand("cleartests")]
+        static string ClearTests()
+        {
+            string had = "best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save") + ", touch " + SessionState.GetBool("ptk.touch", false);
+            PlayerPrefs.DeleteKey("ptk.bestscore");
+            PlayerPrefs.DeleteKey("ptk.save");
+            PlayerPrefs.Save();
+            SessionState.SetBool("ptk.touch", false);
+            return "taken away: " + had;
+        }
+
+        /// The whole game from its first scene, as the player gets it.
+        [BridgeCommand("playstart")]
+        public static string PlayStart()
+        {
+            if (EditorApplication.isPlaying) return "ERROR already playing";
+            for (int i = 0; i < EditorSceneManager.sceneCount; i++) if (EditorSceneManager.GetSceneAt(i).isDirty) return "ERROR unsaved changes in the scene";
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Start.unity");
+            SessionState.SetBool(FromStart, true);
+            return Play();
+        }
+        const string FromStart = "ptk_play_from_start";
+        static bool Early => SessionState.GetBool(FromStart, false);
 
         static void Tick()
         {
@@ -48,7 +74,7 @@ namespace ProtectTheKing.EditorTools
             // Nobody waits longer than this: a play that hangs is ended, so that the next one can begin.
             if (waited == 0) waited = EditorApplication.timeSinceStartup;
             if (EditorApplication.timeSinceStartup - waited > (steps == null ? 45 : 50 + 1.6f * (steps.Count > 0 ? steps[steps.Count - 1].at : 30))) { Note("TEST FAILED, ended by the clock"); Finish(); return; }
-            if (steps == null && (King.Instance == null || Time.timeSinceLevelLoad < 0.3f)) return;
+            if (steps == null && !Early && (King.Instance == null || Time.timeSinceLevelLoad < 0.3f)) return;
             if (steps == null) Begin();
             try { Go(); } catch (Exception e) { Note("TEST FAILED " + e); Finish(); }
         }
@@ -81,15 +107,14 @@ namespace ProtectTheKing.EditorTools
         {
             if (Time.frameCount == lastFrame) return;
             lastFrame = Time.frameCount;
-            if (King.Instance == null || Camera.main == null) return; // the world is being loaded
+            if (!Early && (King.Instance == null || Camera.main == null)) return; // the world is being loaded
             if (Time.timeScale < 0.2f) began -= Mathf.Min(Time.unscaledDeltaTime, 0.1f) - Time.deltaTime; // the plan goes on while the game pauses
             float now = Time.time - began, ms = Time.unscaledDeltaTime * 1000;
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            Fights();
-            EscortProbe.Frame();
-            if (now >= nextNote) { nextNote = now + 4; Report(); }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); }
+            if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); }
             while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
         }
 
@@ -146,6 +171,25 @@ namespace ProtectTheKing.EditorTools
                     typeof(Journey).GetProperty("Began").SetValue(null, int.Parse(with));
                     typeof(Journey).GetMethod("Reload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
                     break;
+                case "leg": // leg Home,1200: that way round, from that point on
+                    var legs = with.Split(',');
+                    typeof(Game).GetProperty("Leg").SetValue(null, Enum.Parse(typeof(Leg), legs[0]));
+                    typeof(Journey).GetMethod("StartAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { legs.Length > 1 ? int.Parse(legs[1]) : 0, legs.Length > 2 ? int.Parse(legs[2]) : 0 });
+                    typeof(Journey).GetMethod("Reload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
+                    break;
+                case "click": // a button of the menu, by the words on it
+                    string words = with.Replace('_', ' ');
+                    var button = UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Exclude).FirstOrDefault(b => b.IsInteractable() && b.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text.StartsWith(words, StringComparison.OrdinalIgnoreCase)));
+                    if (button == null) Note("no button " + words + " among " + string.Join(" | ", UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Exclude).Select(b => b.GetComponentInChildren<UnityEngine.UI.Text>()?.text)));
+                    else button.onClick.Invoke();
+                    break;
+                case "calm": Saga.Finale = true; break; // no last fight
+                case "beside": // the commander stands beside the king
+                    var me = GameObject.FindWithTag("Player").transform; var legs2 = me.GetComponent<CharacterController>();
+                    legs2.enabled = false; me.position = King.Instance.Position + King.Instance.transform.right * 1.8f + Vector3.up * 1.1f; legs2.enabled = true; Look(King.Instance.Position); break;
+                case "every": what4 = float.Parse(with, CultureInfo.InvariantCulture); break;
+                case "march": Note(MarchProbe.Do()); break; // from the second time on: how the men have walked since the last time
+                case "pass": Story.Instance.Finish(); break; // over the scene that is being shown
                 case "follow": follow = with == "on"; break;
                 case "immortal": foreach (var life in Life.All) if (life.Who != Who.Guard) { bool kings = life.Who == Who.King; life.Softens = (d, f) => { if (kings) kingHurt += d; else myHurt += d; return 0; }; } break;
                 case "lose": King.Instance.GetComponent<Life>().TakeHit(9999, King.Instance.Position + Vector3.forward); break;
@@ -195,12 +239,14 @@ namespace ProtectTheKing.EditorTools
             player.rotation = Quaternion.LookRotation(Walker.Flat(at - player.position));
         }
 
+        static float what4; // seconds between two reports, 0 is the usual
+
         static void Report()
         {
             var king = King.Instance;
             var path = RoyalPath.Instance;
             var man = GameObject.FindWithTag("Player");
-            if (king == null || path == null || man == null) return; // the world is still loading
+            if (king == null || path == null || man == null) { Note("scene " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + (Curtain.Covers ? ", curtain" : "") + " | " + (sum / Mathf.Max(1, frames)).ToString("0.0") + " ms, slowest " + slowest.ToString("0")); frames = 0; sum = slowest = 0; return; } // no world here
             var player = man.transform;
             if (follow && king != null && !(ProtectTheKing.Cart.Instance != null && ProtectTheKing.Cart.Instance.Seated) && (player.position - king.Position).sqrMagnitude > 100)
             {
@@ -214,6 +260,7 @@ namespace ProtectTheKing.EditorTools
             float far = Guard.All.Count > 0 ? Guard.All.Max(g => Vector3.Distance(g.Position, king.Position)) : 0;
             Note("king at " + king.PathIndex + "/" + path.Count + " " + king.State + " '" + king.Doing + "' moved " + Vector3.Distance(king.Position, kingWas).ToString("0.0") + " m, off the path " + Walker.Flat(king.Position - path[path.Nearest(king.Position)]).magnitude.ToString("0.0")
                 + " | " + Guard.Marching + " x" + Guard.MarchPace.ToString("0.00") + " | king's life " + king.GetComponent<Life>().Share.ToString("0.00") + ", enemies " + Threat.All.Count(t => t.ScaresKing) + " | fallen " + Guard.Fallen.Count + ", farthest " + far.ToString("0") + " m | " + (sum / Mathf.Max(1, frames)).ToString("0.0") + " ms, slowest " + slowest.ToString("0") + "\n        " + doing);
+            foreach (var g in Guard.All) if (g.Tells != null) Note("  WITH " + g.Tells);
             kingWas = king.Position;
             frames = 0; sum = slowest = 0;
         }
@@ -228,7 +275,7 @@ namespace ProtectTheKing.EditorTools
             var way = main.transform.rotation;
             var king = King.Instance;
             var player = GameObject.FindWithTag("Player").transform;
-            var hand = new[] { "Sword", "Arsenal" }.Select(n => main.transform.Find(n)).Where(t => t != null).ToArray();
+            var hand = new[] { "Sword", "Arsenal" }.Select(n => main.transform.Find(n)).Where(t => t != null && t.gameObject.activeSelf).ToArray();
             if (from == "up" || from == "high") // straight up, or half way
             {
                 main.transform.rotation = Quaternion.Euler(from == "up" ? -84 : -42, way.eulerAngles.y, 0);
@@ -275,6 +322,7 @@ namespace ProtectTheKing.EditorTools
         {
             Application.logMessageReceived -= OnLog;
             SessionState.SetBool(Running, false);
+            SessionState.SetBool(FromStart, false);
             waited = 0;
             if (locked) { locked = false; EditorApplication.UnlockReloadAssemblies(); }
             steps = null;

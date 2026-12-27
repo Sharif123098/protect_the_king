@@ -61,6 +61,23 @@ public class NightLights : MonoBehaviour
     /// A lamp stands so near to a place, seen from above.
     public static bool Beside(Vector3 place, float within) { if (Instance != null && Instance.places != null) foreach (var one in Instance.places) if (Mathf.Abs(one.y - place.y) < 6 && new Vector2(one.x - place.x, one.z - place.z).sqrMagnitude < within * within) return true; return false; }
 
+    /// The nearest lamp to a place that burns just now, seen from above.
+    public static bool Nearest(Vector3 place, float within, out Vector3 lamp)
+    {
+        lamp = default;
+        if (Instance == null || Instance.places == null) return false;
+        float least = within * within;
+        foreach (int i in Instance.near)
+        {
+            Vector3 off = Instance.places[i] - place;
+            float d = off.x * off.x + off.z * off.z;
+            if (d >= least || Mathf.Abs(off.y) > 5 || Instance.shine[i] < 0.3f) continue;
+            least = d;
+            lamp = Instance.places[i];
+        }
+        return least < within * within;
+    }
+
     readonly Matrix4x4[] matrices = new Matrix4x4[MostGlows];
     readonly List<int> near = new List<int>(128);
     float[] strength, reach, shine, alight; // shine: how brightly it burns now; alight: 0 while the wind has put it out

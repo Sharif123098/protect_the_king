@@ -57,7 +57,7 @@ namespace ProtectTheKing
         public static Vector2 Move => Vector2.ClampMagnitude(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")) + PadMove, 1);
         /// How far the view turns in this frame: right and up, in the measure of the mouse.
         // On glass every finger also counts as a mouse, the one on the walking stick too: there only PadLook turns the view.
-        public static Vector2 Look => Touch ? PadLook : new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) + PadLook;
+        public static Vector2 Look => Touch ? PadLook : new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * Phone.Feeling + PadLook;
 
         /// How a key is called on the screen: "E: climb on" on a computer, "Climb on" on a phone, where the button itself lights up.
         public static string Tell(Act what, string words) => Touch ? char.ToUpper(words[0]) + words.Substring(1) : names[(int)what] + ": " + words;

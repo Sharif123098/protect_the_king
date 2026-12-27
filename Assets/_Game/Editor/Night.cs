@@ -10,9 +10,9 @@ namespace ProtectTheKing.EditorTools
     /// How dark the night is. Only lamps, torches and fires show the way; without them there are just faint shapes.
     static class Night
     {
-        static readonly Color Fog = new Color(0.052f, 0.065f, 0.087f);
+        static readonly Color Fog = new Color(0.031f, 0.039f, 0.053f);
         public const float LampBoost = 1.35f;
-        const float Moon = 0.2f, Lantern = 1.9f, LanternReach = 9;
+        const float Moon = 0.12f, Trace = 0.032f;
 
         [MenuItem("Tools/Protect the King/Darken the Night")]
         static void FromMenu()
@@ -37,9 +37,9 @@ namespace ProtectTheKing.EditorTools
         public static string Apply()
         {
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.064f, 0.081f, 0.117f);
-            RenderSettings.ambientEquatorColor = new Color(0.045f, 0.056f, 0.078f);
-            RenderSettings.ambientGroundColor = new Color(0.021f, 0.025f, 0.033f);
+            RenderSettings.ambientSkyColor = new Color(0.039f, 0.049f, 0.071f);
+            RenderSettings.ambientEquatorColor = new Color(0.027f, 0.034f, 0.047f);
+            RenderSettings.ambientGroundColor = new Color(0.013f, 0.015f, 0.02f);
             RenderSettings.reflectionIntensity = 0.04f;
             RenderSettings.fogColor = Fog;
             var moon = RenderSettings.sun;
@@ -59,10 +59,20 @@ namespace ProtectTheKing.EditorTools
                 fields.FindProperty("boost").floatValue = LampBoost;
                 fields.ApplyModifiedPropertiesWithoutUndo();
             }
+            // The commander himself does not shine: the light is with his torchbearers and the lamps.
             var player = GameObject.FindWithTag("Player");
-            var lantern = player == null ? null : player.GetComponentsInChildren<Light>(true).FirstOrDefault();
-            if (lantern != null) { lantern.intensity = Lantern; lantern.range = LanternReach; }
-            return "night: moon " + (moon != null) + ", weather " + (weather != null) + ", lamps " + (lamps != null) + ", lantern " + (lantern != null);
+            var lantern = player == null ? null : player.GetComponentsInChildren<Light>(true).FirstOrDefault(l => l.name == "Lantern");
+            bool had = lantern != null;
+            if (had) Object.DestroyImmediate(lantern.gameObject);
+            // Neither his blade nor the men shine more than the night around them.
+            foreach (var one in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (one.shader != null && one.shader.name == "ProtectTheKing/Sword") one.SetFloat("_Trace", Trace);
+                else if (one.name == "Figure" && one.HasProperty("_EmissionColor")) one.SetColor("_EmissionColor", new Color(Trace, Trace, Trace));
+                else continue;
+                if (AssetDatabase.Contains(one)) { EditorUtility.SetDirty(one); AssetDatabase.SaveAssetIfDirty(one); }
+            }
+            return "night: moon " + (moon != null) + ", weather " + (weather != null) + ", lamps " + (lamps != null) + ", took away the commander's lantern " + had;
         }
     }
 }

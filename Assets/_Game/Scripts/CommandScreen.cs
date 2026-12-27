@@ -7,7 +7,7 @@ namespace ProtectTheKing
     /// Everything drawn on the screen for the commander: the groups of guards and their orders, how king, guards and he himself fare, danger, the order wheel, hints and the end of the journey.
     public sealed class CommandScreen : MonoBehaviour
     {
-        const int Rows = Commander.Groups, MostMen = 5;
+        const int Rows = Commander.Groups, MostMen = 9;
         const float RowHeight = 25, HintTime = 20, SaidTime = 2.6f, KingBar = 316, OwnBar = 190, HelpBar = 170, DangerReach = 30;
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Dim = new Color(0.62f, 0.64f, 0.66f), Gold = new Color(0.92f, 0.72f, 0.36f),
@@ -36,14 +36,14 @@ namespace ProtectTheKing
 
         Canvas still, live, fight, wheel, hints, end, list;
         GameObject guardPanel, kingPanel, helpBar;
-        Image bar, kingLife, ownLife, helped, arc, dot, ring, wedge, cover;
+        Image kingLife, ownLife, helped, arc, dot, ring, wedge, cover;
         Text kingText, warning, said, wheelWho, helpText, endTitle, endReason, endKey;
         CanvasGroup saidFade, hintFade, ownFade, helpFade, arcFade, endFade;
 
         static readonly int[] tally = new int[6]; // as in Order
         bool dirty = true, aiming, wheelShown;
         Commander.Pick picked = Commander.Pick.None;
-        float nextCheck, hintsUntil, saidUntil, barAt = -1;
+        float nextCheck, hintsUntil, saidUntil;
         KingState kingState;
         string kingDoing;
         Life king, own;
@@ -66,6 +66,56 @@ namespace ProtectTheKing
         CanvasGroup deedFade, rankFade;
         float deedUntil, rankUntil, rankAt = -1;
         int deedPoints;
+
+        Text points, gained;
+        CanvasGroup gainedFade;
+        float gainedUntil, counted, swell;
+        int gain, shownPoints = -1;
+
+        /// The score runs up to its new value, and what was won stands below it for a moment.
+        void OnScore(int now, int won, string why)
+        {
+            if (won <= 0) { counted = now; return; }
+            float t = Time.unscaledTime;
+            gain = t < gainedUntil - 0.8f ? gain + won : won;
+            gained.text = "+" + gain + (string.IsNullOrEmpty(why) ? "" : "  " + why);
+            gainedUntil = t + 3;
+            swell = 1;
+        }
+
+        void ShowScore(float now)
+        {
+            counted = Mathf.MoveTowards(counted, Score.Points, Time.unscaledDeltaTime * Mathf.Max(40, Mathf.Abs(Score.Points - counted) * 3));
+            int whole = Mathf.RoundToInt(counted);
+            if (whole != shownPoints) { shownPoints = whole; points.text = whole.ToString("N0", CultureInfo.InvariantCulture); }
+            if (swell > 0) { swell = Mathf.Max(0, swell - Time.unscaledDeltaTime * 2.5f); points.rectTransform.localScale = Vector3.one * (1 + 0.16f * swell); }
+            Fade(gainedFade, (gainedUntil - now) / 0.7f);
+        }
+
+        void BuildScore()
+        {
+            float edge = -16 - right - (Controls.Touch ? 290 : 0), wide = Controls.Touch ? 118 : 148; // on the phone three buttons lie in that corner
+            var panel = Box("Score", still.transform, TopRight, new Vector2(edge, -12), new Vector2(wide, 52), Night);
+            Label("Name", panel.transform, new Vector2(1, 1), new Vector2(-12, -5), new Vector2(120, 14), 12, TextAnchor.MiddleRight, Dim).text = "SCORE";
+            points = Label("Points", live.transform, TopRight, new Vector2(edge - 12, -27), new Vector2(wide - 18, 34), 28, TextAnchor.MiddleRight, Gold);
+            if (titleFont != null) points.font = titleFont;
+            gained = Label("Gained", live.transform, TopRight, new Vector2(edge - 4, -68), new Vector2(300, 22), 15, TextAnchor.MiddleRight, Gold);
+            gained.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
+            gainedFade = gained.gameObject.AddComponent<CanvasGroup>();
+            gainedFade.alpha = 0;
+            counted = Score.Points;
+        }
+
+        /// Puts everything away while a scene is shown, and brings it back.
+        public static void Show(bool on)
+        {
+            if (instance == null) return;
+            instance.hidden = !on;
+            instance.still.enabled = instance.live.enabled = instance.fight.enabled = on;
+            if (instance.list != null) instance.list.enabled = on;
+            if (!on) instance.hints.enabled = false; else instance.dirty = true;
+        }
+        bool hidden;
 
         /// A few words in the middle of the screen.
         public static void Say(string words) { if (instance != null) instance.OnSaid(words); }
@@ -91,13 +141,14 @@ namespace ProtectTheKing
             right = (Screen.width - part.xMax) / unit;
             BuildGuards();
             BuildKing();
+            BuildScore();
             BuildMiddle();
             BuildHints();
             BuildFight();
             BuildWheel();
             BuildEnd();
             wokeAt = Time.unscaledTime;
-            hintsUntil = Controls.Touch ? 0 : Time.unscaledTime + HintTime;
+            hintsUntil = Controls.Touch || Game.Homeward ? 0 : Time.unscaledTime + HintTime;
             if (Controls.Touch) Glass.Make();
         }
 
@@ -116,6 +167,7 @@ namespace ProtectTheKing
             Journey.Ended += OnEnded;
             Renown.Earned += OnEarned;
             Renown.Rose += OnRose;
+            Score.Changed += OnScore;
             dirty = true;
         }
 
@@ -124,7 +176,7 @@ namespace ProtectTheKing
             // Journey has already decided where this try begins.
             if (Journey.Began > 0) hintsUntil = 0;
             cover.color = Journey.Began > 0 ? Color.black : None;
-            OnSaid(Journey.Began > 0 ? "Back at the resting place" : "Bring the king safely to his castle");
+            OnSaid(Journey.Began > 0 ? "On the road again" : Game.Homeward ? "Bring the king home" : "Bring the king to the village");
         }
 
         void OnDisable()
@@ -140,6 +192,7 @@ namespace ProtectTheKing
             Journey.Ended -= OnEnded;
             Renown.Earned -= OnEarned;
             Renown.Rose -= OnRose;
+            Score.Changed -= OnScore;
         }
 
         void OnDestroy()
@@ -188,6 +241,7 @@ namespace ProtectTheKing
             float now = Time.unscaledTime;
             ShowEnd(now);
             if (endedAt >= 0) return;
+            if (hidden) { if (hintsUntil > 0) hintsUntil += Time.unscaledDeltaTime; return; }
             if (dirty || now >= nextCheck)
             {
                 dirty = false;
@@ -198,6 +252,7 @@ namespace ProtectTheKing
             }
             ShowFight(now);
             ShowArms(now);
+            ShowScore(now);
 
             var commander = Commander.Instance;
             ShowAim(commander != null && commander.Aimed != null);
@@ -262,10 +317,15 @@ namespace ProtectTheKing
             int man = 0;
             foreach (var guard in Guard.All)
                 if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group)
-                    Pip(row.Pips[man++], dotShape, 9, guard.Life == null || guard.Life.Share > 0.85f ? Bone : Color.Lerp(Danger, Gold, guard.Life.Share * 1.3f - 0.3f));
+                    Pip(row.Pips[man++], dotShape, row.Men > 5 ? 6 : 9, guard.Life == null || guard.Life.Share > 0.85f ? Bone : Color.Lerp(Danger, Gold, guard.Life.Share * 1.3f - 0.3f));
             foreach (var guard in Guard.Fallen)
-                if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group) Pip(row.Pips[man++], ringShape, 10, Danger);
-            row.Men = Mathf.Max(row.Men, man);
+                if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group) Pip(row.Pips[man++], ringShape, row.Men > 5 ? 7 : 10, Danger);
+            if (man > row.Men)
+            {
+                row.Men = man;
+                float step = Mathf.Min(Controls.Touch ? 12 : 11, 57f / man);
+                for (int i = 0; i < MostMen; i++) row.Pips[i].rectTransform.anchoredPosition = new Vector2(row.Pips[0].rectTransform.anchoredPosition.x + i * step, row.Pips[0].rectTransform.anchoredPosition.y);
+            }
             for (; man < MostMen; man++) Pip(row.Pips[man], dotShape, 5, man < row.Men ? new Color(1, 1, 1, 0.16f) : None);
         }
 
@@ -305,7 +365,7 @@ namespace ProtectTheKing
         {
             var king = King.Instance;
             if (kingPanel.activeSelf != (king != null)) kingPanel.SetActive(king != null);
-            if (kingText.enabled != (king != null)) kingText.enabled = bar.enabled = king != null;
+            if (kingText.enabled != (king != null)) kingText.enabled = king != null;
             ShowWarning(king);
             if (king == null) return;
             string doing = king.Doing;
@@ -318,7 +378,6 @@ namespace ProtectTheKing
             }
             if (this.king == null) king.TryGetComponent(out this.king);
             if (this.king != null) Fill(kingLife, this.king.Share, KingBar, ref lifeAt);
-            Fill(bar, Mathf.Clamp01(king.Progress), KingBar, ref barAt);
         }
 
         static void Fill(Image bar, float share, float width, ref float shown)
@@ -392,16 +451,16 @@ namespace ProtectTheKing
                 foreach (var row in rows) men += row.Men;
                 endTitle.text = "The king has reached his throne";
                 endReason.text = Guard.All.Count == men ? "All of his guards came home with him." : Guard.All.Count + " of " + men + " guards came home with him.";
-                endReason.text += "   " + Renown.Title + ", " + Renown.Points + " renown.";
-                endKey.text = Controls.Touch ? "Tap to set out once more" : "Enter:  set out once more";
+                endReason.text += "   " + Renown.Title + ", score " + Score.Points + (Score.Points >= Score.Best ? ", your best." : ". Your best: " + Score.Best + ".");
+                endKey.text = Controls.Touch ? "Tap to go to the menu" : "Enter:  to the menu";
                 return;
             }
             bool kings = journey.Victim != null && journey.Victim.Who == Who.King;
             endTitle.text = kings ? "The king is dead" : "You have fallen";
             float left = king != null && RoyalPath.Instance != null ? (RoyalPath.Instance.Count - king.PathIndex) * 0.002f : 0;
-            endReason.text = (kings ? "He died " : "The king is left without his commander, ") + left.ToString("0.0", CultureInfo.InvariantCulture) + " km from his throne.";
-            endReason.text += "   " + Renown.Title + ", " + Renown.Points + " renown.";
-            endKey.text = (Controls.Touch ? "Tap to" : "Enter: ") + (Journey.Resting > 0 ? " try again from the last resting place" : " try again");
+            endReason.text = (kings ? "He died " : "The king is left without his commander, ") + left.ToString("0.0", CultureInfo.InvariantCulture) + (Game.Homeward ? " km from his throne." : " km from the village, with the medicine in his hand.");
+            endReason.text += "   " + Renown.Title + ", score " + Score.Points + ".";
+            endKey.text = (Controls.Touch ? "Tap to" : "Enter: ") + (Journey.Resting > 0 ? " try again from the last resting place" : " try again") + (Controls.Touch ? "" : "      Esc:  to the menu");
         }
 
         /// The picture darkens slowly, then the words. A new try comes out of the dark the same way.
@@ -549,12 +608,11 @@ namespace ProtectTheKing
 
         void BuildKing()
         {
-            var panel = Box("King", still.transform, Top, new Vector2(0, -12), new Vector2(392, 58), Night);
+            var panel = Box("King", still.transform, Top, new Vector2(0, -12), new Vector2(392, 46), Night);
             kingPanel = panel.gameObject;
             kingText = Label("King", live.transform, Top, new Vector2(0, -14), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Bone);
             kingLife = Bar("Life", -42, Blood);
-            bar = Bar("Way", -55, new Color(0.7f, 0.56f, 0.3f));
-            warning = Label("Warning", live.transform, Top, new Vector2(0, -74), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Danger);
+            warning = Label("Warning", live.transform, Top, new Vector2(0, -62), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Danger);
             warning.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
             warning.enabled = false;
 
@@ -648,7 +706,7 @@ namespace ProtectTheKing
 
         void BuildHints()
         {
-            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -12), new Vector2(326, 352), Night); // the commander's sword is in the lower corner
+            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -96), new Vector2(326, 352), Night); // the commander's sword is in the lower corner
             hintFade = panel.gameObject.AddComponent<CanvasGroup>();
             Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 340), 14, TextAnchor.MiddleLeft, Gold).text =
                 "Left mouse\nRight mouse\nWheel, V\nCtrl or R\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nF1";

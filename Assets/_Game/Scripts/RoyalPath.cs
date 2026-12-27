@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
-    /// The king's way from the village to the throne, as points on the ground about 2 m apart.
+    /// The king's way as points on the ground about 2 m apart. Drawn from the village to the throne; on the way out it is turned round, so that everybody always counts forward.
+    [DefaultExecutionOrder(-300)] // before anybody asks for a point
     public sealed class RoyalPath : MonoBehaviour
     {
         [SerializeField] Vector3[] points = new Vector3[0];
@@ -12,7 +13,14 @@ namespace ProtectTheKing
         public int Count => points.Length;
         public Vector3 this[int i] => points[Mathf.Clamp(i, 0, points.Length - 1)];
 
-        void Awake() => Instance = this;
+        void Awake()
+        {
+            Instance = this;
+            if (Game.Homeward) return;
+            System.Array.Reverse(points);
+            System.Array.Reverse(going);
+        }
+
         public void Assign(Vector3[] ground) => points = ground;
         public void AssignGoing(float[] how) => going = how;
         public float Going(int i) => going.Length == 0 ? 1 : going[Mathf.Clamp(i, 0, going.Length - 1)];

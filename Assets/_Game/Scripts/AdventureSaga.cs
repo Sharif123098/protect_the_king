@@ -115,6 +115,26 @@ namespace ProtectTheKing
         /// What is true now is true again after a defeat.
         internal static void Keep() => kept = new Page(page);
 
+        /// A new journey begins: nothing is kept of the last one.
+        internal static void Fresh() { page = new Page { traitor = Random.Range(0, Traitors.Length), told = Random.Range(0, 1000) }; kept = new Page(page); }
+
+        /// For the saved game: what was true at the last resting place.
+        internal static string Write()
+        {
+            var p = kept ?? page;
+            return string.Join(",", p.boons) + "," + p.pieces + "," + p.traitor + "," + p.rests + "," + p.asked + "," + p.helped + "," + p.told + "," + (p.owed ? 1 : 0) + "," + (p.finale ? 1 : 0);
+        }
+
+        internal static void Restore(string words)
+        {
+            var parts = (words ?? "").Split(',');
+            Fresh();
+            if (parts.Length != 20) return;
+            var n = Array.ConvertAll(parts, w => int.TryParse(w, out int v) ? v : 0);
+            Array.Copy(n, kept.boons, 12);
+            kept.pieces = n[12]; kept.traitor = Mathf.Clamp(n[13], 0, Traitors.Length - 1); kept.rests = n[14]; kept.asked = n[15]; kept.helped = n[16]; kept.told = n[17]; kept.owed = n[18] == 1; kept.finale = n[19] == 1;
+        }
+
         // ---- Between the journeys
 
         const string BestKey = "ptk.best", WonKey = "ptk.won", RelicKey = "ptk.relics";
@@ -182,10 +202,11 @@ namespace ProtectTheKing
         /// What is said at the resting place reached now: somebody speaks, one line after the other.
         internal static string[] Tale()
         {
-            int which = page.told % 2;
-            switch (page.rests)
+            int which = page.told % 2, step = Game.LongNight ? (page.rests + 1) / 2 : page.rests;
+            if (Game.LongNight && page.rests % 2 == 0 || step > 6 && !Game.Homeward) return new[] { Aside() };
+            switch (step)
             {
-                case 1: return new[] { which == 0 ? "King: \"The well in the village was poisoned. The water was meant for me.\"" : "King: \"They found my double this morning, dead in my bed.\"", "King: \"Somebody broke my seal to forge my hand. Find its three pieces, captain.\"" };
+                case 1: return new[] { which == 0 ? "King: \"The fever came out of a poisoned well, captain. That water was meant for me.\"" : "King: \"They found my double this morning, dead in my bed.\"", "King: \"Somebody broke my seal to forge my hand. Find its three pieces, captain.\"" };
                 case 2: return new[] { which == 0 ? "King: \"These beasts do not hunt. They are sent.\"" : "King: \"The dead rise where a seal like mine is burned. Somebody pays for this.\"", page.pieces > 0 ? "King: \"" + Cap(Mark) + " on the seal... I know that mark. Let me think.\"" : "King: \"Look beside the road, captain. Whoever carried the seal did not get far.\"" };
                 case 3: return new[] { "King: \"" + Him.Why + "\"", which == 0 ? "King: \"But that is no proof. I will accuse nobody without proof.\"" : "King: \"No. Forget that I said that.\"" };
                 case 4: return new[] { which == 0 ? "A guard: \"I saw a rider behind us. He wore no colours, but he looked for ours.\"" : "A guard: \"There were hoof marks beside the last grave. Fresh ones.\"", "King: \"Half of the way. He gets nervous now.\"" };
@@ -194,6 +215,19 @@ namespace ProtectTheKing
                 default: return new[] { "King: \"I see the towers. Stay close to me, captain.\"" };
             }
         }
+
+        static readonly string[] outward =
+        {
+            "King: \"Her mother went out on the ice for me. I was nine, and nobody in particular.\"", "King: \"I have the flask here with me. It is warm. As if it knew.\"",
+            "King: \"The queen brewed it three nights long. She burned both her hands, and said nothing.\"", "King: \"Do you have children, captain? No. Do not tell me. Walk.\""
+        };
+        static readonly string[] homeward =
+        {
+            "King: \"She asked me whether kings are allowed to cry. What should I have said?\"", "King: \"The queen will wait up for us. She says she sleeps. She never does.\"",
+            "King: \"They gave me a loaf for the road. The last flour in the village, captain.\"", "King: \"Strange. The way home is always the longer one.\""
+        };
+        /// What else goes through the king's head.
+        static string Aside() { var lines = Game.Homeward ? homeward : outward; return lines[(page.told + page.rests / 2) % lines.Length]; }
 
         static string Cap(string words) => char.ToUpper(words[0]) + words.Substring(1);
 

@@ -50,6 +50,7 @@ namespace ProtectTheKing
             armsWere = Weapon.Sword;
             known.Clear();
             ForgetCare();
+            ForgetMarch();
         }
 
         static Vector3 PlayerFeet => player.position + Vector3.down;
@@ -73,6 +74,7 @@ namespace ProtectTheKing
             if (look.sqrMagnitude > 0.01f) playerLook = look.normalized;
 
             Foes(now);
+            Sense(king);
             Vector3 off = Walker.Flat(PlayerFeet - king.Position);
             float far = off.magnitude, ahead = Vector3.Dot(off, king.Heading);
             gap = far < 0.5f ? 0 : far - Walker.Flat(AtHull(king, off / far, 0) - king.Position).magnitude;
@@ -80,7 +82,7 @@ namespace ProtectTheKing
             apart = !aboard && gap > (apart ? Apart - 2.5f : Apart);
             if (apart && !was) { apartSince = now; apartDelay = Random.Range(0.8f, 2.4f); nextCall = 0; }
             bool behind = ahead < -0.55f * far;
-            rearLag = Mathf.MoveTowards(rearLag, apart && behind ? Mathf.Min(4.5f, gap * 0.28f) : 0, 0.25f);
+            rearLag = Mathf.MoveTowards(rearLag, apart && behind ? Mathf.Min(2.5f, gap * 0.15f) : 0, 0.2f);
 
             if (was && !apart) Welcome(now, now - apartSince);
             if (aboard != wasAboard) Boards(aboard, now);
@@ -442,7 +444,7 @@ namespace ProtectTheKing
                     return;
                 }
             }
-            int want = fights ? inTrouble ? 3 : 2 : lonely ? gap > 13 || dark || now > apartSince + 12 ? 2 : 1 : 1;
+            int want = fights ? inTrouble ? 3 : 2 : lonely ? gap > 24 && unknown ? 3 : gap > 13 || dark || unknown || now > apartSince + 12 ? 2 : 1 : unknown || Mathf.PerlinNoise(now * 0.011f, 4.4f) > 0.56f ? 2 : 1;
             if (with < want)
             {
                 var g = Choose(fights ? 60 : lonely ? 48 : 22, dark);
@@ -640,69 +642,6 @@ namespace ProtectTheKing
                 case Errand.Mend: BindWound(); return true;
                 default: return WalkBeside(king);
             }
-        }
-
-        /// A few steps beside and behind him, with an eye on what he looks at. Not further than the king can spare him.
-        void WalkWith(King king)
-        {
-            float now = Time.time;
-            Vector3 feet = PlayerFeet, off = Walker.Flat(feet - king.Position);
-            if (off.sqrMagnitude > FarOut * FarOut) // he stops at the edge and looks after him
-            {
-                crouched = false;
-                Vector3 edge = king.Position + off.normalized * (FarOut - 3 - (withHand > 0 ? 2.5f : 0));
-                float left = Walker.Flat(edge - Position).magnitude;
-                Say("Looking after you");
-                if (left > (resting ? 5 : 1.5f)) { resting = false; Go(edge, Mathf.Clamp(1 + left * 0.4f, 1.2f, Jog)); return; }
-                if (!resting) { resting = true; walker.Stop(); }
-                walker.Face(feet - Position);
-                if (now < nextLeave) return;
-                nextLeave = now + Random.Range(5f, 11);
-                Watch(player, 2.5f);
-                if (figure != null && !rides) Show(Random.value < 0.6f ? Gesture.Beckon : Gesture.Wave);
-                return;
-            }
-            bool moves = playerVelocity.sqrMagnitude > 0.6f, torch = duty == Duty.Torch, close = now < closeUntil, tense = Alarmed;
-            if (HoldsBack()) return;
-            bool behind = apart && Vector3.Dot(off, king.Heading) < -6; // on the way back to the others he goes before him
-            Vector3 mine = Walker.Flat(Position - feet), way = moves ? playerVelocity.normalized : playerLook;
-            float far = mine.magnitude, pace = playerVelocity.magnitude;
-            if (behind && !moves && !tense && gap > 12) { Lead(king, feet, far); return; }
-            if (!moves)
-            {
-                // Beside one who stands he keeps his place, wherever that is, unless he stands before his eyes.
-                if (far > 5 || Vector3.Dot(playerLook, mine) < far * 0.84f) clearAt = now;
-                if (far > 1.5f && far < (apart || tense ? 3.8f : 5) && now < clearAt + 1.2f && !close && !CartBetween(Position, feet))
-                {
-                    crouched = crouches && !rides;
-                    if (!resting) { resting = true; walker.Stop(); }
-                    Say(torch ? "Lighting your way" : "With you");
-                    Idle(torch, false, Quaternion.Euler(0, Sway(0.06f, 3) * 80, 0) * mine);
-                    return;
-                }
-                if (now >= clearAt + 1.2f) resting = false;
-            }
-            bool loose = !apart && !tense && !close;
-            Vector2 at = new Vector2(withHand * ((torch ? 1.8f : 2.4f) + (loose ? 0.6f : 0) + (rides ? 1.6f : 0) + Sway(0.07f, 0) * 0.5f), (torch ? 0.5f : behind && moves ? 1.5f : -1.4f) + Sway(0.06f, 1) * 0.9f - (rides ? 1.5f : 0));
-            if (close) at = new Vector2(withHand * 1.25f, 0.85f);
-            Vector3 slot = Beside(feet, at, way), looks = close ? -mine : Quaternion.Euler(0, withHand * (torch ? 8 : 38) + Sway(0.1f, 3) * 25, 0) * playerLook;
-            float away = Walker.Flat(slot - Position).magnitude;
-            crouched = crouches && away < 7 && !rides;
-            Keep(slot, way, pace, looks, crouched ? 1.9f : runs || tense ? Pace.Run : away > 8 ? Jog : Pace.Hurry, close ? 0.6f : loose ? 2 : 1.5f, torch ? "Lighting your way" : "With you");
-            if (away < 5) Idle(torch, moves, looks);
-        }
-
-        /// What he does with eyes and hands while he is with him.
-        void Idle(bool torch, bool moves, Vector3 looks)
-        {
-            float now = Time.time;
-            if (now < nextTrick) return;
-            nextTrick = now + Random.Range(3.5f, 9);
-            if (Random.value < 0.3f) { Watch(player, 1.6f); if (Random.value < 0.4f) Sign(Gesture.Nod, 0.4f); return; }
-            LookTo(Dark(looks, 10), 2);
-            if (!moves && !rides) TurnTo(looks, 3);
-            if (figure == null || rides || moves) return;
-            if (torch) figure.Play(Gesture.RaiseLight); else if (Random.value < 0.4f) figure.Play(crouched || Random.value < 0.6f ? Gesture.LookAround : Gesture.Kneel);
         }
 
         /// A place beside the commander that is not in the carriage, nor on its other side.

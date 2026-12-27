@@ -10,6 +10,8 @@ namespace ProtectTheKing
     {
         /// Seconds: how long a mood lasts, and how slowly the next one takes over.
         const float Shortest = 150, Longest = 300, Change = 45;
+        /// How much of their light the moods below keep: the forest itself is dark, so that every lamp and torch counts.
+        const float Dim = 0.6f;
 
         struct Look
         {
@@ -22,9 +24,9 @@ namespace ProtectTheKing
         {
             new Look { Fog = C(0.050f, 0.069f, 0.104f), Sky = C(0.066f, 0.090f, 0.146f), Side = C(0.046f, 0.061f, 0.094f), Ground = C(0.020f, 0.026f, 0.038f), Moon = C(0.50f, 0.64f, 0.90f),
                        Light = 0.34f, Lamps = 1, Thick = 1, Stars = 1, Disc = 1, Breeze = 1.2f, Gusts = 0.45f },
-            new Look { Fog = C(0.118f, 0.036f, 0.032f), Sky = C(0.160f, 0.052f, 0.048f), Side = C(0.084f, 0.042f, 0.040f), Ground = C(0.034f, 0.019f, 0.019f), Moon = C(1, 0.27f, 0.19f),
+            new Look { Fog = C(0.106f, 0.034f, 0.031f), Sky = C(0.145f, 0.050f, 0.047f), Side = C(0.084f, 0.042f, 0.040f), Ground = C(0.034f, 0.019f, 0.019f), Moon = C(1, 0.27f, 0.19f),
                        Light = 0.42f, Lamps = 0.92f, Thick = 0.95f, Stars = 0.6f, Disc = 2.1f, Breeze = 0.8f, Gusts = 0.35f },
-            new Look { Fog = C(0.047f, 0.078f, 0.047f), Sky = C(0.064f, 0.104f, 0.066f), Side = C(0.046f, 0.077f, 0.050f), Ground = C(0.020f, 0.033f, 0.020f), Moon = C(0.62f, 0.86f, 0.55f),
+            new Look { Fog = C(0.044f, 0.070f, 0.044f), Sky = C(0.060f, 0.095f, 0.062f), Side = C(0.046f, 0.077f, 0.050f), Ground = C(0.020f, 0.033f, 0.020f), Moon = C(0.62f, 0.86f, 0.55f),
                        Light = 0.2f, Lamps = 0.92f, Thick = 1.28f, Stars = 0.3f, Disc = 0.7f, Breeze = 0.7f, Gusts = 0.2f },
             new Look { Fog = C(0.037f, 0.047f, 0.080f), Sky = C(0.060f, 0.078f, 0.130f), Side = C(0.041f, 0.051f, 0.086f), Ground = C(0.018f, 0.022f, 0.034f), Moon = C(0.64f, 0.72f, 0.95f),
                        Light = 0.3f, Lamps = 0.95f, Thick = 0.7f, Stars = 2.4f, Disc = 0.8f, Breeze = 1, Gusts = 0.4f },
@@ -198,16 +200,16 @@ namespace ProtectTheKing
             // The clouds light up where the bolt is.
             Shader.SetGlobalVector(Bolt, new Vector4(boltWay.x, boltWay.y, boltWay.z, flash));
             var bolt = new Color(0.62f, 0.72f, 1);
-            FogWeather.MoodColour = l.Fog + bolt * (0.16f * flash);
+            FogWeather.MoodColour = l.Fog * Dim + bolt * (0.16f * flash);
             FogWeather.MoodThickness = l.Thick;
             NightLights.Mood = l.Lamps;
-            RenderSettings.ambientSkyColor = l.Sky + bolt * (0.5f * flash);
-            RenderSettings.ambientEquatorColor = l.Side + bolt * (0.3f * flash);
-            RenderSettings.ambientGroundColor = l.Ground + bolt * (0.08f * flash);
+            RenderSettings.ambientSkyColor = l.Sky * Dim + bolt * (0.5f * flash);
+            RenderSettings.ambientEquatorColor = l.Side * Dim + bolt * (0.3f * flash);
+            RenderSettings.ambientGroundColor = l.Ground * Dim + bolt * (0.08f * flash);
             if (moon != null)
             {
                 moon.color = Color.Lerp(l.Moon, bolt, flash);
-                moon.intensity = l.Light + 1.5f * flash;
+                moon.intensity = l.Light * Dim + 1.5f * flash;
             }
             Shader.SetGlobalVector(SkyTint, new Vector4(l.Stars * Mathf.Lerp(1, l.Moon.r, 0.4f), l.Stars * Mathf.Lerp(1, l.Moon.g, 0.4f), l.Stars * Mathf.Lerp(1, l.Moon.b, 0.4f), 1));
             Shader.SetGlobalVector(MoonDisc, new Vector4(l.Moon.r, l.Moon.g, l.Moon.b, l.Disc));

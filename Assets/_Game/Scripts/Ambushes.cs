@@ -178,11 +178,22 @@ namespace ProtectTheKing
             sight = 40;
             Regalia.Prepare();
             Fury = Toughness = Thickness = 1;
-            if (RoyalPath.Instance != null) DrawUp(RoyalPath.Instance.Count, Journey.Began);
+            if (RoyalPath.Instance != null) { if (!Game.Homeward) TurnRound(RoyalPath.Instance.Count); DrawUp(RoyalPath.Instance.Count, Journey.Began); }
             movedAt = overAt = Time.time;
             restless = Random.Range(70f, 130f);
             omenAt = Time.time + Random.Range(30f, 90f);
         }
+
+        /// The hideouts were counted from the village. On the way out everything is counted from the castle, and left is right.
+        void TurnRound(int count)
+        {
+            Array.Reverse(hideouts);
+            for (int i = 0; i < hideouts.Length; i++) { hideouts[i].at = count - 1 - hideouts[i].at; hideouts[i].off = -hideouts[i].off; }
+            wild = new Vector2(1 - wild.y, 1 - wild.x);
+        }
+
+        /// How dangerous it is at a part of the way: the way out begins gently, the way home is the harder half.
+        static float Trouble(float share) => Game.Homeward ? Mathf.Lerp(0.3f, 1, share) : share * 0.8f;
 
         /// Irregular distances, all kinds mixed, few and gentle at first; the worst shortly before the castle.
         void DrawUp(int count, int from)
@@ -197,7 +208,7 @@ namespace ProtectTheKing
             float at = first + Random.Range(0, Spacing * 0.7f);
             while (at < last - 18)
             {
-                float power = Mathf.Clamp01(at / count + Random.Range(-0.13f, 0.13f));
+                float power = Mathf.Clamp01(Trouble(at / count) + Random.Range(-0.13f, 0.13f));
                 before = Compose(Random.value < 0.86f ? 1 : 2, Mathf.RoundToInt(at), power, used, before);
                 float dice = Random.value;
                 at += Spacing * (0.35f + 1.95f * dice * dice);
@@ -521,9 +532,9 @@ namespace ProtectTheKing
             if (king == null || path == null || path.Count < 2) return;
             // Later on the way they are stronger, and against a full escort more so than against its remains.
             float escort = Mathf.InverseLerp(6, 19, Guard.All.Count);
-            Fury = Mathf.Lerp(0.7f, 1.04f, king.Progress) * Mathf.Lerp(0.95f, 1.5f, escort) * Boons.Wrath;
+            Fury = Mathf.Lerp(0.7f, 1.04f, Trouble(king.Progress)) * Mathf.Lerp(0.95f, 1.5f, escort) * Boons.Wrath;
             Mercy = 0.9f / Mathf.Lerp(0.95f, 1.5f, escort);
-            Toughness = Mathf.Lerp(0.85f, 1.2f, king.Progress) * Boons.Wrath;
+            Toughness = Mathf.Lerp(0.85f, 1.2f, Trouble(king.Progress)) * Boons.Wrath;
             Thickness = 1 / Mathf.Lerp(1, 1.75f, escort);
             if (king.PathIndex != kingWas) { kingWas = king.PathIndex; movedAt = now; }
 
@@ -689,7 +700,7 @@ namespace ProtectTheKing
         /// Whoever dawdles, leaves the king alone or lets his men scatter is not left in peace.
         void Hurry(King king, float now)
         {
-            if (Fighting || Adventures.Busy || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
+            if (Fighting || Adventures.Busy || Story.Plays || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
             bool dawdles = now > Mathf.Max(movedAt, overAt) + restless, open = Open(king) && Random.value < 0.012f;
             if (!dawdles && !open) return;
             restless = Random.Range(70f, 140f);

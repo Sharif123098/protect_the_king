@@ -4,7 +4,7 @@ namespace ProtectTheKing
 {
     /// Moves the bones of one figure: feet that stay where they are put, two-part limbs, balance, gaze, gestures and small habits.
     /// Works in the space of the figure (feet at the origin, z ahead) and touches each bone once per step.
-    sealed class FigureMotion
+    sealed partial class FigureMotion
     {
         /// Hand and elbow as seen from the chest; aim is where a held thing points, as seen from the body. No aim: the hand hangs naturally.
         struct Arm
@@ -48,7 +48,7 @@ namespace ProtectTheKing
         }
 
         /// Small habits, numbered after the gestures.
-        const int OverShoulder = 20, ShiftGrip = 21, Shoulders = 22, Thump = 23, Headgear = 24, Warm = 25, Peer = 26, NeckRoll = 27, Listen = 28, Stamp = 29, Flick = 30, None = -1;
+        const int OverShoulder = 60, ShiftGrip = 61, Shoulders = 62, Thump = 63, Headgear = 64, Warm = 65, Peer = 66, NeckRoll = 67, Listen = 68, Stamp = 69, Flick = 70, None = -1;
         const float Rad = Mathf.Deg2Rad, StandHigh = 0.935f;
         static readonly Vector3 HiltFromHips = Bone.Sheath - Bone.Rest[Bone.Hips];
 
@@ -56,7 +56,7 @@ namespace ProtectTheKing
         readonly Transform[] bones;
         readonly bool king, enemy, shielded, sheathed, torch, scout, outer, banner, bearer, archer, gunner, axeman, rider, coachman;
         readonly float size, own, tempo, width, seed;
-        readonly float longer, armful, bounce, rolling, toesOut, stoop; // his own way of walking
+        float longer, armful, bounce, rolling, toesOut, stoop; // his own way of walking
         readonly int bad; // the leg that limps when he is hurt
         uint dice;
 
@@ -110,6 +110,7 @@ namespace ProtectTheKing
             longer = Next(0.93f, 1.07f) * (heavy ? 0.95f : light ? 1.04f : king ? 0.93f : 1);
             armful = Next(0.7f, 1.25f) * (heavy ? 0.85f : 1); bounce = Next(0.75f, 1.3f) * (heavy ? 0.8f : light ? 1.2f : 1); rolling = Next(0.7f, 1.3f) * (heavy ? 1.4f : light ? 0.8f : 1);
             toesOut = Next(2, 10); stoop = Next(-1.5f, 3.5f); bad = Next() < 0.5f ? 0 : 1;
+            Folk(role, man);
         }
 
         internal bool Strained => run > 0.2f || Lame > 0.5f;
@@ -153,14 +154,17 @@ namespace ProtectTheKing
             if (dt <= 0) return;
             this.fallen = fallen;
             Travel(dt);
+            Gait(dt);
             if (sits) StaySeated();
             float wanted = Stance == Stance.Wary ? 1 : Stance == Stance.Crouched ? 0.35f : 0;
             wary = Mathf.MoveTowards(wary, fallen > 0 ? 0 : wanted, dt * 3.2f);
             crouch = Mathf.MoveTowards(crouch, Stance == Stance.Crouched && fallen <= 0 ? 1 : 0, dt * 2.2f);
 
             if (act != None && (actTime += dt) > actLength) { act = None; habitAt = clock + Next(4, 14); }
+            Again();
             Habits(dt);
             var p = Usual();
+            if (folk) Manner(ref p);
             if (act != None) Perform(ref p);
             if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / 0.16f; }
             shown = p;
@@ -269,7 +273,7 @@ namespace ProtectTheKing
             walking = fallen <= 0 && speed > (was ? 0.2f : 0.35f);
             grounded = Mathf.Lerp(0.63f - 0.013f * speed, Mathf.Clamp(0.46f - 0.027f * speed, 0.26f, 0.4f), jog);
             // Both the length and the number of his steps grow with the speed. Short steps uphill, careful ones downhill, tired or hurt.
-            float stride = Mathf.Lerp(0.72f + 0.5f * speed, 1.05f + 0.42f * speed, jog) * longer * (1 - 0.2f * crouch) * (1 - 0.6f * Mathf.Max(0, grade) - 0.5f * Mathf.Max(0, -grade)) * (1 - 0.07f * tired - 0.16f * Lame);
+            float stride = Mathf.Lerp(0.72f + 0.5f * speed, 1.05f + 0.42f * speed, jog) * longer * StrideShare * (1 - 0.2f * crouch) * (1 - 0.6f * Mathf.Max(0, grade) - 0.5f * Mathf.Max(0, -grade)) * (1 - 0.07f * tired - 0.16f * Lame);
             beat = Mathf.Max(0.55f, speed / stride);
             if (walking && !was)
             {
@@ -284,7 +288,7 @@ namespace ProtectTheKing
             {
                 float side = i * 2 - 1, at = Mathf.Repeat(phase + i * 0.5f + (i == bad ? 0.07f * Lame : 0), 1), tilt = 0;
                 ref var foot = ref feet[i];
-                float apart = walking ? Mathf.Lerp(0.075f * (0.7f + 0.3f * width), 0.045f, jog) + 0.02f * wary : 0.105f * width + 0.05f * wary + 0.03f * crouch;
+                float apart = walking ? Mathf.Lerp(0.075f * (0.7f + 0.3f * width), 0.045f, jog) + 0.02f * wary + 0.03f * careful : 0.105f * width + 0.05f * wary + 0.03f * crouch;
                 float along = walking ? 0 : side * -(p.split + 0.1f * wary + 0.12f * crouch) + (i == 0 ? ahead : -ahead) * (1 - wary);
                 float relaxed = walking ? 0 : Mathf.Max(0, -side * weight) * (1 - wary) * (1 - p.heel);
                 float x = side * (apart + relaxed * 0.03f), z = along + relaxed * 0.05f, facing = steps ? Mathf.MoveTowardsAngle(yaw, turnTo, 55) : yaw;
@@ -424,6 +428,7 @@ namespace ProtectTheKing
             weight = Mathf.Lerp(weight, weightTo, Follow(2.2f, dt));
             if (act != None || clock < habitAt || fallen > 0) return;
             habitAt = clock + Next(5, 15);
+            if (folk) { Pastime(); return; }
             if (wary > 0.3f || crouch > 0.3f) return;
             if (coachman && sits)
             {
@@ -460,7 +465,7 @@ namespace ProtectTheKing
         {
             var p = new Pose { touchAim = Vector3.forward };
             float breath = Mathf.Sin(clock * 1.55f), wave = Mathf.Cos(phase * Mathf.PI * 2 - 0.38f) * moving, calm = Mathf.Sin(clock * 0.73f) * (1 - moving), W = wary * (1 - 0.35f * run);
-            float reach = Mathf.Lerp(Mathf.Lerp(0.09f, 0.18f, (speed - 0.6f) / 1.6f), 0.24f, run) * armful * (king ? 0.8f : enemy ? 1.2f : 1) * (1 - 0.3f * tired), up = run * 0.2f + moving * 0.02f;
+            float reach = Mathf.Lerp(Mathf.Lerp(0.09f, 0.18f, (speed - 0.6f) / 1.6f), 0.24f, run) * armful * armsNow * (king ? 0.8f : enemy ? 1.2f : 1) * (1 - 0.3f * tired), up = run * 0.2f + moving * 0.02f;
             float front = Mathf.Max(0, wave), rear = Mathf.Max(0, -wave);
             p.shrug = breath * 0.004f + 0.012f * wary;
             p.spine = new Vector3(1.5f + stoop + 4 * tired + breath * (0.7f + 0.9f * run) + 7 * wary + 21 * crouch + (enemy ? 15 : 0), 0, 0);
@@ -514,9 +519,9 @@ namespace ProtectTheKing
                     right.To(new Arm(0.17f, -0.02f + 0.012f * wave, 0.27f, 0.9f, -0.8f, -0.1f, 0.18f, 0.72f, -0.68f), 1);
                     right.To(new Arm(0.16f, -0.08f + breath * 0.008f, 0.33f, 0.9f, -0.6f, -0.1f, 0.35f, 0.85f, 0.25f), W);
                 }
-                else if (!sheathed)
+                else if (!sheathed && !folk)
                     right.To(new Arm(0.27f, -0.36f + up * 0.6f, 0.07f + wave * reach * 0.5f + run * 0.1f, 0.2f, 0, -1, 0.06f, -0.5f + 0.12f * wave + 0.4f * run, 0.86f), 1);
-                if (!outer && !rider && !gunner && !axeman && (inHand || !sheathed))
+                if (!outer && !rider && !gunner && !axeman && !folk && (inHand || !sheathed))
                     right.To(new Arm(0.25f, -0.1f + breath * 0.008f, 0.29f + wave * 0.04f, 0.9f, -0.6f, -0.3f, -0.2f, 0.72f, 0.6f), sheathed ? Mathf.Max(W, 0.6f) : W);
 
                 if (shielded)
@@ -557,6 +562,7 @@ namespace ProtectTheKing
                 p.spine += new Vector3(8 + 2.5f * (Mathf.PerlinNoise(clock * 1.9f, seed) - 0.5f) * 2 * level, 0, 5 * (Mathf.PerlinNoise(seed, clock * 1.3f) - 0.5f) * level);
                 p.shrug += 0.008f;
             }
+            Carry(ref p, ref right, ref left, W);
             p.right = right;
             p.left = left;
             return p;
@@ -781,6 +787,7 @@ namespace ProtectTheKing
                     p.shrug += 0.015f * k;
                     p.drop += 0.015f * s * k;
                     break;
+                default: Trade(ref p, t, l); break;
             }
         }
 
@@ -1086,7 +1093,7 @@ namespace ProtectTheKing
                 touching = 0;
             }
 
-            Vector3 shoulderR = chest + chestTurn * new Vector3(Bone.ShoulderX, 0.2f + p.shrug, 0), shoulderL = chest + chestTurn * new Vector3(-Bone.ShoulderX, 0.2f + p.shrug, 0);
+            Vector3 shoulderR = chest + chestTurn * new Vector3(shoulder, 0.2f + p.shrug, 0), shoulderL = chest + chestTurn * new Vector3(-shoulder, 0.2f + p.shrug, 0);
             Vector3 handR = chest + chestTurn * right.hand, handL = chest + chestTurn * left.hand;
             Vector3 aimR = right.aim, aimL = left.aim;
             if (touching > 0) { handR = Vector3.LerpUnclamped(handR, touch, touching); aimR = Vector3.LerpUnclamped(aimR, touchAim, touching); }
@@ -1128,8 +1135,10 @@ namespace ProtectTheKing
                 left.elbow = Vector3.Lerp(left.elbow, new Vector3(-0.8f, -1, axeman ? -0.2f : 0.1f), held);
             }
 
+            if (both > 0) Grasp(ref handL, ref aimL, ref left, handR, aimR);
             var turnR = Limb(Bone.ArmR, shoulderR, handR, chestTurn * right.elbow, aimR, out _, out var wristR);
             var turnL = Limb(Bone.ArmL, shoulderL, handL, chestTurn * left.elbow, aimL, out var elbowL, out var wristL);
+            if (held != null) Dangle(turnR);
             if (sheathed && inHand)
             {
                 var back = Quaternion.Inverse(hipsTurn);

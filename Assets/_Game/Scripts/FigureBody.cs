@@ -33,7 +33,7 @@ namespace ProtectTheKing
     }
 
     /// Draws the people: which clothes, armour and faces each kind has.
-    sealed class FigureBody
+    sealed partial class FigureBody
     {
         readonly Role role;
         readonly Duty duty;
@@ -99,6 +99,7 @@ namespace ProtectTheKing
 
         void Person()
         {
+            if (role >= Role.Queen) { Folk(); return; }
             bool archer = guard && duty == Duty.Archer, gunner = guard && duty == Duty.Gunner, axeman = guard && duty == Duty.Axeman, rider = guard && duty == Duty.Rider;
             bool heavy = guard && duty == Duty.Shield || axeman || rider, scout = guard && duty == Duty.Scout, torch = guard && duty == Duty.Torch, outer = guard && duty == Duty.Outer, banner = guard && duty == Duty.Banner;
             Ink tunic = coachman ? Ink.Umber : king ? Ink.Violet : enemy ? Ink.Rag : scout ? Ink.Moss : archer ? (man % 2 == 0 ? Ink.Umber : Ink.DeepMoss) : gunner ? (man % 2 == 0 ? Ink.DeepRed : Ink.Umber) : axeman ? Ink.Hide : man % 2 == 0 ? Ink.Blue : Ink.DeepBlue;
@@ -122,7 +123,9 @@ namespace ProtectTheKing
             s.Group = 1 + side; // each leg shades itself only
             s.At(V(side * Bone.ThighX, 0, 0));
             s.Bones = Joint(thigh, shin, 0.505f, 0.05f);
-            s.Loft(9, trousers, new[] { new Ring(0.3f, 0.044f, 0.042f, 0.052f), new Ring(0.42f, 0.052f, 0.05f, 0.06f, 0, -0.05f), new Ring(0.47f, 0.053f, 0.056f, 0.054f), new Ring(0.505f, 0.056f, 0.062f, 0.052f, 0, 0.06f),
+            // Under a gown the thighs are thin and end early, so that they never come through.
+            if (gowned) s.Loft(7, trousers, new[] { new Ring(0.3f, 0.044f, 0.042f, 0.052f), new Ring(0.505f, 0.05f, 0.054f, 0.05f), new Ring(0.6f, 0.046f, 0.046f, 0.046f), new Ring(0.72f, 0.03f, 0.03f, 0.03f) });
+            else s.Loft(9, trousers, new[] { new Ring(0.3f, 0.044f, 0.042f, 0.052f), new Ring(0.42f, 0.052f, 0.05f, 0.06f, 0, -0.05f), new Ring(0.47f, 0.053f, 0.056f, 0.054f), new Ring(0.505f, 0.056f, 0.062f, 0.052f, 0, 0.06f),
                 new Ring(0.55f, 0.058f, 0.06f, 0.058f), new Ring(0.66f, 0.07f, 0.074f, 0.074f), new Ring(0.8f, 0.083f, 0.088f, 0.092f, 0, -0.08f), new Ring(0.95f, 0.086f, 0.09f, 0.1f, 0, -0.15f) });
             if (heavy) s.Ball(V(0, 0.505f, 0.018f), V(0.062f, 0.07f, 0.062f), Ink.Steel, -90, 8, 5);
             // Boots with a turned-down cuff.
@@ -146,7 +149,7 @@ namespace ProtectTheKing
 
         void Arm(int side, Ink sleeve, Ink guardInk, Ink hand, bool heavy)
         {
-            int arm = side < 0 ? Bone.ArmL : Bone.ArmR, fore = arm + 1, wrist = arm + 2;
+            int arm = side < 0 ? Bone.ArmL : Bone.ArmR, fore = arm + 1;
             float thick = king || heavy ? 1.08f : guard && duty == Duty.Scout ? 0.92f : enemy ? 0.9f : 1;
             s.Group = 6 + side;
             s.At(V(side * Bone.ShoulderX, 0, 0));
@@ -165,10 +168,17 @@ namespace ProtectTheKing
                 s.Loft(8, guardInk, new[] { O(0.875f, 0.037f, 0.037f, 0.037f), O(0.97f, 0.044f, 0.044f, 0.043f, 0.05f), O(1.085f, 0.053f, 0.053f, 0.052f) }, true);
                 if (s.Fine) for (int i = 0; i < 2; i++) s.Loft(8, heavy ? Ink.Gold : enemy ? Ink.Rope : Ink.Boot, new[] { O(0.92f + i * 0.09f, 0.043f + i * 0.006f, 0.043f + i * 0.006f, 0.042f + i * 0.006f), O(0.937f + i * 0.09f, 0.044f + i * 0.006f, 0.044f + i * 0.006f, 0.043f + i * 0.006f) });
             }
-            // Hands: the grip runs along z through the fist, the thumb is in front and inside.
-            s.On(wrist);
-            if (!king && !enemy) s.Loft(8, hand, new[] { new Ring(0.835f, 0.035f), new Ring(0.905f, 0.05f) }, true);
-            bool open = king || guard && (duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Torch || duty == Duty.Archer) && side > 0 || enemy && side < 0;
+            Hand(side, hand);
+            s.AtFeet();
+        }
+
+        /// Hands: the grip runs along z through the fist, the thumb is in front and inside.
+        void Hand(int side, Ink hand)
+        {
+            s.On(side < 0 ? Bone.HandL : Bone.HandR);
+            bool folk = role >= Role.Queen;
+            if (!king && !enemy && !folk) s.Loft(8, hand, new[] { new Ring(0.835f, 0.035f), new Ring(0.905f, 0.05f) }, true);
+            bool open = king || folk || guard && (duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Torch || duty == Duty.Archer) && side > 0 || enemy && side < 0;
             s.Ball(V(0, 0.835f, 0), V(0.024f, 0.045f, 0.042f), hand, -90, 8, 4);
             float inner = -side;
             for (int i = 0; i < (s.Fine ? 4 : 1); i++)
@@ -188,7 +198,6 @@ namespace ProtectTheKing
                 }
             }
             if (s.Fine) s.Rod(V(inner * 0.016f, 0.845f, 0.034f), V(inner * (open ? 0.03f : 0.028f), open ? 0.79f : 0.798f, 0.05f), 0.014f, 0.011f, hand, 6);
-            s.AtFeet();
         }
 
         void Torso(Ink ink, float stout)
@@ -198,7 +207,7 @@ namespace ProtectTheKing
             Vector4 Under(Vector3 p) => new Vector4(0, 0, 0, -0.18f * Part(0.12f, 0.17f, Mathf.Abs(p.x)) * Part(1.42f, 1.36f, p.y));
             s.Loft(14, ink, new[] { new Ring(0.86f, 0.12f, 0.09f, 0.1f), new Ring(0.94f, 0.15f * stout, 0.105f, 0.122f), new Ring(1.02f, 0.142f * stout, 0.106f, 0.106f), new Ring(1.09f, 0.133f * stout, 0.104f, 0.094f, 0, -0.06f), new Ring(1.18f, 0.147f * stout, 0.116f, 0.102f),
                 new Ring(1.29f, 0.17f * stout, 0.128f, 0.118f, 0, 0.05f), new Ring(1.37f, 0.18f, 0.118f, 0.122f, 0, 0.04f), new Ring(1.42f, 0.166f, 0.1f, 0.115f), new Ring(1.46f, 0.12f, 0.08f, 0.092f), new Ring(1.485f, 0.07f, 0.066f, 0.07f) }, false, 0, 2.3f, Under);
-            s.Loft(10, king ? Ink.Tan : enemy ? Ink.DarkRag : guard && duty == Duty.Scout ? Ink.DeepMoss : guard && duty == Duty.Axeman ? Ink.Skin : guard && (duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner) ? Ink.Cloth : Ink.Mail, new[] { new Ring(1.45f, 0.07f, 0.06f, 0.068f), new Ring(1.5f, 0.058f, 0.056f, 0.06f, 0, -0.12f), new Ring(1.6f, 0.056f, 0.052f, 0.06f, 0, -0.12f) });
+            s.Loft(10, king ? Ink.Tan : role >= Role.Queen ? flesh : enemy ? Ink.DarkRag : guard && duty == Duty.Scout ? Ink.DeepMoss : guard && duty == Duty.Axeman ? Ink.Skin : guard && (duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner) ? Ink.Cloth : Ink.Mail, new[] { new Ring(1.45f, 0.07f, 0.06f, 0.068f), new Ring(1.5f, 0.058f, 0.056f, 0.06f, 0, -0.12f), new Ring(1.6f, 0.056f, 0.052f, 0.06f, 0, -0.12f) });
         }
 
         void Belt(float stout, Ink strap = Ink.Leather, Ink buckle = Ink.Gold, bool pouch = true, float grow = 0)
@@ -229,6 +238,7 @@ namespace ProtectTheKing
             s.On(Bone.Head);
             s.At(V(0, 1.56f, 0.012f));
             if (enemy) { Skull(); s.AtFeet(); return; }
+            int man = role >= Role.Queen ? face : this.man;
             Ink skin = king ? Ink.Tan : man % 5 == 3 ? Ink.Brown : man % 3 == 1 ? Ink.Tan : Ink.Skin;
             float jaw = 1 + (man * 5 % 7 - 3) * 0.02f, lengthwise = 1 + (man * 3 % 5 - 2) * 0.012f;
             Vector4 Face(Vector3 p)
@@ -246,7 +256,7 @@ namespace ProtectTheKing
             s.Facet(V(-1, 0.3f, 0.6f), skin, 0.02f, V(-0.009f, 0.125f, 0.088f), bridge, hump, tip, l);
             s.Facet(V(1, 0.3f, 0.6f), skin, 0.02f, V(0.009f, 0.125f, 0.088f), bridge, hump, tip, r);
             s.Facet(V(0, -1, 0.4f), skin, -0.3f, l, tip, r, under);
-            Ink hair = king ? Ink.Grey : new[] { Ink.Hair, Ink.Red, Ink.Black, Ink.Blond, Ink.Hair, Ink.Grey, Ink.Black, Ink.Red, Ink.Blond, Ink.Hair, Ink.Black }[man % 11];
+            Ink hair = king ? Ink.Grey : HairOf(man);
             for (int side = -1; side <= 1; side += 2)
             {
                 if (s.Fine) s.Ball(V(side * 0.03f, 0.12f, 0.081f), V(0.0135f, 0.0085f, 0.009f), Ink.White, -90, 6, 3, -0.1f);
@@ -1101,7 +1111,7 @@ namespace ProtectTheKing
         // ---------------------------------------------------------------- Fire: unlit, seen through, drawn with the glow material
 
         /// A flame that stands on its foot, or the two eyes of an enemy.
-        public static Mesh Glow(string name, bool eyes, bool small)
+        public static Mesh Glow(string name, bool eyes, bool small, Vector3 foot = default)
         {
             var spots = new List<Vector3>();
             var tints = new List<Color32>();
@@ -1114,7 +1124,7 @@ namespace ProtectTheKing
                     for (int i = 0; i <= sides; i++)
                     {
                         float a = i * Mathf.PI * 2 / sides + j * 0.35f;
-                        spots.Add(at + new Vector3(Mathf.Sin(a) * w[j] * r, y[j] * high, Mathf.Cos(a) * w[j] * r));
+                        spots.Add(at + foot + new Vector3(Mathf.Sin(a) * w[j] * r, y[j] * high, Mathf.Cos(a) * w[j] * r));
                         tints.Add(Color.Lerp(low, top, y[j]));
                         if (i == 0 || j == 0) continue;
                         int v = first + j * row + i;

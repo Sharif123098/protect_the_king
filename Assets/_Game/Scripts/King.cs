@@ -64,6 +64,46 @@ namespace ProtectTheKing
             return new Vector3(way.z, 0, -way.x) * aside;
         }
 
+        /// The story moves him now: he neither walks the road nor thinks for himself.
+        public bool Acting { get; private set; }
+
+        /// The story takes him over, or lets him go.
+        public void Act(bool on)
+        {
+            Acting = on;
+            nextThink = 0;
+            if (!on) return;
+            State = KingState.Waiting;
+            Doing = "";
+            walker.Stop();
+            Pose(Stance.Easy);
+        }
+
+        public void GoTo(Vector3 place, float pace = 1.5f) { walker.Face(Vector3.zero); walker.GoTo(place, pace, 0.25f); }
+        public bool ThereNow => walker.Arrived;
+        public void Face(Vector3 way) => walker.Face(way);
+        public Figure Figure => figure;
+
+        /// Stands at a place at once.
+        public void Put(Vector3 place, Vector3 way)
+        {
+            walker.Stop();
+            if (TryGetComponent<UnityEngine.AI.NavMeshAgent>(out var agent) && agent.enabled) agent.Warp(place); else transform.position = place;
+            if (way.sqrMagnitude > 0.01f) { transform.rotation = Quaternion.LookRotation(Walker.Flat(way)); walker.Face(way); }
+        }
+
+        /// He gets into the waiting carriage, and the journey begins.
+        public void Board()
+        {
+            Put(cart.transform.position, cart.transform.forward);
+            GetIn();
+            Act(false);
+            started = true;
+        }
+
+        /// He gets out beside it.
+        public void Alight() { if (Rides) GetOut(); }
+
         string hindered;
         /// Something keeps the cart from going on: what the screen says about it, or null.
         public void Hinder(string by) { hindered = by; nextThink = 0; }
@@ -99,7 +139,7 @@ namespace ProtectTheKing
         {
             walker.SetPriority(10);
             cart = Cart.Instance;
-            if (cart != null && HasPath && Mathf.Max(PathIndex, RoyalPath.Instance.Nearest(Position)) < cart.LastStop) GetIn();
+            if (cart != null && HasPath && !Story.KingWaits && Mathf.Max(PathIndex, RoyalPath.Instance.Nearest(Position)) < cart.LastStop) GetIn();
         }
 
         void GetIn()
@@ -129,7 +169,7 @@ namespace ProtectTheKing
             PathIndex = index;
             heading = path.Direction(index + 1);
             onPath = started = true;
-            if (cart != null && !Rides && index < cart.LastStop) GetIn();
+            if (cart != null && !Rides && !Story.KingWaits && index < cart.LastStop) GetIn();
             transform.SetPositionAndRotation(path[index], Quaternion.LookRotation(heading));
         }
 
@@ -148,6 +188,7 @@ namespace ProtectTheKing
 
         void Think()
         {
+            if (Acting) return;
             if (!HasPath) { Stand(KingState.Waiting, "Waiting"); return; }
             var path = RoyalPath.Instance;
             if (!onPath)
@@ -159,7 +200,12 @@ namespace ProtectTheKing
             PathIndex = Mathf.Max(PathIndex, path.Nearest(Position, PathIndex, 6));
 
             if (State == KingState.Arrived) return;
-            if (Rides && PathIndex >= cart.LastStop) GetOut();
+            if (Rides && PathIndex >= cart.LastStop)
+            {
+                if (!Game.Homeward) { Driven = false; Stand(KingState.Waiting, "At the village"); return; } // the story goes on from here
+                GetOut();
+            }
+            if (!Rides && !Game.Homeward) { Stand(KingState.Waiting, "Among his people"); return; }
             float company = Company();
             bool afraid = Afraid();
             Glance(afraid);
@@ -182,12 +228,12 @@ namespace ProtectTheKing
             State = KingState.Walking;
             Vector3 danger = Guard.DangerPlace - Position;
             bool careful = Guard.Alarmed && danger.sqrMagnitude < 3600 && Vector3.Dot(danger, heading) > 0;
-            Doing = Rides ? careful ? "Driving carefully" : "Driving to the castle" : careful ? "Walking carefully" : "Walking to the castle";
+            Doing = Rides ? careful ? "Driving carefully" : Game.Homeward ? "Driving home" : "Driving to the village" : careful ? "Walking carefully" : "Walking to his throne";
             // Never the same pace for long: now they stroll, now they step out, and they slow down where the scouts have seen something.
             float mood = careful ? 0.55f : (0.85f + 0.3f * Mathf.PerlinNoise(Time.time * 0.045f, 3.7f) + 0.16f * Mathf.PerlinNoise(Time.time * 0.21f, 8.1f)) * Guard.MarchPace;
             manner = Mathf.MoveTowards(manner, mood, 0.025f);
             walker.Face(Vector3.zero);
-            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Pace.At(Position, heading) * manner * Mathf.Lerp(0.55f, 1, company) * Boons.Tread);
+            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Pace.At(Position, heading) * manner * Mathf.Lerp(0.55f, 1, company) * Strung() * Boons.Tread);
         }
 
         /// The carriage goes as the commander drives it, whatever the king thinks of it.
@@ -343,6 +389,24 @@ namespace ProtectTheKing
             if (!was || (seen != null && (seen.Position - Position).sqrMagnitude < Lurking * Lurking)) nearAt = now;
             if (was && now > nearAt + Courage) { boldUntil = now + 25; calmAt = 0; }
             return now < calmAt;
+        }
+
+        float strung = 1;
+
+        /// Where the men have fallen back, at a gate or on a bad stretch, the coachman holds the horses until the foremost are in front again.
+        float Strung()
+        {
+            float behind = 0;
+            int men = 0;
+            foreach (var g in Guard.All)
+            {
+                Vector3 off = Walker.Flat(g.Position - Position);
+                if (off.sqrMagnitude > 2500) continue; // sent away
+                behind += Mathf.Clamp(ArmyPlan.Home(g.Number).y - Vector3.Dot(off, Heading), -4, 14);
+                men++;
+            }
+            float goal = men < 4 ? 1 : Mathf.Lerp(1, 0.5f, Mathf.InverseLerp(3, 8, behind / men));
+            return strung = Mathf.MoveTowards(strung, goal, 0.03f);
         }
 
         /// How well he is accompanied, from 0 (almost alone) to 1. Also notices the player for the first time.

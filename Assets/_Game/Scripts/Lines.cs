@@ -179,7 +179,7 @@ namespace ProtectTheKing
         static readonly string[] streak = { "He can't be stopped!", "With the captain! Forward!", "Look at him go!", "They fear you, Captain!" };
 
         // ---- Small talk with him
-        static readonly string[] night = { "This fog gets into the bones.", "Listen. No birds at all.", "The road was shorter in my youth.", "How far to the castle, you think?", "The king trusts you. So do we.", "Keep to the lamps, Captain.", "It smells of rain." };
+        static readonly string[] night = { "This fog gets into the bones.", "Listen. No birds at all.", "The road was shorter in my youth.", "How far is it still, you think?", "The king trusts you. So do we.", "Keep to the lamps, Captain.", "It smells of rain." };
         static readonly string[] nightMerry = { "When this is over, I buy the first round.", "My wife thinks I'm at the market.", "If I sing, will they run away?", "I've had worse nights. One, I think." };
         static readonly string[] nightGrim = { "The trees stand closer than before.", "Something has followed us for a mile.", "I've buried friends in this forest.", "Night's long. Blades are short." };
         static readonly string[] nightTimid = { "Was that a branch? Say it was a branch.", "I'm not afraid. Just cold.", "Can we walk a little faster?", "That shadow moved. Didn't it?" };
@@ -193,7 +193,7 @@ namespace ProtectTheKing
         {
             new[] { "Cold night.", "Colder for the dead.", "You're a joy, you know that?" },
             new[] { "Did you see its eyes?", "I saw its teeth. That was enough." },
-            new[] { "What will you do at the castle?", "Sleep. For a week.", "Wake me when you're done." },
+            new[] { "What will you do when this is over?", "Sleep. For a week.", "Wake me when you're done." },
             new[] { "Is that your stomach?", "I hoped it was a wolf." },
             new[] { "The captain never seems afraid.", "He is. He goes on anyway." },
             new[] { "I'd follow him anywhere.", "We are following him anywhere." },

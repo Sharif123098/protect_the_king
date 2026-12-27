@@ -210,7 +210,7 @@ namespace ProtectTheKing
                 tells = true;
             }
             toldFade.alpha = Mathf.MoveTowards(toldFade.alpha, tells ? 1 : 0, dt * 3);
-            aimFade.alpha = Mathf.MoveTowards(aimFade.alpha, now < aimUntil && !Choice.Open && !Journey.Over ? 1 : 0, dt * 2);
+            aimFade.alpha = Mathf.MoveTowards(aimFade.alpha, now < aimUntil && !Choice.Open && !Journey.Over && !Story.Plays ? 1 : 0, dt * 2);
             bool shows = !wheel && (toldFade.alpha > 0 || aimFade.alpha > 0 || tells);
             if (tale.enabled != shows) tale.enabled = shows;
         }

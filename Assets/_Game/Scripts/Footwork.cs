@@ -9,7 +9,7 @@ namespace ProtectTheKing
     {
         const float Jog = 3.9f; // when he has really fallen behind, or on an order
 
-        float gait, stride = 1, weary, ground = 1, nextGround, lagUntil, nextLag, infront = 99; // infront: how fast he goes who walks right in front of him
+        float gait, stride = 1, weary, ground = 1, nextGround, infront = 99; // infront: how fast he goes who walks right in front of him
         int round; // which way he goes around the cart, 0: straight on
         float roundUntil;
         Vector2 slotAt; // his place in the march, right and ahead of the king
@@ -44,13 +44,8 @@ namespace ProtectTheKing
         {
             float now = Time.time, speed = walker.Velocity.sqrMagnitude;
             weary = Mathf.Clamp01(weary + (speed > 0.6f ? Beat / 300 : -Beat / 50));
-            if (now >= nextLag) // somebody always dawdles, and has to make up for it afterwards
-            {
-                if (nextLag > 0) lagUntil = now + Random.Range(3f, 8f);
-                nextLag = now + Random.Range(20f, 80f);
-            }
             float iron = duty == Duty.Shield || duty == Duty.Axeman || duty == Duty.Banner ? 0.05f : duty == Duty.Gunner ? 0.02f : 0;
-            stride = 1 + Sway(0.03f, 8) * 0.1f + Sway(0.13f, 9) * 0.04f - iron - weary * 0.08f - (Life != null ? (1 - Life.Share) * 0.12f : 0);
+            stride = own + Sway(0.03f, 8) * 0.08f + Sway(0.13f, 9) * 0.04f - iron - weary * 0.08f - (Life != null ? (1 - Life.Share) * 0.12f : 0);
             if (now >= nextGround) { nextGround = now + Random.Range(0.35f, 0.6f); ground = Pace.At(Position, speed > 0.1f ? walker.Velocity : transform.forward); }
             bool danger = Aware || opponent != null;
             if (danger == brisk) return;
@@ -193,6 +188,7 @@ namespace ProtectTheKing
         {
             crowd = Vector3.zero;
             infront = 99;
+            float past = 0;
             Vector3 here = Position, going = Walker.Flat(walker.Velocity);
             float pace = going.magnitude;
             if (pace > 0.4f) going /= pace; else going = Vector3.zero;
@@ -218,8 +214,9 @@ namespace ProtectTheKing
                 }
                 if (going == Vector3.zero || brisk) continue;
                 float ahead = -Vector3.Dot(off, going), reach = (rides ? 3.4f : 1.5f) + (g.rides ? 1.1f : 0);
-                if (ahead > 0.2f && ahead < reach && Walker.Flat(off + going * ahead).sqrMagnitude < (rides || g.rides ? 0.8f : 0.25f)) infront = Mathf.Min(infront, Mathf.Max(0.4f, Vector3.Dot(g.walker.Velocity, going)));
+                if (ahead > 0.2f && ahead < reach && Walker.Flat(off + going * ahead).sqrMagnitude < (rides || g.rides ? 0.8f : 0.25f)) { infront = Mathf.Min(infront, Mathf.Max(0.4f, Vector3.Dot(g.walker.Velocity, going))); past = Vector3.Dot(off, new Vector3(going.z, 0, -going.x)) < 0 ? -1 : 1; }
             }
+            if (past != 0 && gait > infront + 0.25f) crowd += new Vector3(going.z, 0, -going.x) * (past * 0.22f); // he is slower: past him
             foreach (var lying in Fallen) if (lying != patient) Away(here, lying.Middle, 1, 0.8f);
             foreach (var t in Threat.All) if (t.Alive && !t.Hidden) Away(here, t.Position, t.Girth + 0.55f, 1);
             if (player != null && !aboard && Mathf.Abs(player.position.y - 1 - here.y) < 1.6f) Away(here, player.position, rides ? 1.4f : 0.95f, 1.2f);

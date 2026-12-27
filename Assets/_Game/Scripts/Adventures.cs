@@ -107,7 +107,7 @@ namespace ProtectTheKing
             Player = null;
             tint = new MaterialPropertyBlock();
             Boons.Clear();
-            Saga.Open(Journey.Began > 0);
+            Saga.Open(Journey.Began > 0 || Game.Homeward);
             for (int i = 0; i < MostLights; i++)
             {
                 var lamp = lamps[i] = new GameObject("Adventure Light").AddComponent<Light>();
@@ -127,7 +127,7 @@ namespace ProtectTheKing
         {
             if (RoyalPath.Instance != null) DrawUp(RoyalPath.Instance.Count, Journey.Began);
             calmSince = Time.time;
-            helloAt = Time.time + (Journey.Began > 0 ? 3 : 9);
+            helloAt = Time.time + (Journey.Began > 0 ? 3 : 7);
             boonAt = Time.time + 6;
         }
 
@@ -135,7 +135,7 @@ namespace ProtectTheKing
         void DrawUp(int count, int from)
         {
             plan.Clear();
-            int first = Mathf.Max(from + 24, 34), last = Mathf.RoundToInt(count * 0.95f);
+            int first = Mathf.Max(from + 24, Game.Homeward ? 34 : Mathf.RoundToInt(count * 0.064f)), last = Mathf.RoundToInt(count * 0.95f);
             var used = new int[kinds.Length];
             var fancy = new float[kinds.Length];
             for (int i = 0; i < fancy.Length; i++) fancy[i] = Random.Range(0.45f, 1.55f);
@@ -160,7 +160,7 @@ namespace ProtectTheKing
             }
             plan.Sort((a, b) => a.at.CompareTo(b.at));
             // The pieces of the seal that are still missing lie in different parts of what is left of the way.
-            int missing = Saga.AllPieces - Saga.Pieces;
+            int missing = Mathf.Max(0, (Game.Homeward ? Saga.AllPieces : Saga.AllPieces - 1) - Saga.Pieces); // the last piece waits on the way home
             for (int i = 0; i < missing; i++)
             {
                 float low = Mathf.Lerp(first, last, i / (float)missing), high = Mathf.Lerp(first, last, (i + 1f) / missing);
@@ -208,7 +208,7 @@ namespace ProtectTheKing
                     int far = (slot.at - king.PathIndex) * 2 / 50 * 50;
                     return "\"Some " + far + " paces on" + Hint(slot.kind.name) + (slot.holds ? " Somebody hid half a golden thing there." : "") + "\"";
                 }
-            return "\"The castle is near. Do not trust the last trees.\"";
+            return Game.Homeward ? "\"The castle is near. Do not trust the last trees.\"" : "\"The village is near. Its bell rings for the sick.\"";
         }
 
         static string Hint(string name)
@@ -345,9 +345,10 @@ namespace ProtectTheKing
             if (!calm) calmSince = now;
             Gifts(now);
 
+            if (Story.Plays) { if (helloAt > 0) helloAt = now + 3; return; }
             if (helloAt > 0 && now > helloAt && calm) { helloAt = 0; Hello(); }
             if (Saga.Owed && calm && now > boonAt && now > calmSince + 1.5f && !Controls.Held(Act.Use) && !Busy) OfferBoon();
-            if (!Saga.Finale && king.Progress > 0.87f && calm && !Busy) Finale(false);
+            if (Game.Homeward && !Saga.Finale && king.Progress > 0.87f && king.Progress < 0.95f && calm && !Busy) Finale(false);
 
             for (int i = running.Count - 1; i >= 0; i--)
             {
@@ -364,7 +365,7 @@ namespace ProtectTheKing
             if (Ambushes.Instance != null)
             {
                 foreach (var slot in plan) if (!slot.roomy && slot.kind.sort == Sort.Big && slot.at < king.PathIndex + 80) { slot.roomy = true; Ambushes.Instance.MakeRoom(slot.at - 10, slot.at + 34); }
-                if (!endRoomy && king.Progress > 0.83f) { endRoomy = true; int count = RoyalPath.Instance.Count; Ambushes.Instance.MakeRoom((int)(count * 0.862f), (int)(count * 0.9f)); }
+                if (Game.Homeward && !endRoomy && king.Progress > 0.83f) { endRoomy = true; int count = RoyalPath.Instance.Count; Ambushes.Instance.MakeRoom((int)(count * 0.862f), (int)(count * 0.9f)); }
             }
 
             if (plan.Count == 0) return;
@@ -410,12 +411,12 @@ namespace ProtectTheKing
         void Hello()
         {
             if (Journey.Began > 0) { AdventureScreen.Aim(Task()); return; }
-            AdventureScreen.Tell("Bring the king to his castle. Somebody wants him dead tonight.", 5.5f);
+            AdventureScreen.Tell(Game.Homeward ? "The girl lives. Now bring the king home. Somebody wants him dead tonight." : "Bring the king and the medicine to the village before dawn.", 5.5f);
             if (Saga.Best > 0) AdventureScreen.Tell("Journeys won: " + Saga.Won + "    Best renown: " + Saga.Best + "    Old relics: " + Saga.Relics + " of " + Saga.AllRelics, 5);
             AdventureScreen.Aim("Look beside the road: lights and sounds are worth a few steps");
         }
 
-        static string Task() => Saga.Pieces >= Saga.AllPieces ? "The seal is whole. Bring it to the castle." : "Pieces of the broken seal: " + Saga.Pieces + " of " + Saga.AllPieces;
+        static string Task() => Saga.Pieces >= Saga.AllPieces ? Game.Homeward ? "The seal is whole. Bring it to the castle." : "The seal is whole. First the medicine, then the traitor." : "Pieces of the broken seal: " + Saga.Pieces + " of " + Saga.AllPieces;
 
         void OnRested()
         {
@@ -453,7 +454,7 @@ namespace ProtectTheKing
             Renown.Earn(30, "A piece of the seal");
             AdventureScreen.Tell(Saga.Pieces == 1 ? "A piece of the king's broken seal! Someone filed a mark into it: " + Saga.Mark + "." : Saga.Pieces == 2 ? "The second piece of the seal. It fits." : "The last piece. The seal is whole, and it names the traitor.", 5);
             AdventureScreen.Aim(Task());
-            if (Saga.Pieces == Saga.AllPieces) { Boons.Cast(Power.Arm, 1.1f, 99999); AdventureScreen.Tell("King: \"" + Saga.Name + ". I knew it. They will know at the castle, too.\"", 5); }
+            if (Saga.Pieces == Saga.AllPieces) { Boons.Cast(Power.Arm, 1.1f, 99999); AdventureScreen.Tell("King: \"" + Saga.Name + ". I knew it. They will hear of it at the castle.\"", 5); }
         }
 
         /// Shortly before the castle it shows what the pieces were good for.
