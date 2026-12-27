@@ -4,7 +4,7 @@ using Random = UnityEngine.Random;
 
 namespace ProtectTheKing
 {
-    enum RaidSort { Pack, Dead, Climber, Wraith, Siege, Both, Nothing }
+    enum RaidSort { Pack, Dead, Climber, Wraith, Siege, Both, Nothing, Diggers, Drain, Beggar, Guest }
 
     /// The nights are not quiet, not even behind walls: now and then something tries to get in. Also the change of the watch.
     public sealed partial class CastleLife
@@ -16,7 +16,7 @@ namespace ProtectTheKing
         float raidAt, raidBegan, nextWave, watchAt, garrisonAt, changeAt, idleSince, blazeAt;
         int waves, came, garrisonNext, shouts;
         bool brokeIn, foolish, loud;
-        static readonly RaidSort[] all = { RaidSort.Pack, RaidSort.Dead, RaidSort.Climber, RaidSort.Wraith, RaidSort.Siege, RaidSort.Both, RaidSort.Nothing };
+        static readonly RaidSort[] all = { RaidSort.Pack, RaidSort.Dead, RaidSort.Climber, RaidSort.Wraith, RaidSort.Siege, RaidSort.Both, RaidSort.Nothing, RaidSort.Diggers, RaidSort.Drain, RaidSort.Guest };
 
         /// They come through the gate and everybody hears it, not over the wall in silence.
         public static bool Loud => Instance != null && Instance.loud;
@@ -68,18 +68,31 @@ namespace ProtectTheKing
             foreach (var one in garrison) if (one != null) one.Begin();
             raiders.Clear();
             Raided = false;
+            comesAt = guestAt = 0;
+            ClearMoles();
+            Tie();
             raidAt = Time.time + (Campaign.Done == 0 ? Random.Range(200f, 320f) : Random.Range(150f, 300f));
         }
 
         void Raids(float now)
         {
-            if (Raided) { Raiding(now); return; }
+            if (Raided) { Raiding(now); KingFights(now); return; }
+            if (comesAt > 0) { Portending(now); return; }
+            if (guestAt > 0 && now > guestAt) { guestAt = now + 15; if (Campaign.AtCastle && !Campaign.Asking && !Story.Plays && !Guard.Alarmed && !Choice.Open && !CastleDrama.Plays) { guestAt = 0; StartRaid(RaidSort.Guest); } return; }
             if (now < raidAt) return;
-            if (Campaign.Phase != Phase.Castle || Campaign.Asking || Story.Plays || Journey.Over || Guard.Alarmed || Choice.Open || CastleGate.Instance == null) { raidAt = now + Random.Range(12f, 30f); return; }
+            if (Campaign.Phase != Phase.Castle || Campaign.Asking || Story.Plays || Journey.Over || Guard.Alarmed || Choice.Open || CastleDrama.Plays || CastleGate.Instance == null) { raidAt = now + Random.Range(12f, 30f); return; }
+            var next = fated ?? Pick();
+            fated = null;
+            if (next == RaidSort.Guest) StartRaid(next); else Portend(next);
+        }
+
+        /// Not the same as last time, and nothing too bad for a young reign.
+        RaidSort Pick()
+        {
             RaidSort next;
             do next = all[Random.Range(0, all.Length)];
-            while (next == lastSort || Campaign.Done == 0 && (next == RaidSort.Siege || next == RaidSort.Both || next == RaidSort.Wraith) || Campaign.Done < 2 && next == RaidSort.Siege || next == RaidSort.Nothing && Random.value < 0.4f);
-            StartRaid(next);
+            while (next == lastSort || Campaign.Done == 0 && next != RaidSort.Pack && next != RaidSort.Dead && next != RaidSort.Climber && next != RaidSort.Nothing || Campaign.Done < 2 && (next == RaidSort.Siege || next == RaidSort.Guest) || next == RaidSort.Nothing && Random.value < 0.4f);
+            return next;
         }
 
         /// For tests: a raid of this sort now.
@@ -101,10 +114,15 @@ namespace ProtectTheKing
             nextWave = now + 38;
             blazeAt = 0;
             idleSince = now;
-            loud = which != RaidSort.Climber && which != RaidSort.Wraith;
+            comesAt = 0;
+            CastleDrama.Instance?.End();
             Raided = true;
+            said = false;
             DropChore();
-            if (loud)
+            Plot(which);
+            loud = which != RaidSort.Beggar;
+            if (which == RaidSort.Beggar) { if (unmasked == Vector3.zero && !Creature.OnGround(King.Instance.Position + King.Instance.transform.forward * 11, 3, out unmasked)) unmasked = King.Instance.Position; From = Front = unmasked; }
+            else if (loud)
             {
                 int front = spots.Nearest(Nook.Front, CastleGate.Place);
                 Front = front >= 0 ? spots[front].at : CastleGate.Place + CastleGate.Inward * 9;
@@ -116,14 +134,25 @@ namespace ProtectTheKing
                 if (breach < 0) breach = spots.Some(Nook.Hide, player.position, 15, 90);
                 From = Front = breach >= 0 ? spots[breach].at : CastleGate.Place;
             }
-            int hard = Mathf.Min(4, Campaign.Done);
+            // Early ones are small; what happened in the castle before makes them larger or smaller.
+            int hard = Mathf.Min(4, Campaign.Done), more = (Campaign.Done == 0 ? -1 : 0) + (Chronicle.Has("spied") ? 2 : 0) - (Chronicle.Has("charm") ? 1 : 0) - (Chronicle.Has("trap") ? 2 : 0);
+            heard |= Chronicle.Has("wary") || Chronicle.Has("trap");
+            foreach (string one in new[] { "wary", "spied", "charm", "trap" }) Chronicle.Drop(one);
             switch (which)
             {
-                case RaidSort.Pack: Send(Kind.Crawler, Random.Range(3, 5) + hard, false); if (hard > 1) Send(Kind.Stalker, 1, false); break;
-                case RaidSort.Dead: Send(Kind.Zombie, Random.Range(4, 6) + hard, false); break;
-                case RaidSort.Climber: Send(Kind.Stalker, hard > 2 ? 2 : 1, true); break;
-                case RaidSort.Wraith: Send(Kind.Wraith, 1, true); if (hard > 2) Send(Kind.Crawler, 2, true); break;
+                case RaidSort.Pack: Send(Kind.Crawler, Mathf.Max(2, Random.Range(3, 5) + hard + more), false); if (hard > 1) Send(Kind.Stalker, 1, false); break;
+                case RaidSort.Dead: Send(Kind.Zombie, Mathf.Max(3, Random.Range(4, 6) + hard + more), false); break;
+                case RaidSort.Climber: Send(Kind.Stalker, hard > 2 ? 2 : 1, false); break;
+                case RaidSort.Wraith: Send(Kind.Wraith, 1, false); if (hard > 2) Send(Kind.Crawler, 2, false); break;
                 case RaidSort.Siege: Send(Kind.Zombie, 4, false); Send(Kind.Crawler, 2 + hard / 2, false); break;
+                case RaidSort.Diggers: Send(Kind.Zombie, Mathf.Max(3, 3 + hard + more), false); break;
+                case RaidSort.Drain: Send(Kind.Crawler, Mathf.Max(2, 3 + hard / 2 + more), false); break;
+                case RaidSort.Guest: Opened(); Send(Kind.Crawler, Mathf.Max(2, 2 + hard + more), false); break;
+                case RaidSort.Beggar:
+                    var it = Ambushes.Instance.Intruder(Campaign.Done > 1 && Random.value < 0.4f ? Kind.Wraith : Kind.Stalker, unmasked, King.Instance.Position, raidBand, Hiding.Usual);
+                    if (it != null) { raiders.Add(it); came++; }
+                    raidBand.patience = 1; unmasked = Vector3.zero;
+                    break;
                 case RaidSort.Both: Send(Kind.Crawler, 2 + hard / 2, false); Send(Kind.Crawler, 2 + hard / 2, true); break;
             }
             Alarm();
@@ -136,18 +165,21 @@ namespace ProtectTheKing
             Vector3 at = loud ? CastleGate.Place + CastleGate.Inward * 4 : From;
             Sounds.Play(Noise.Horn, at + Vector3.up * 4, 2);
             Sounds.Play(Noise.Bell, King.Instance.Position + Vector3.up * 20, 1.4f);
-            Speech.Say("Gate guard", at + Vector3.up * 2, CastleLines.OfRaid(sort), 1);
-            AdventureScreen.Aim(loud ? "Hold the outer gate" : "Something is inside the walls. Find it");
+            Speech.Say(sort == RaidSort.Beggar ? "Guard" : "Gate guard", at + Vector3.up * 2, sort == RaidSort.Beggar ? "That was no beggar! To the king!" : sort == RaidSort.Guest ? "The gate! Who has opened the gate?" : CastleLines.OfRaid(sly && sort != RaidSort.Wraith ? RaidSort.Pack : sort), 1);
+            AdventureScreen.Aim(sort == RaidSort.Guest ? "The gate stands open. Stop them, or reach the king first" : loud ? "Hold the outer gate" : "Something is inside the walls. Find it");
             CommandScreen.Say((loud ? "The outer gate" : "The wall") + ": " + Whither(at));
         }
 
         /// Where that is, for somebody who looks as the commander does.
-        string Whither(Vector3 place)
+        internal string Whither(Vector3 place)
         {
             Vector3 to = Walker.Flat(place - player.position);
             float angle = Vector3.SignedAngle(Walker.Flat(player.forward), to, Vector3.up), wide = Mathf.Abs(angle);
-            return (wide < 35 ? "straight ahead" : wide > 140 ? "behind you" : angle > 0 ? "to your right" : "to your left") + ", " + Mathf.RoundToInt(to.magnitude / 5) * 5 + " paces.";
+            return (wide < 35 ? "straight ahead" : wide > 140 ? "behind you" : angle > 0 ? "to your right" : "to your left") + ", " + Mathf.RoundToInt(to.magnitude / 5) * 5 + " m.";
         }
+
+        /// Somebody has drawn the bar from inside.
+        static void Opened() { CastleGate.Set(true, false); }
 
         void Send(Kind kind, int many, bool overTheWall)
         {
@@ -178,7 +210,9 @@ namespace ProtectTheKing
                 last = one;
                 if (Vector3.Dot(one.Position - CastleGate.Place, CastleGate.Inward) > 14) inside++;
             }
-            if (left > 0) idleSince = now;
+            if (left > 0 || sneakAt > 0 && digUntil > 0) idleSince = now;
+            Tricks(now);
+            Sneak(now);
             if (sort == RaidSort.Nothing) { if (now > raidBegan + 22) { foolish = true; EndRaid(true); } return; }
 
             if (loud && CastleGate.Broken && !brokeIn)
@@ -188,7 +222,7 @@ namespace ProtectTheKing
                 Sounds.Play(Noise.Horn, CastleGate.Place + Vector3.up * 4, 1.6f);
             }
             if (loud && CastleGate.Shut) Brace(now);
-            if (waves > 0 && (now > nextWave || left < 2 && now > raidBegan + 15))
+            if (waves > 0 && (now > nextWave || returnAt == 0 && left < 2 && now > raidBegan + 15))
             {
                 waves--;
                 nextWave = now + Random.Range(30f, 45f);
@@ -226,10 +260,17 @@ namespace ProtectTheKing
             raidAt = now + Random.Range(240f, 480f);
             foreach (var one in raiders) if (one.Lives) one.Flee();
             raiders.Clear();
+            ClearMoles();
+            sly = false;
+            if (sort == RaidSort.Guest) CastleGate.Set(false, false);
             CastleGate.Mend();
             if (!held) { Quench(false); return; }
             AdventureScreen.Aim("");
             if (foolish) { Speech.Say("Gate guard", CastleGate.Place + CastleGate.Inward * 4 + Vector3.up * 2, CastleLines.Foolish, 0.9f); CommandScreen.Say("A false alarm."); return; }
+            CastleDrama.Instance?.Quiet(75);
+            bool early = !brokeIn && digUntil == 0 && sort != RaidSort.Beggar && sort != RaidSort.Guest;
+            if (early && now < raidBegan + 40) Score.Win(10, "They did not get past the gate");
+            heard = false;
             int points = 15 + came * 5 + Campaign.Done * 4 - (brokeIn ? 5 : 0);
             Score.Win(points, brokeIn ? "The castle is cleared" : "The castle holds");
             Renown.Earn(8 + came * 2, "The castle holds");

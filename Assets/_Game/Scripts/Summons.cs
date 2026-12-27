@@ -29,7 +29,7 @@ namespace ProtectTheKing
         void Start()
         {
             // At first he comes soon, so that everybody learns how it goes; later the evenings are of different length.
-            next = Time.time + (Campaign.Done == 0 ? Random.Range(50f, 75f) : Random.Range(110f, 230f));
+            next = Time.time + (Campaign.Done == 0 ? Random.Range(95f, 130f) : Random.Range(150f, 280f));
             var found = GameObject.FindWithTag("Player");
             if (found != null) player = found.transform;
         }
@@ -57,7 +57,7 @@ namespace ProtectTheKing
             switch (step)
             {
                 case Step.Waits:
-                    if (now >= next && Quiet && !Adventures.Busy) Begin(now, feet);
+                    if (now >= next && Quiet && !Adventures.Busy && (!CastleDrama.Plays || urged) && !CastleLife.Coming) Begin(now, feet);
                     break;
                 case Step.Runs:
                     Vector3 off = Walker.Flat(feet - rider.Position);
@@ -106,6 +106,7 @@ namespace ProtectTheKing
 
         void Begin(float now, Vector3 feet)
         {
+            CastleDrama.Instance?.End();
             rider = Townsman.Find("Rider");
             Campaign.Asking = true;
             since = now;
@@ -145,7 +146,7 @@ namespace ProtectTheKing
         static readonly Vector3[] corners = new Vector3[64];
 
         /// How far it is on foot, or 0 when one cannot get there.
-        static float Path(Vector3 from, Vector3 to)
+        internal static float Path(Vector3 from, Vector3 to)
         {
             path ??= new UnityEngine.AI.NavMeshPath();
             if (!UnityEngine.AI.NavMesh.CalculatePath(from, to, UnityEngine.AI.NavMesh.AllAreas, path) || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) return 0;

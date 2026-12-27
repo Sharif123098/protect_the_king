@@ -31,6 +31,7 @@ namespace ProtectTheKing
             course = Vector3.forward;
             courseOff = 0;
             turnedRound = -9;
+            ForgetTraits();
             unknown = aims = false;
         }
 
@@ -43,6 +44,7 @@ namespace ProtectTheKing
             weighAt = now + 0.6f;
             int i = king.PathIndex;
             narrow = roomLeft + roomRight < 3.8f;
+            WatchRoad(king, path);
             lamplight = Mathf.MoveTowards(lamplight, NightLights.Beside(king.Position, 14) ? 1 : 0, 0.07f);
             float wide = Mathf.InverseLerp(3.5f, 8.5f, roomLeft + roomRight), good = Mathf.InverseLerp(0.78f, 1.02f, (path.Going(i) + path.Going(i + 4) + path.Going(i + 8)) / 3), clear = Mathf.InverseLerp(14, 42, FogWeather.VisibleDistance);
             float to = wide * 0.28f + good * 0.24f + clear * 0.28f + lamplight * 0.2f;
@@ -119,9 +121,10 @@ namespace ProtectTheKing
             if (now >= strayUntil || strayUntil > now + 90)
             {
                 reach *= roves * Mathf.Lerp(0.35f, 1.15f, free);
-                float along = Random.Range(-reach, reach);
-                if (Mathf.Abs(along - stray.y) < reach * 0.35f) along = -along;
-                strayTo = new Vector2(Random.Range(-0.45f, 0.45f) * reach, along);
+                bool lights = duty == Duty.Torch; // ahead of his post or outside of it, hardly ever behind
+                float along = Random.Range(lights ? -0.1f * reach : -reach, reach), side = Own.x < 0 ? -1 : 1;
+                if (Mathf.Abs(along - stray.y) < reach * 0.35f) along = lights ? reach * 0.9f - along : -along;
+                strayTo = new Vector2(lights ? Random.Range(-0.1f, 0.7f) * side * reach : Random.Range(-0.45f, 0.45f) * reach, along);
                 strayRate = (strayTo.y > stray.y ? press : dawdle) * Random.Range(0.6f, 1.3f);
                 strayUntil = now + Mathf.Min(24, (strayTo - stray).magnitude / strayRate) + Random.Range(0.5f, Mathf.Lerp(3, 9, steady));
             }

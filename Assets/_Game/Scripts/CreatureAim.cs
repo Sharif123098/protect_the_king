@@ -25,7 +25,10 @@ namespace ProtectTheKing
         static void NewGame() { Only = null; Clear(); }
         public static void Clear() { left = Strayed = 0; System.Array.Clear(Drawn, 0, 5); System.Array.Clear(Blows, 0, 5); System.Array.Clear(Hits, 0, 5); System.Array.Clear(Harm, 0, 5); }
 
-        internal static Quarry Next()
+        // How each kind likes King, Commander, Torch, Guard, Horses. It takes the card it likes best out of three, so the share of all together stays the same.
+        static readonly float[,] likes = { { 1, 0.3f, 0.2f, 0, 1.6f }, { 0.5f, 1.5f, 0.4f, 1.2f, 0 }, { 1.4f, 0, 0, 0.4f, 1 }, { 0.6f, 0.9f, 2, 0, 0 }, { 1, 0, 0, 0.7f, 0 } };
+
+        internal static Quarry Next(Kind kind)
         {
             if (Only != null) return Only.Value;
             if (left == 0)
@@ -34,7 +37,16 @@ namespace ProtectTheKing
                 for (int i = Cards - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (pack[i], pack[j]) = (pack[j], pack[i]); }
                 left = Cards;
             }
-            return pack[--left];
+            int best = left - 1;
+            float most = -1;
+            for (int i = left - 1; i >= 0 && i >= left - 3; i--)
+            {
+                float worth = likes[(int)kind, (int)pack[i]] + Random.value * 0.6f;
+                if (worth > most) { most = worth; best = i; }
+            }
+            left--;
+            (pack[best], pack[left]) = (pack[left], pack[best]);
+            return pack[left];
         }
 
         public static string Report()
@@ -73,7 +85,7 @@ namespace ProtectTheKing
         /// Draws whom it wants. Where there is nobody of that sort it takes the next best.
         void Elect(King king)
         {
-            aim = Aims.Next();
+            aim = Aims.Next(Kind);
             var his = king.GetComponent<Life>();
             if (aim == Quarry.Horses && !Walled(his)) aim = Quarry.King;
             if (aim == Quarry.Commander)
@@ -142,7 +154,7 @@ namespace ProtectTheKing
         float Wide => widths[(int)body.Kind] * (IsChampion ? 1.4f : 1);
 
         /// Up in a tree, on a roof or under the earth it is in nobody's way.
-        bool Aloft => stage == Stage.Perch || stage == Stage.Leap || stage == Stage.Roof || stage == Stage.Fall || stage == Stage.Ridge || body.Buried && State == CreatureState.Hidden;
+        bool Aloft => stage == Stage.Perch || stage == Stage.Leap || stage == Stage.Roof || stage == Stage.Fall || stage == Stage.Ridge || stage == Stage.Hang || body.Buried && State == CreatureState.Hidden;
 
         /// Five times a second: nobody stands in another one or in a man. It makes room gently, and gives way to bigger ones.
         void Spread()
@@ -157,8 +169,8 @@ namespace ProtectTheKing
                 float need = own + other.Wide;
                 Make(other.Position, need, other.Wide > own ? 1 : 0.6f, GetInstanceID() > other.GetInstanceID());
             }
-            foreach (var life in Life.All) if (life.Standing && !Walled(life) && !Aboard(life)) Make(life.Position, own + ManWide, 1, true);
-            elbow = Vector3.ClampMagnitude(elbow * 3.2f, 1.8f);
+            foreach (var life in Life.All) if (life.Standing && !Walled(life) && !Aboard(life)) Make(life.Position, own + ManWide, 1.7f, true);
+            elbow = Vector3.ClampMagnitude(elbow * 3.2f, 2.4f);
             if (walker != null) walker.Drift(elbow);
 
             void Make(Vector3 there, float need, float part, bool right)

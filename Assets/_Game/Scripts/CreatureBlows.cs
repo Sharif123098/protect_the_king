@@ -173,8 +173,9 @@ namespace ProtectTheKing
                 bool horses = Harries(life);
                 if (walled) Cart.Instance.Struck(Position, horses ? 0.4f : swing.heavy ? 1 : 0.65f);
                 if (horses) Cart.Instance.Torment();
+                else Habit(life, walled);
                 Crushing = swing.heavy;
-                damage *= horses ? 0.25f : walled ? 0.6f : 1;
+                damage *= horses ? 0.25f : walled ? 0.32f : 1;
                 Aims.Hits[(int)Counted(life)]++;
                 Aims.Harm[(int)Counted(life)] += damage;
                 life.TakeHit(damage, Position);

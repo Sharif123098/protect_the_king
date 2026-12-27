@@ -24,6 +24,7 @@ namespace ProtectTheKing
             public Text Number, Name, Told, Now;
             public Image Back, Edge;
             public int Men; // when they set out
+            public float Moved; // how far the line stands from where it was built
             public readonly Image[] Pips = new Image[MostMen]; // one for each man
             public Vector2 First; // where the first of them is
         }
@@ -105,6 +106,88 @@ namespace ProtectTheKing
             gainedFade = gained.gameObject.AddComponent<CanvasGroup>();
             gainedFade.alpha = 0;
             counted = Score.Points;
+        }
+
+        // ---- How far: to the carriage as the crow flies, and from there to the place by road
+
+        static readonly string[] PlaceNames = { "Village", "Abbey", "Mine", "Fort", "Harbour" }; // as in Goal
+        static readonly string[] steps = new string[1201]; // "0 m" to "1200 m", each written once
+        const float InSight = 15; // nearer than this it needs no arrow, unless it is behind the commander
+        Text nearName, nearFar, roadFar;
+        Image arrow;
+        Transform sought; // what the arrow points to
+        Texture2D arrowPicture;
+        Sprite arrowShape;
+        string nearShown, roadName;
+        int nearMetres = -1, roadMetres = -1;
+        float arrowAt = 999;
+
+        void BuildWay()
+        {
+            arrowShape = Arrow(32, out arrowPicture);
+            nearName = Label("Near", live.transform, Top, new Vector2(-138, -55), new Vector2(80, 24), 15, TextAnchor.MiddleLeft, Dim);
+            nearFar = Label("Near far", live.transform, Top, new Vector2(-58, -55), new Vector2(80, 24), 17, TextAnchor.MiddleLeft, Bone);
+            roadFar = Label("Road far", live.transform, Top, new Vector2(92, -55), new Vector2(180, 24), 17, TextAnchor.MiddleRight, Gold);
+            arrow = Box("Way", fight.transform, Top, new Vector2(4, -67), new Vector2(17, 17), Gold, arrowShape);
+            arrow.rectTransform.pivot = Middle;
+            arrow.enabled = false;
+        }
+
+        /// A few times in a second. Words are only made anew when a number has changed.
+        void ShowWay()
+        {
+            var king = King.Instance;
+            var cart = Cart.Instance;
+            var path = RoyalPath.Instance;
+            bool cartCounts = cart != null && !Campaign.AtCastle, aboard = cart != null && cart.Seated;
+            string name = king == null || eye == null ? "" : aboard ? "On the carriage" : cartCounts ? "Carriage" : "The king";
+            sought = name.Length == 0 || aboard ? null : cartCounts ? cart.transform : king.transform;
+            if (name != nearShown) { nearShown = nearName.text = name; nearMetres = -1; if (sought == null) nearFar.text = ""; }
+            if (sought != null)
+            {
+                int far = Mathf.RoundToInt(cartCounts ? Cart.Gap(eye.position) : Walker.Flat(sought.position - eye.position).magnitude);
+                if (far > 30) far = Mathf.RoundToInt(far * 0.2f) * 5; // nobody needs to see every step then
+                far = Mathf.Min(far, steps.Length - 1);
+                if (far != nearMetres) { nearMetres = far; nearFar.text = steps[far] ??= far + " m"; }
+            }
+
+            string place = !Campaign.Travels || king == null || path == null || cart == null ? "" : Game.Homeward ? "Castle" : PlaceNames[(int)Campaign.Goal];
+            int left = place.Length == 0 ? 0 : Mathf.Max(0, cart.LastStop - king.PathIndex) * 2;
+            left = left >= 1000 ? (left + 50) / 100 * 100 : (left + 5) / 10 * 10;
+            if (place == roadName && left == roadMetres) return;
+            roadName = place;
+            roadMetres = left;
+            roadFar.text = place.Length == 0 ? "" : left >= 1000 ? place + "  " + (left * 0.001f).ToString("0.0", CultureInfo.InvariantCulture) + " km" : place + "  " + left + " m";
+        }
+
+        /// Up means straight ahead. It is only there when the carriage is far away or out of sight.
+        void TurnArrow()
+        {
+            bool on = false;
+            if (sought != null && eye != null)
+            {
+                float turn = Vector3.SignedAngle(Walker.Flat(eye.forward), Walker.Flat(sought.position - eye.position), Vector3.up);
+                on = nearMetres > InSight || nearMetres > 2 && Mathf.Abs(turn) > 45;
+                if (on && Mathf.Abs(Mathf.DeltaAngle(turn, arrowAt)) > 1.5f) { arrowAt = turn; arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, -turn); }
+            }
+            if (arrow.enabled != on) arrow.enabled = on;
+        }
+
+        /// A slender arrow head that points up, with soft edges.
+        static Sprite Arrow(int size, out Texture2D picture)
+        {
+            picture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Arrow", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float aside = Mathf.Abs(x - (size - 1) * 0.5f), high = y / (size - 1f);
+                    float inside = Mathf.Min((1 - high) * size * 0.42f - aside, (y - 1) - Mathf.Max(0, size * 0.24f - aside * 0.6f)); // a notch at the foot
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(inside + 0.5f) * 255));
+                }
+            picture.SetPixels32(pixels);
+            picture.Apply(false, true);
+            return Sprite.Create(picture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect);
         }
 
         /// Puts everything away while a scene is shown, and brings it back.
@@ -203,6 +286,7 @@ namespace ProtectTheKing
             Destroy(wheelShape); Destroy(dotShape); Destroy(ringShape); Destroy(arcShape);
             Destroy(wheelPicture); Destroy(dotPicture); Destroy(ringPicture); Destroy(arcPicture);
             Destroy(titleFont);
+            Destroy(arrowShape); Destroy(arrowPicture);
         }
 
         void OnGuard(Guard guard) => dirty = true;
@@ -251,9 +335,11 @@ namespace ProtectTheKing
                 nextCheck = now + 0.25f;
                 ShowGuards();
                 ShowKing();
+                ShowWay();
                 FindNearest();
             }
             ShowFight(now);
+            TurnArrow();
             ShowArms(now);
             ShowScore(now);
 
@@ -312,6 +398,36 @@ namespace ProtectTheKing
                 }
                 if (row.Doing != doing) row.Now.text = row.Doing = doing;
             }
+            Pack();
+        }
+
+        int packed = -1;
+
+        /// Only the groups that march tonight have a line, one below the other, and the panel is as high as they need.
+        void Pack()
+        {
+            int used = 0;
+            foreach (var row in rows) if (row.Men > 0) used++;
+            if (used == packed || used == 0) return;
+            packed = used;
+            float high = Controls.Touch ? 23 : RowHeight;
+            int line = 0;
+            for (int i = 0; i < Rows; i++)
+            {
+                var row = rows[i];
+                if (row.Men == 0) continue;
+                int slot = Controls.Touch ? line : Rows - used + line; // the panel of the big screen grows from the bottom
+                line++;
+                float down = (i - slot) * high - row.Moved;
+                if (down == 0) continue;
+                row.Moved += down;
+                var by = new Vector2(0, down);
+                foreach (var part in new Graphic[] { row.Back, row.Edge, row.Number, row.Name, row.Told, row.Now }) part.rectTransform.anchoredPosition += by;
+                foreach (var pip in row.Pips) pip.rectTransform.anchoredPosition += by;
+                row.First += by;
+            }
+            var size = ((RectTransform)guardPanel.transform).sizeDelta;
+            ((RectTransform)guardPanel.transform).sizeDelta = new Vector2(size.x, used * high + (Controls.Touch ? 10 : 12));
         }
 
         /// A dot for every man: pale while he is well, redder the worse he is hurt, a ring when he has fallen, a trace when he is lost.
@@ -625,11 +741,12 @@ namespace ProtectTheKing
 
         void BuildKing()
         {
-            var panel = Box("King", still.transform, Top, new Vector2(0, -12), new Vector2(392, 46), Night);
+            var panel = Box("King", still.transform, Top, new Vector2(0, -12), new Vector2(392, 72), Night);
             kingPanel = panel.gameObject;
+            BuildWay();
             kingText = Label("King", live.transform, Top, new Vector2(0, -14), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Bone);
             kingLife = Bar("Life", -42, Blood);
-            warning = Label("Warning", live.transform, Top, new Vector2(0, -62), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Danger);
+            warning = Label("Warning", live.transform, Top, new Vector2(0, -85), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Danger);
             warning.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
             warning.enabled = false;
 

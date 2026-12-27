@@ -219,12 +219,13 @@ namespace ProtectTheKing
             foreach (var t in Threat.All) if (Standing(t) && (t.Position - Position).sqrMagnitude < 81 && t.TryGetComponent<Creature>(out var one)) one.Startle(Position);
         }
 
-        /// Blows follow each other faster near a drummer who beats for a fight.
+        /// Blows follow each other faster near a drummer who beats for a fight, and near the colours.
         static float Courage(Vector3 at)
         {
-            if (many[(int)Duty.Drummer] == 0) return 1;
-            foreach (var g in All) if (g.duty == Duty.Drummer && g.warlike && !g.down && (g.Position - at).sqrMagnitude < DrumReach * DrumReach) return 0.72f;
-            return 1;
+            float heart = Colours(at);
+            if (many[(int)Duty.Drummer] == 0) return heart;
+            foreach (var g in All) if (g.duty == Duty.Drummer && g.warlike && !g.down && (g.Position - at).sqrMagnitude < DrumReach * DrumReach) return 0.72f * heart;
+            return heart;
         }
 
         // ---- Alchemist

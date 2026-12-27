@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &5822008814194492270
+--- !u!1 &7997066465802580830
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,10 +8,10 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 2871423586710623338}
-  - component: {fileID: 7684693775215632524}
-  - component: {fileID: 1878621143322122005}
-  - component: {fileID: 4432073734630789864}
+  - component: {fileID: 8009883624973763491}
+  - component: {fileID: 5351615590779525907}
+  - component: {fileID: 4562109131428169924}
+  - component: {fileID: 1292288567139283767}
   m_Layer: 0
   m_Name: Road_Double_Amber
   m_TagString: Untagged
@@ -19,13 +19,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 82
   m_IsActive: 1
---- !u!4 &2871423586710623338
+--- !u!4 &8009883624973763491
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5822008814194492270}
+  m_GameObject: {fileID: 7997066465802580830}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -34,21 +34,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &7684693775215632524
+--- !u!33 &5351615590779525907
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5822008814194492270}
+  m_GameObject: {fileID: 7997066465802580830}
   m_Mesh: {fileID: 4300000, guid: f24fdc087bd1ee342b4d4b13d0c4dc13, type: 2}
---- !u!23 &1878621143322122005
+--- !u!23 &4562109131428169924
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5822008814194492270}
+  m_GameObject: {fileID: 7997066465802580830}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -95,13 +95,13 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!205 &4432073734630789864
+--- !u!205 &1292288567139283767
 LODGroup:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5822008814194492270}
+  m_GameObject: {fileID: 7997066465802580830}
   serializedVersion: 3
   m_LocalReferencePoint: {x: 0, y: 1.621232, z: 0}
   m_Size: 3.4086666
@@ -112,6 +112,6 @@ LODGroup:
   - screenRelativeHeight: 0.02
     fadeTransitionWidth: 0
     renderers:
-    - renderer: {fileID: 1878621143322122005}
+    - renderer: {fileID: 4562109131428169924}
   m_Enabled: 1
   m_GlobalIlluminationLOD: 0

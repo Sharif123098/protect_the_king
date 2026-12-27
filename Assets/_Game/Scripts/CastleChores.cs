@@ -58,8 +58,10 @@ namespace ProtectTheKing
         void Invent(float now)
         {
             if (bag.Count == 0) return;
-            var job = bag[0];
-            bag.RemoveAt(0);
+            int next = !away && !works && Random.value < 0.6f ? bag.FindIndex(Missing) : -1; // what they are out of comes first
+            next = Mathf.Max(0, next);
+            var job = bag[next];
+            bag.RemoveAt(next);
             var (names, asks) = Asked(job);
             Townsman who = null;
             foreach (string name in names)
@@ -69,6 +71,16 @@ namespace ProtectTheKing
             }
             if (who == null || !away && !Possible(job)) { bag.Add(job); offerAt = now + 2; return; }
             offers.Add(new Offer { job = job, who = who, asks = asks });
+        }
+
+        /// Is that what the bakery, the yard or the wall waits for?
+        static bool Missing(Job job) => job == Job.Sack ? Out(Ware.Meal) : job == Job.Wood ? Out(Ware.Wood) : job == Job.Stone && Out(Ware.Stone);
+        static bool Out(Ware what) { var store = TownStore.Of(what); return store != null && store.Count == 0; }
+        /// What the commander has carried lies there from now on.
+        static void Deliver(Job job)
+        {
+            var store = TownStore.Of(job == Job.Sack ? Ware.Meal : job == Job.Wood ? Ware.Wood : job == Job.Stone ? Ware.Stone : Ware.None);
+            if (store != null) store.Put(job == Job.Wood ? 4 : 2);
         }
 
         /// One of those who live here: in the castle, or where the king has done his errand.
@@ -100,7 +112,7 @@ namespace ProtectTheKing
             if (job >= Job.Bell) return (Instance.AskersAbroad(job), AsksAbroad(job));
             switch (job)
             {
-                case Job.Sack: return (new[] { "Baker", "Cook" }, Any("The flour stands beside the baggage, and my back does not. Would you, Captain?", "No flour, no bread, no soldiers. It is over there with the chests."));
+                case Job.Sack: return (new[] { "Baker", "Cook" }, Any("The flour stands before the stores, and my back is broken. Would you, Captain?", "No flour, no bread, no soldiers. It is over there, before the stores."));
                 case Job.Hen: return (new[] { "Hen wife" }, Any("Bertha is out again! The fat one. Captain, you have long arms!", "One of my hens has seen the fog and lost her mind. Help me catch her!"));
                 case Job.Iron: return (new[] { "Smith" }, Any("My boy has burnt his hand. Hold the iron for me, it takes ten blows.", "Two hands are not enough for this one. Hold the tongs, Captain?"));
                 case Job.Recruits: return (new[] { "Gatekeeper", "Carter", "Falconer" }, Any("The new boys have never seen a proper blow. Show them, on the straw man!", "They hold a sword like a spoon. Would you strike the straw man for them?"));
@@ -135,7 +147,7 @@ namespace ProtectTheKing
                 who.Figure.LookAt(player.position + Vector3.up * 0.6f);
                 who.Wait(9);
                 if (who.Arrived) { who.Face(to); if (who.Figure.Holds == Held.None) who.Play(Random.value < 0.6f ? Gesture.Wave : Gesture.Beckon); }
-                Speech.Say(who.Title, who.Position + Vector3.up * 1.6f, offer.greeted ? "Captain?" : offer.asks, 0.6f);
+                Speech.Say(who.Called, who.Position + Vector3.up * 1.6f, offer.greeted ? "Captain?" : offer.asks, 0.6f);
                 offer.greeted = true;
             }
             if (away < 3.5f && !who.Arrived) { who.Wait(4); who.Face(to); }
@@ -186,6 +198,7 @@ namespace ProtectTheKing
             }
             if (one == null) return;
             helped++;
+            Deliver(one.job);
             if (one.job >= Job.Bell)
             {
                 Score.Win(8 + Mathf.RoundToInt(16 * skill), skill > 0.9f ? "A master hand" : "A helping hand");
@@ -250,7 +263,7 @@ namespace ProtectTheKing
             return true;
         }
 
-        void Say(string words, float urgency = 0.7f) { if (mine == null) KingSays(words); else Speech.Say(mine.who.Title, mine.who.Position + Vector3.up * 1.6f, words, urgency); }
+        void Say(string words, float urgency = 0.7f) { if (mine == null) KingSays(words); else Speech.Say(mine.who.Called, mine.who.Position + Vector3.up * 1.6f, words, urgency); }
         static Vector3 Spot(Nook nook) => CastleSpots.Instance[CastleSpots.Instance.Nearest(nook, Instance.player.position)].at;
         static Vector3 SpotLook(Nook nook) => CastleSpots.Instance[CastleSpots.Instance.Nearest(nook, Instance.player.position)].look;
         static Threat Straw() { Threat best = null; float least = 150; foreach (var t in Threat.All) if (t.TryGetComponent<TrainingDummy>(out _)) { float d = (t.Position - Instance.player.position).magnitude; if (d < least) { least = d; best = t; } } return best; }
@@ -260,15 +273,17 @@ namespace ProtectTheKing
 
         // ---- The jobs. Each is one long way of small steps; it yields true when it is done.
 
+        static Vector3 Heap(Ware what, Nook otherwise) { var store = TownStore.Of(what); return store != null ? store.At : Spot(otherwise); }
+
         IEnumerator<bool> Do(Offer offer)
         {
             var who = offer.who;
             if (offer.job >= Job.Bell) return DoAbroad(who, offer.job);
             switch (offer.job)
             {
-                case Job.Sack: return Bring(Cargo.Sack, Spot(Nook.Load), "pick up the flour", "The flour stands beside the baggage", Spot(Nook.Kitchen), "put it down", "Bring it to the kitchen", Any("Flour! Real flour. Tomorrow there is bread with a crust.", "You carry like a baker, Captain. That is praise."));
+                case Job.Sack: return Bring(Cargo.Sack, Heap(Ware.Flour, Nook.Load), "pick up the flour", "To the flour", Heap(Ware.Meal, Nook.Kitchen), "put it down", "Bring it to the bakery", Any("Flour! Real flour. Tomorrow there is bread with a crust.", "You carry like a baker, Captain. That is praise."));
                 case Job.Water: return Bring(Cargo.Bucket, Spot(Nook.Well), "fill the bucket", "To the well", Spot(Nook.Forge), "empty the bucket", "Bring the water to the smithy", Any("Hear it hiss! That is a good sound.", "Half of it is on your boots, but half is enough."));
-                case Job.Stone: return Bring(Cargo.Stones, Spot(Nook.Load), "take the stones", "The stones lie beside the baggage", Spot(Nook.Mend), "set them down", "To the gap in the wall", Any("That one fits as if it had been waiting for it.", "Another hand's breadth higher. They will have to jump now."));
+                case Job.Stone: return Bring(Cargo.Stones, Spot(Nook.Load), "take the stones", "The stones lie beside the baggage", Heap(Ware.Stone, Nook.Mend), "set them down", "To the gap in the wall", Any("That one fits as if it had been waiting for it.", "Another hand's breadth higher. They will have to jump now."));
                 case Job.Letter: return Letter(who);
                 case Job.Hen: return Hen(who);
                 case Job.Iron: return Iron(who);
@@ -304,7 +319,7 @@ namespace ProtectTheKing
         {
             Townsman to = null;
             int many = 0;
-            foreach (var one in Townsman.All) if (one.InCastle && one != from && !one.Child && !one.Acting && one.Title != "Rider" && (one.Position - from.Position).sqrMagnitude > 400 && Random.Range(0, ++many) == 0) to = one;
+            foreach (var one in Townsman.All) if (one.InCastle && one != from && !one.Child && !one.Asleep && !one.Acting && one.Title != "Rider" && (one.Position - from.Position).sqrMagnitude > 400 && Random.Range(0, ++many) == 0) to = one;
             if (to == null) yield break;
             from.Play(Gesture.Give);
             Burden.Take(Cargo.Letter);
@@ -315,7 +330,7 @@ namespace ProtectTheKing
             to.Play(Gesture.Take);
             Burden.Take(Cargo.None);
             Sounds.Play(Noise.Rustle, to.Position + Vector3.up, 0.5f);
-            Speech.Say(to.Title, to.Position + Vector3.up * 1.6f, Any("From him? After all these years... Thank you, Captain.", "Ah. So it is true. No, no answer. Not yet.", "He writes that I should buy candles. For this he sends the captain!", "It is a poem. A bad one. Do not tell anybody.", "My sister is alive! She is alive, Captain!"), 0.8f);
+            Speech.Say(to.Called, to.Position + Vector3.up * 1.6f, Any("From him? After all these years... Thank you, Captain.", "Ah. So it is true. No, no answer. Not yet.", "He writes that I should buy candles. For this he sends the captain!", "It is a poem. A bad one. Do not tell anybody.", "My sister is alive! She is alive, Captain!"), 0.8f);
             float until = Time.time + 2;
             while (Time.time < until) yield return false;
             yield return true;
@@ -434,7 +449,7 @@ namespace ProtectTheKing
                 lit++;
                 if (lit == 2 && Random.value < 0.4f) Sounds.Play(Noise.Whisper, player.position - player.forward * 6, 0.6f);
             }
-            Speech.Say(who.Title, player.position, Any("All three burn again. I can breathe.", "Light! Now the shadows are where they belong."), 0.7f);
+            Speech.Say(who.Called, player.position, Any("All three burn again. I can breathe.", "Light! Now the shadows are where they belong."), 0.7f);
             yield return true;
         }
 
@@ -462,7 +477,7 @@ namespace ProtectTheKing
                 yield return false;
             }
             child.Figure.Rest();
-            Speech.Say(child.Title, child.Position + Vector3.up, Any("I only wanted to see the light in the fog. It was so pretty.", "I was not afraid! Only a little.", "It called me, Captain. It knew my name."), 0.8f);
+            Speech.Say(child.Called, child.Position + Vector3.up, Any("I only wanted to see the light in the fog. It was so pretty.", "I was not afraid! Only a little.", "It called me, Captain. It knew my name."), 0.8f);
             aimAt = Time.time + 2;
             float follow = 0;
             while (!There(mother.Position, "Bring the child back", 4) || (child.Position - mother.Position).sqrMagnitude > 49)
@@ -536,12 +551,12 @@ namespace ProtectTheKing
                 Sounds.Play(Noise.CrawlerCall, place, 1.4f);
                 AdventureScreen.Aim("It was not the cat");
                 while (one.Raids) yield return false;
-                Speech.Say(who.Title, player.position, "So it was there! And I have slept behind that wall for a week!", 0.8f);
+                Speech.Say(who.Called, player.position, "So it was there! And I have slept behind that wall for a week!", 0.8f);
             }
             else if (r < 0.7f)
             {
                 while (!There(place, "Look behind it", 2.4f) || !Hold("look closely", 1.6f)) yield return false;
-                Speech.Say(who.Title, player.position, Any("A cat? All this for a cat?", "Only the shutter? Do not tell anybody that I screamed.", "A hedgehog. I have been afraid of a hedgehog."), 0.7f);
+                Speech.Say(who.Called, player.position, Any("A cat? All this for a cat?", "Only the shutter? Do not tell anybody that I screamed.", "A hedgehog. I have been afraid of a hedgehog."), 0.7f);
             }
             else
             {

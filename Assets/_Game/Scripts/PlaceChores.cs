@@ -254,7 +254,7 @@ namespace ProtectTheKing
                 lit++;
             }
             skill = Mathf.Clamp01(1 - misses * 0.25f);
-            Speech.Say(who.Title, player.position, Any("Now none of them stands in the dark. Thank you, Captain.", "Look, how quiet they burn. That is a good sign. We do not have many."), 0.8f);
+            Speech.Say(who.Called, player.position, Any("Now none of them stands in the dark. Thank you, Captain.", "Look, how quiet they burn. That is a good sign. We do not have many."), 0.8f);
             Heal(0.12f);
             yield return true;
         }
@@ -350,6 +350,7 @@ namespace ProtectTheKing
                 else if (Time.time > aimAt) { aimAt = Time.time + 3; AdventureScreen.Aim("Push, and do not let go"); }
                 bool push = near && Prompts.Offer(Tell("push", true), done / length, Rank) && (works || Controls.Held(Act.Use));
                 speed = Mathf.MoveTowards(speed, push ? 1.05f - 0.25f * Mathf.PerlinNoise(done, 3) : done > 0 ? -0.5f : 0, Time.deltaTime * 1.4f);
+                if (push) WorkHands.Against(at - way * 0.8f, -way, 0.8f, 1.2f);
                 float before = done;
                 done = Mathf.Clamp(done + speed * Time.deltaTime, 0, length);
                 if (done != before) { cart.position += way * (done - before); if (speed < -0.4f && before > 0.5f && done <= 0.5f) misses++; }

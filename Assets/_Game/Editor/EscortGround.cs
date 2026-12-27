@@ -14,7 +14,7 @@ namespace ProtectTheKing.EditorTools
         const string AssetPath = Folder + "/WalkableGround.asset";
         const float Reach = 42;
         /// Creatures of the other roads hide nearer to them, so their strip is narrower: this is what the walkable ground costs most.
-        static float Wide(int nearest, float x, float z) => nearest < Main || YardDistance(x, z) < 20 ? Reach : 30;
+        static float Wide(int nearest, float x, float z) => nearest < Main || YardDistance(x, z) < 20 ? Reach : OnLink(nearest) ? 26 : 30;
         /// How far it is to the nearest road. The whole castle counts as one: there people walk everywhere.
         static float Off(float x, float z, out int road, float more = 0) { float far = PathDistance(x, z, out road); return CastleDistance(x, z) < 3 + more ? 0 : far; }
         const int NotWalkable = 1, Chunk = 64;

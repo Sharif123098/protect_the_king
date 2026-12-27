@@ -46,7 +46,7 @@ namespace ProtectTheKing
             it.Scene = Scene.Mist;
             it.Wide = 2.5f;
             it.reach = 0;
-            if (it.Sort == Sort.Branch)
+            if (it.Sort == Sort.Branch || it.Sort == Sort.Hanged)
             {
                 if (!FindBough(at, 16, out it.bough)) return false;
                 it.At = it.bough.at;
@@ -56,7 +56,7 @@ namespace ProtectTheKing
             while (NearRest(at, path.Count)) at += 3;
             it.At = Mathf.Min(at, path.Count - 3);
             Vector3 way = path.Direction(it.At), right = new Vector3(way.z, 0, -way.x);
-            float near = it.Sort == Sort.Burrow ? 8 : 3.6f, far = it.Sort == Sort.Burrow ? 13 : 5.5f;
+            float near = it.Sort == Sort.Burrow ? 8 : it.Sort == Sort.Thief ? 7 : 3.6f, far = it.Sort == Sort.Falselight ? 5.5f : 13;
             for (int i = 0; i < 16; i++)
             {
                 it.Off = Random.Range(near, far) * (Random.value < 0.5f ? -1 : 1);
@@ -80,6 +80,30 @@ namespace ProtectTheKing
                     Enlist(it, lurker, it.bough.road, king, Hiding.Usual);
                     lurker.Perch(it.bough.perch, it.bough.perch - it.bough.foot);
                     for (int i = 1; i < it.crawlers; i++) if (Place(it.At + Random.Range(-2, 5), 5, 5, 16, 0, out var bush)) Join(it, Kind.Crawler, bush, king, Hiding.Usual);
+                    break;
+                case Sort.Hanged:
+                    TrickProps.Away(ref it.bow, true);
+                    it.bow = TrickProps.Limb(it.bough.foot, it.bough.perch);
+                    Vector3 along = it.bough.perch - it.bough.foot;
+                    float length = along.magnitude;
+                    along /= length;
+                    // On the side of the trunk, where the carriage does not touch them.
+                    for (int i = 0; i < it.zombies; i++)
+                    {
+                        float back = 2.05f + i * 1.15f;
+                        if (length - back < 0.8f) break;
+                        var hanged = TakeDead(false);
+                        if (hanged == null) break;
+                        Enlist(it, hanged, it.bough.road, king, Hiding.Camp);
+                        hanged.Dangle(it.bough.perch - along * back);
+                    }
+                    break;
+                case Sort.Thief:
+                    var thief = Take(Kind.Crawler);
+                    if (thief == null) return;
+                    Enlist(it, thief, it.Place, king, Hiding.Usual);
+                    thief.Covet();
+                    for (int i = 1; i < it.crawlers; i++) if (Place(it.At + Random.Range(-1, 6), 5, 8, 18, 0, out var den)) Join(it, Kind.Crawler, den, king, Hiding.Usual);
                     break;
                 case Sort.Burrow:
                     for (int i = 0; i < it.zombies; i++)
@@ -134,14 +158,16 @@ namespace ProtectTheKing
             return it.dwellers.Count > 0;
         }
 
-        /// Every road has each of them at least once.
+        /// Every road has each of them at least once. On a short one there is only room for some, and others every time.
         void SetTraps(int[] used, int count)
         {
             if (count < 400 || lairs.Count < 6) return;
-            for (var sort = Sort.Branch; (int)sort < Sorts; sort++)
+            int tricks = 0, most = Mathf.Max(2, lairs.Count * 2 / 5), many = Sorts - (int)Sort.Branch, from = Random.Range(0, many);
+            foreach (var one in lairs) if (Tricky(one.Sort)) tricks++;
+            for (int k = 0; k < many && tricks < most; k++)
             {
-                if (used[(int)sort] > 0) continue;
-                for (int tries = 0; tries < 12; tries++)
+                var sort = Sort.Branch + (from + k) % many;
+                for (int tries = 0; tries < 12 && used[(int)sort] == 0; tries++)
                 {
                     int i = Random.Range(0, lairs.Count);
                     var old = lairs[i];
@@ -151,7 +177,7 @@ namespace ProtectTheKing
                     if (!SetTrap(it, old.At)) continue;
                     lairs[i] = it;
                     used[(int)sort]++;
-                    break;
+                    tricks++;
                 }
             }
         }
@@ -164,8 +190,34 @@ namespace ProtectTheKing
                 if (!c.Perched || Eye == null || (c.Position - eye.position).sqrMagnitude > 24 * 24 || !Looks(c.Position + Vector3.up * 0.4f)) continue;
                 Report(it);
                 Renown.Earn(4, "Seen in time");
-                CommandScreen.Say("Something lies on that bough, over the road. Bring it down!");
+                CommandScreen.Say(it.Sort == Sort.Hanged ? "Hanged men. One of them has just moved. Do not let the king pass below!" : "Something lies on that bough, over the road. Bring it down!");
                 return;
+            }
+        }
+
+        // ---- Torches that are out
+
+        struct Out { public CarriedLight light; public float until; }
+        static readonly System.Collections.Generic.List<Out> dark = new System.Collections.Generic.List<Out>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void AllLit() => dark.Clear();
+
+        /// Somebody's torch is gone for so many seconds. Then he has another.
+        internal static void Darken(CarriedLight light, float seconds)
+        {
+            dark.RemoveAll(o => o.light == light);
+            light.Burn = 0;
+            dark.Add(new Out { light = light, until = Time.time + seconds });
+        }
+
+        static void Brighten(float now)
+        {
+            for (int i = dark.Count - 1; i >= 0; i--)
+            {
+                if (dark[i].light != null && now < dark[i].until) continue;
+                if (dark[i].light != null) { dark[i].light.Burn = 1; Sounds.Play(Noise.FireUp, dark[i].light.Place, 0.8f); }
+                dark.RemoveAt(i);
             }
         }
 

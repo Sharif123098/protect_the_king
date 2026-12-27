@@ -15,6 +15,7 @@ namespace ProtectTheKing
         string asked;
 
         void Awake() => Instance = this;
+        void Start() => WorkHands.Prepare();
 
         void Update()
         {
@@ -26,7 +27,11 @@ namespace ProtectTheKing
                 Near = FindNear();
                 if (Near != null && Near != before) asked = Controls.TellHold(Act.Use, "help " + Near.Title + " up");
             }
-            if (Near != null && Prompts.Offer(asked, Mathf.Clamp01(Near.Helped), 5) && Controls.Held(Act.Use)) Lift(Near, Time.deltaTime);
+            if (Near != null && Prompts.Offer(asked, Mathf.Clamp01(Near.Helped), 5) && Controls.Held(Act.Use))
+            {
+                Lift(Near, Time.deltaTime);
+                if (Near != null) WorkHands.Show(Labour.Lift, Near.Middle + Vector3.up * (0.3f + 0.35f * Near.Helped), 0.6f);
+            }
         }
 
         public static void Lift(Guard fallen, float seconds) => fallen.Help(seconds / Seconds, true);

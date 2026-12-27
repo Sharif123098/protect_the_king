@@ -22,7 +22,12 @@ namespace ProtectTheKing
         public static Vector3 Front { get; private set; }
         public static Vector3 From { get; private set; }
 
+        /// A small story between the people is being played, and where. Free people near by may stop and look.
+        public static bool Drama => CastleDrama.Plays;
+        public static Vector3 DramaAt => CastleDrama.At;
+
         Transform player;
+        CastleDrama drama;
         Action ready;
         Coroutine departure;
         readonly List<Townsman> helpers = new List<Townsman>(); // who has left his work for the departure
@@ -31,13 +36,14 @@ namespace ProtectTheKing
         void Awake() { Instance = this; Raided = false; }
         void OnEnable() => Campaign.Turned += OnTurned;
         void OnDisable() => Campaign.Turned -= OnTurned;
-        void OnDestroy() { if (Instance == this) { Instance = null; Raided = false; } }
+        void OnDestroy() { Untie(); if (Instance == this) { Instance = null; Raided = false; } }
 
         void Start()
         {
             var found = GameObject.FindWithTag("Player");
             if (found != null) player = found.transform;
             BeginWatch();
+            drama = gameObject.AddComponent<CastleDrama>();
             if (Home) Evening(true); else CastleGate.Set(true, true);
         }
 
@@ -57,6 +63,8 @@ namespace ProtectTheKing
             if (!settled) return;
             Raids(now);
             Burn(now);
+            drama.Live(now);
+            if (CastleDrama.Plays && chore == null) return; // first this, then the hens
             if (Campaign.AtCastle) WithKing(now);
             Chores(now);
         }
@@ -103,6 +111,7 @@ namespace ProtectTheKing
             king.ComeHome();
             if (withPlayer) Welcome(path, at, spots);
             BeginRaids();
+            drama.Begin(player);
             BeginChores();
             settled = true;
         }
@@ -138,6 +147,7 @@ namespace ProtectTheKing
         /// Horses that stand about take up room too.
         internal static void Horses(Vector3 near, Action<UnityEngine.Object, Vector3, float> take)
         {
+            CastleDrama.Instance?.Room(take);
             var cart = Cart.Instance;
             if (cart == null) return;
             for (int i = 0; i < 2; i++) if (cart.Loose(i)) { var one = cart.HorseOf(i); if ((one.transform.position - near).sqrMagnitude < 3600) take(one, one.transform.position, 0.85f); }
@@ -162,9 +172,17 @@ namespace ProtectTheKing
         {
             this.ready = ready;
             StopDeparture();
+            StopTrouble();
+            departure = StartCoroutine(Departure());
+        }
+
+        /// The king travels: whatever goes on in the castle ends, or waits until he is back.
+        void StopTrouble()
+        {
+            drama.End();
+            comesAt = guestAt = 0;
             EndRaid(false);
             DropChore();
-            departure = StartCoroutine(Departure());
         }
 
         /// Whoever does not want to wait for it: everybody stands ready at once.
@@ -202,8 +220,7 @@ namespace ProtectTheKing
             StopDeparture();
             ready = null;
             settled = false;
-            EndRaid(false);
-            DropChore();
+            StopTrouble();
             if (Cart.Instance != null && !Cart.Instance.Ready) Cart.Instance.HarnessNow();
             foreach (var guard in Guard.All) guard.SetOff();
             CastleGate.Set(true, false);

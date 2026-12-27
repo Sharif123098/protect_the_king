@@ -131,7 +131,7 @@ namespace ProtectTheKing
                     break;
                 case Kind.Rootfiend:
                     if (!raging && Threat.Health < full * 0.4f) { raging = true; body.Play(CreatureMove.Scream); busyUntil = Time.time + body.Length(CreatureMove.Scream) * 0.8f; landsAt = 0; Cry(calls, 1.5f); }
-                    else if (pain > 150 && landsAt == 0) Flinch(0.7f);
+                    else if (pain > 150 && landsAt == 0) { LetWheel(); Flinch(0.7f); }
                     break;
                 case Kind.Zombie:
                     if (pain > full * (body.Variant % 5 == 2 ? 0.45f : 0.25f) * (hit.mine ? 1 : bound ? 3 : 1.7f) && // who has sworn to get the king walks on through the guards
@@ -162,6 +162,7 @@ namespace ProtectTheKing
             switch (act)
             {
                 case Act.Strike:
+                    if (bound && prey != quarry) prey = Choose(king); // he was only in the way
                     if ((raging || --bites > 0) && prey != null && prey.Standing) { Begin(Act.Charge, 2.5f); return; }
                     if (bound && prey == quarry && Random.value < 0.6f) { Begin(Act.Charge, 2.5f); return; } // at the carriage it does not let go so soon
                     Vector3 from = prey != null ? prey.Position : king.Position;
@@ -217,7 +218,7 @@ namespace ProtectTheKing
             float away = Mathf.Max(0.1f, to.magnitude), gap = Gap(prey, away), breast = Kind == Kind.Stalker ? 1.4f : 1.2f;
             Vector3 back = -to / away;
             body.LookAt(prey.Position + Vector3.up * breast);
-            if (act != Act.Charge && act != Act.Ready && now > struckAt + (bound ? 4.5f : 1.5f))
+            if (act != Act.Charge && act != Act.Ready && now > struckAt + (bound ? 7.5f : 1.5f))
             {
                 // Whoever comes to it gets what he came for. One that wants the king only strikes who stands in its way.
                 var close = bound ? InTheWay(prey, Reach * 1.05f) : Life.Nearest(Position, Reach * 1.05f);
@@ -259,6 +260,7 @@ namespace ProtectTheKing
                     if (feint && gap < 4) { feint = false; goal = Away(prey.Position, Random.Range(7f, 9f), 40); Begin(Act.Scatter, Random.Range(1.2f, 2f)); break; }
                     float leaps = Kind == Kind.Stalker ? 5.2f : 4.2f;
                     if (gap > leaps - 1.2f && gap < leaps && Random.value < 0.22f && MayStrike()) { Strike(CreatureMove.Long); break; }
+                    if (gap < Reach + 0.9f && Climbs()) { Jump(Cart.Instance, Vector3.zero); break; }
                     if (gap < Reach + 0.6f && MayStrike()) { Strike(Pick(gap)); break; }
                     if (now > actUntil) { goal = Away(prey.Position, ring, 50); Begin(Act.Scatter, 2); break; }
                     walker.GoTo(Before(prey, to, away, 1.2f), Rush, 0.3f);
@@ -297,7 +299,8 @@ namespace ProtectTheKing
             if (State == CreatureState.Stalking) { Follow(king, now); return; }
             if (act == Act.Strike)
             {
-                if (raging && Random.value < 0.5f && prey != null) { Begin(Act.Charge, 3); return; }
+                if (bound && prey != quarry) prey = Choose(king);
+                if ((raging || bound) && Random.value < 0.5f && prey != null) { Begin(Act.Charge, 3); return; }
                 Retreat(prey != null ? prey.Position : king.Position);
                 if (!raging && !IsChampion && home == null && Random.value < 0.15f) Vanish(king);
                 return;

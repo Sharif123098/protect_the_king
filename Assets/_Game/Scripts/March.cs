@@ -131,7 +131,7 @@ namespace ProtectTheKing
                         Vector3 dark = Quaternion.Euler(0, Random.Range(50f, 130f) * (Random.value < 0.5f ? -1 : 1), 0) * king.Heading;
                         TurnTo(dark, pastimeUntil - now);
                         LookTo(Dark(dark, 10), pastimeUntil - now);
-                        if (Random.value < 0.6f) Sounds.Play(Noise.Rustle, Position + dark * 12, 0.7f);
+                        if (Random.value < 0.6f) { Sounds.Play(Noise.Rustle, Position + dark * 12, 0.7f); Suspect(Position + dark * 12); }
                         foreach (var g in All) if (g != this && g.opponent == null && (g.Position - Position).sqrMagnitude < 40 && Random.value < 0.6f) g.LookTo(Position + dark * 10 + Vector3.up, Random.Range(1f, 2.4f));
                     }
                     Say("Listening");

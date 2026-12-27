@@ -55,21 +55,21 @@ namespace ProtectTheKing
             }),
             new Ready("Arrowhead", "The strongest ride and walk in front and break through. Few are left to watch the rear.", () => new[]
             {
-                P(Duty.Rider, 0, 22.5f), P(Duty.Rider, -2.6f, 19), P(Duty.Rider, 2.7f, 18.6f), P(Duty.Axeman, -4.4f, 15.4f), P(Duty.Axeman, 4.5f, 15), P(Duty.Torch, 0.2f, 14.6f), P(Duty.Torch, -0.4f, -5.2f),
+                P(Duty.Rider, 0, 22.5f), P(Duty.Rider, -2.6f, 19), P(Duty.Rider, 2.7f, 18.6f), P(Duty.Axeman, -4.4f, 15.4f), P(Duty.Axeman, 4.5f, 15), P(Duty.Torch, 0.2f, 14.6f), P(Duty.Torch, 5.8f, 4.6f),
                 P(Duty.Shield, -2.2f, 1.6f), P(Duty.Shield, 2.2f, 1.2f), P(Duty.Banner, 0, 9.6f), P(Duty.Outer, -7.8f, 7.6f), P(Duty.Outer, 8, 7.2f), P(Duty.Archer, -2.5f, -2.4f), P(Duty.Archer, 2.4f, -2.8f), P(Duty.Gunner, 1.2f, -8.2f),
                 P(Duty.Axeman, -6, 11.8f), P(Duty.Axeman, 6.1f, 11.4f), P(Duty.Outer, -9.4f, 2.8f), P(Duty.Outer, 9.5f, 2.4f), P(Duty.Scout, 0, 18), P(Duty.Gunner, -2.6f, 11.6f), P(Duty.Gunner, 2.7f, 11.4f), P(Duty.Torch, -5.6f, 5.4f), P(Duty.Shield, 0.8f, -4.8f), P(Duty.Outer, -6.4f, -6.2f)
             }),
             new Ready("Wall of shields", "Everybody close to the king, shoulder to shoulder. Safe, but you notice danger late.", () => new[]
             {
-                P(Duty.Shield, -2.2f, 3.6f), P(Duty.Shield, 2.2f, 3.4f), P(Duty.Shield, -2.2f, -1.4f), P(Duty.Shield, 2.2f, -1.6f), P(Duty.Torch, 0.2f, 10.6f), P(Duty.Torch, -3.5f, -3.8f), P(Duty.Axeman, -1.4f, 8.2f), P(Duty.Axeman, 1.5f, 8),
+                P(Duty.Shield, -2.2f, 3.6f), P(Duty.Shield, 2.2f, 3.4f), P(Duty.Shield, -2.2f, -1.4f), P(Duty.Shield, 2.2f, -1.6f), P(Duty.Torch, 0.2f, 10.6f), P(Duty.Torch, -4.7f, 9.2f), P(Duty.Axeman, -1.4f, 8.2f), P(Duty.Axeman, 1.5f, 8),
                 P(Duty.Gunner, -3.7f, 1.2f), P(Duty.Gunner, 3.7f, 1), P(Duty.Archer, -3.6f, 6), P(Duty.Archer, 3.7f, 5.8f), P(Duty.Outer, -6.2f, 2.6f), P(Duty.Outer, 6.3f, 2.2f), P(Duty.Banner, 3.5f, -3.9f),
-                P(Duty.Axeman, -1.3f, -5), P(Duty.Axeman, 1.4f, -5.2f), P(Duty.Gunner, 0.1f, -7), P(Duty.Scout, 0.9f, 17), P(Duty.Torch, 5.4f, -1.8f), P(Duty.Archer, -2.6f, -7.2f), P(Duty.Archer, 2.8f, -7.4f), P(Duty.Outer, -5.8f, -1), P(Duty.Outer, 5.6f, 6.8f), P(Duty.Torch, -5.6f, 6.4f)
+                P(Duty.Axeman, -1.3f, -5), P(Duty.Axeman, 1.4f, -5.2f), P(Duty.Gunner, 0.1f, -7), P(Duty.Scout, 0.9f, 17), P(Duty.Torch, 5.7f, 4.5f), P(Duty.Archer, -2.6f, -7.2f), P(Duty.Archer, 2.8f, -7.4f), P(Duty.Outer, -5.8f, -1), P(Duty.Outer, 5.6f, 6.8f), P(Duty.Torch, -5.6f, 6.4f)
             }),
             new Ready("Wide net", "Watchers far out on all sides. You hear early what comes, but the king stands nearly alone.", () => new[]
             {
                 P(Duty.Outer, -22.4f, 18.4f), P(Duty.Outer, 23.6f, 15.6f), P(Duty.Outer, -25.4f, -3.4f), P(Duty.Outer, 24.2f, -8.8f), P(Duty.Scout, -9, 48.4f), P(Duty.Scout, 10.6f, 44.2f), P(Duty.Rider, -13.6f, 31.6f), P(Duty.Rider, 14.8f, 28.8f),
-                P(Duty.Torch, -8.2f, 6.8f), P(Duty.Torch, 9.4f, 4.8f), P(Duty.Torch, 0, -8.2f), P(Duty.Shield, -2.2f, 1.2f), P(Duty.Shield, 2.2f, 0.8f), P(Duty.Archer, -2.4f, -2.8f), P(Duty.Gunner, 2.4f, -3),
-                P(Duty.Outer, -16, -22.6f), P(Duty.Outer, 17.3f, -25.2f), P(Duty.Scout, 1.8f, 62.6f), P(Duty.Rider, 0.8f, -34), P(Duty.Torch, 0.4f, 16), P(Duty.Archer, -9.6f, 14.2f), P(Duty.Archer, 9.8f, 13.6f), P(Duty.Gunner, -2.6f, 5), P(Duty.Axeman, 0, 8.4f), P(Duty.Axeman, -5.4f, -6.4f)
+                P(Duty.Torch, -8.2f, 6.8f), P(Duty.Torch, 9.4f, 4.8f), P(Duty.Torch, 0.6f, 17.4f), P(Duty.Shield, -2.2f, 1.2f), P(Duty.Shield, 2.2f, 0.8f), P(Duty.Archer, -2.4f, -2.8f), P(Duty.Gunner, 2.4f, -3),
+                P(Duty.Outer, -16, -22.6f), P(Duty.Outer, 17.3f, -25.2f), P(Duty.Scout, 1.8f, 62.6f), P(Duty.Rider, 0.8f, -34), P(Duty.Torch, 2.8f, 32.4f), P(Duty.Archer, -9.6f, 14.2f), P(Duty.Archer, 9.8f, 13.6f), P(Duty.Gunner, -2.6f, 5), P(Duty.Axeman, 0, 8.4f), P(Duty.Axeman, -5.4f, -6.4f)
             }),
         };
 
@@ -93,7 +93,7 @@ namespace ProtectTheKing
         Text total, told;
         Sprite bolt;
 
-        static readonly Color Clear = new Color(0.97f, 0.96f, 0.93f), Soft1 = new Color(0.8f, 0.82f, 0.84f), Panel = new Color(0.022f, 0.028f, 0.04f, 0.94f), Row = new Color(0.085f, 0.105f, 0.14f, 1), RowShut = new Color(0.05f, 0.06f, 0.08f, 1);
+        static readonly Color Clear = new Color(0.97f, 0.96f, 0.93f), Soft1 = new Color(0.8f, 0.82f, 0.84f), Row = new Color(0.085f, 0.105f, 0.14f, 1), RowShut = new Color(0.05f, 0.06f, 0.08f, 1);
 
         void Tell(string words)
         {
@@ -142,35 +142,30 @@ namespace ProtectTheKing
             bolt = MenuKit.Paint(48, 48, Padlock);
             BuildSigns();
 
-            left = MenuKit.Box("Who Marches", root, topLeft, new Vector2(16, -14), new Vector2(388, 692), Panel).rectTransform;
+            left = MenuKit.Board("Who Marches", root, topLeft, new Vector2(16, -14), new Vector2(388, 692)).rectTransform;
             MenuKit.Label("Title", left, topLeft, new Vector2(16, -8), new Vector2(200, 42), 27, TextAnchor.MiddleLeft, Clear, "Your escort", true);
             total = MenuKit.Label("Total", left, topRight, new Vector2(-16, -8), new Vector2(200, 42), 21, TextAnchor.MiddleRight, Clear);
             total.fontStyle = FontStyle.Bold;
             BuildList();
             slot = FilmButton.Make(left, low, new Vector2(0, 8), new Vector2(372, 74), 22, "WATCH AD: +1 SOLDIER", "", "One more soldier for the escort", won => { if (won) Win(Slot); });
 
-            right = MenuKit.Box("Plans", root, topRight, new Vector2(-16, -14), new Vector2(244, 566), Panel).rectTransform;
+            right = MenuKit.Board("Plans", root, topRight, new Vector2(-16, -14), new Vector2(244, 614)).rectTransform;
             MenuKit.Label("Title", right, topLeft, new Vector2(14, -8), new Vector2(230, 40), 24, TextAnchor.MiddleLeft, Clear, "Ready-made plans", true);
             float at = -54;
-            MenuButton Next(string words, Action act, float gap = 6)
+            MenuButton Next(string words, Action act, float gap = 8, Worth worth = Worth.Usual, Crest sign = Crest.None, float high = 48)
             {
-                var button = MenuKit.Button(words, right, topLeft, new Vector2(10, at), new Vector2(224, 45), 18, act);
-                button.Usual = Clear;
-                button.Raised = true;
-                button.Paint();
-                at -= 45 + gap;
+                var button = MenuKit.Button(words, right, topLeft, new Vector2(12, at), new Vector2(220, high), high > 48 ? 26 : 18, act).Dress(worth, sign);
+                at -= high + gap;
                 return button;
             }
-            for (int i = 0; i < plans.Length; i++) { var ready = plans[i]; Next(ready.Name, () => Use(ready), i == plans.Length - 1 ? 22 : 6); }
-            Next("Mirror left and right", Mirror);
-            undo = Next("Undo", Undo, 22);
-            done = Next("Done", Done);
-            done.Usual = MenuKit.Gold;
-            done.Paint();
-            back = Next("Back", Back);
+            for (int i = 0; i < plans.Length; i++) { var ready = plans[i]; Next(ready.Name, () => Use(ready), i == plans.Length - 1 ? 20 : 8); }
+            Next("Mirror left and right", Mirror, 8, Worth.Small);
+            undo = Next("Undo", Undo, 20, Worth.Small);
+            done = Next("Done", Done, 10, Worth.Main, Crest.Tick, 66);
+            back = Next("Back", Back, 8, Worth.Small);
 
             BuildViews(root);
-            var below = MenuKit.Box("Words", root, Vector2.zero, Vector2.zero, Vector2.zero, Panel).rectTransform;
+            var below = MenuKit.Board("Words", root, Vector2.zero, Vector2.zero, Vector2.zero).rectTransform;
             below.anchorMax = new Vector2(1, 0);
             below.offsetMin = new Vector2(LeftWide, 6);
             below.offsetMax = new Vector2(-RightWide, 52);
@@ -228,7 +223,6 @@ namespace ProtectTheKing
             counts[kind] = MenuKit.Label("Count", row.transform, topLeft, new Vector2(x + 68, -78), new Vector2(room - 136, 50), 22, TextAnchor.MiddleCenter, Clear);
             counts[kind].fontStyle = FontStyle.Bold;
             more[kind] = MenuKit.Button("+", row.transform, topLeft, new Vector2(x + room - 68, -78), new Vector2(68, 50), 34, () => More(kind), TextAnchor.MiddleCenter);
-            foreach (var button in new[] { fewer[kind], more[kind] }) { button.Usual = Clear; button.Raised = true; button.Paint(); }
             if ((Duty)kind == Duty.Outer || (Duty)kind == Duty.Torch) return;
             locks[kind] = MenuKit.Box("Lock", row.transform, topLeft, new Vector2(12 + 44 - 25, -38), new Vector2(50, 50), MenuKit.Gold, bolt).gameObject;
             unlock[kind] = FilmButton.Make(row.transform, topLeft, new Vector2(x, -74), new Vector2(room, 54), 17, "WATCH AD - UNLOCK", "", "Unlock: " + ArmyPlan.KindOf((Duty)kind), won => { if (won) Win(kind); });

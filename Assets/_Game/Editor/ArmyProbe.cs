@@ -106,6 +106,33 @@ namespace ProtectTheKing.EditorTools
             if (what == "films") return Films.State + ", " + Films.Trouble + ", asking " + Films.Asking;
             if (what == "closefilm" || what == "breakfilm") return TestFilm.Finish(what == "closefilm") ? (what == "closefilm" ? "film watched and closed: reward" : "film closed too early: no reward") : "no film is running, the state is " + Films.State; // closefilm: with the reward
             if (what == "men") return Guard.All.Count + " men: " + string.Join(", ", Guard.All.GroupBy(g => g.Duty).Select(g => g.Key + " " + g.Count()));
+            if (word[0] == "press" || word[0] == "let") // press,Design: as long as a finger or the mouse holds it
+            {
+                foreach (var button in Object.FindObjectsByType<MenuButton>(FindObjectsInactive.Exclude))
+                {
+                    if (!button.Words.text.StartsWith(word[1])) continue;
+                    var tip = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+                    if (word[0] == "press") button.OnPointerDown(tip); else button.OnPointerUp(tip);
+                    return word[0] + " " + button.Words.text;
+                }
+                return "no such button";
+            }
+            if (word[0] == "fresh") // the menu of somebody who has never played; his save is back at once
+            {
+                string kept = PlayerPrefs.GetString("ptk.save", "");
+                PlayerPrefs.DeleteKey("ptk.save");
+                try { Object.FindFirstObjectByType<MenuScreen>().Rebuild(); } finally { if (kept != "") PlayerPrefs.SetString("ptk.save", kept); }
+                return "built as on the first day";
+            }
+            if (word[0] == "pause") // pause,name or pause,name,1920,1080: a picture of the pause, and on it goes
+            {
+                Component menu = Controls.Touch ? Object.FindFirstObjectByType<Glass>() : Object.FindFirstObjectByType<PauseMenu>();
+                string show = Controls.Touch ? "OpenMenu" : "Show";
+                menu.SendMessage(show, true);
+                string seen = Written(word[1], word.Length > 2 ? int.Parse(word[2]) : 2400, word.Length > 3 ? int.Parse(word[3]) : 1080);
+                menu.SendMessage(show, false);
+                return seen;
+            }
             if (word[0] == "ask") { Films.Ask("Bring the king back to life", earned => Debug.Log("PTK asked for a film: " + earned)); return "asked"; } // as the end of a journey does
             var designer = Object.FindFirstObjectByType<ArmyDesigner>();
             if (designer != null && word[0] == "hand") // hand man,Outer   hand at,0.5,0.5   hand two,0.4,0.5,0.6,0.5   hand by,0.1,0   hand up   hand off

@@ -20,10 +20,11 @@ namespace ProtectTheKing
         internal void Think(float now)
         {
             ThinkAt = now + (trade == Trade.Play ? Between(0.16f, 0.3f) : Between(0.25f, 0.6f));
-            if (acting) return;
+            if (acting || asleep) return;
             if (lookUntil > 0 && now > lookUntil) { lookUntil = 0; Figure.LookAhead(); }
             if (Fear(now) || Joy(now) || Homage(now) || Greeting(now)) return;
             if (now < busyUntil || going && trade != Trade.Play) return;
+            if (Day(now)) return;
             if (trade != Trade.Play && (transform.position - stand).sqrMagnitude > 0.35f && push.sqrMagnitude < 0.01f) { Vector3 back = stand, way = facing; GoTo(stand, natural); if (!going) stand = transform.position; else { stand = back; facing = way; } return; }
             Routine(now);
         }
@@ -40,6 +41,7 @@ namespace ProtectTheKing
                 {
                     scared = true;
                     hidden = false;
+                    Leave();
                     Drop();
                     float far = (refuge - transform.position).sqrMagnitude;
                     if (refuge != Vector3.zero && far > 1 && far < 900 && trade != Trade.Mother && trade != Trade.Queen) GoTo(refuge + Town.Some(0.8f), Between(2.7f, 3.5f)); else Stop();
@@ -132,18 +134,35 @@ namespace ProtectTheKing
                 Figure.Play(child ? r < 0.6f ? Gesture.Wave : Gesture.Bow : r < 0.5f ? Gesture.Nod : r < 0.75f ? Gesture.Bow : Gesture.Wave);
                 busyUntil = Mathf.Max(busyUntil, now + Between(2, 4));
             }
-            Say(trade == Trade.Mother ? Words.Mother : trade == Trade.Healer ? Words.Healer : trade == Trade.Elder ? Words.Elder : trade == Trade.Queen ? Words.Queen : child ? Words.Child : Words.Player, 0.34f);
+            string mine = Name != null && CastleLife.Home && Random.value < 0.6f ? TownTalk.Own(title, SinceRaid) : null;
+            if (mine != null) Speech.Say(Called, transform.position + Vector3.up * 1.5f, mine, 0.34f);
+            else Say(trade == Trade.Mother ? Words.Mother : trade == Trade.Healer ? Words.Healer : trade == Trade.Elder ? Words.Elder : trade == Trade.Queen ? Words.Queen : child ? Words.Child : Words.Player, 0.34f);
             return !busy;
         }
 
         void Watch(Vector3 place, float now, float seconds) { Figure.LookAt(place); lookUntil = now + seconds; }
 
-        void Say(Words moment, float urgency) => Speech.Say(title, transform.position + Vector3.up * 1.5f, TownLines.Pick(moment, castle, woman), urgency);
+        void Say(Words moment, float urgency) => Speech.Say(Called, transform.position + Vector3.up * 1.5f, TownLines.Pick(moment, castle, woman), urgency);
 
         /// Lets the work be, but keeps the tool.
         void Drop() { Figure.Rest(); if (Figure.Holds == Held.Crate || Figure.Holds == Held.Axe || Figure.Holds == Held.Ladle) Figure.Hold(Held.None); if (trade != Trade.Carry) stage = 0; }
 
         // ---- His own life
+
+        /// Works with his hands on the thing itself: what is hit, kneaded or pulled lies at this height over the ground. If it is not within his reach, he works on what is right before him.
+        void Toil(Labour kind, Vector3 thing, float high, float now, float from, float to, float effort = 0.7f)
+        {
+            Vector3 here = transform.position, way = Walker.Flat(thing - here);
+            float far = way.magnitude, room = Figure.Room(kind);
+            way = far > 0.05f ? way / far : transform.forward;
+            Vector3 at = here + way * (far < room * 1.7f ? Mathf.Clamp(far, room * 0.8f, room * 1.15f) : room), side = new Vector3(way.z, 0, -way.x);
+            at.y = here.y + high;
+            if (kind == Labour.Hammer) Figure.Work(kind, at - side * 0.16f, at, effort);
+            else if (kind == Labour.Haul) Figure.Work(kind, at + Vector3.up * 0.45f, at, effort);
+            else if (kind == Labour.Push) Figure.Work(kind, at - side * 0.13f, at + side * 0.13f, effort);
+            else Figure.Work(kind, at, at, effort);
+            busyUntil = now + Between(from, to);
+        }
 
         void Do(Gesture gesture, float now, float from, float to) { Figure.Work(gesture); busyUntil = now + Between(from, to); }
         void Once(Gesture gesture, float now, float pause) { Figure.Rest(); Figure.Play(gesture); busyUntil = now + Figure.Length(gesture) + pause; }
@@ -171,7 +190,7 @@ namespace ProtectTheKing
             switch (trade)
             {
                 case Trade.Smith:
-                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Hammer); Do(Gesture.Hammer, now, 7, 20); stage = spots.Length > 2 && r < 0.45f ? 3 : r < 0.7f ? 1 : 2; }
+                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Hammer); Toil(Labour.Hammer, looks[0], 0.88f, now, 7, 20); stage = spots.Length > 2 && r < 0.45f ? 3 : r < 0.7f ? 1 : 2; }
                     else if (stage == 3) // the iron goes into the water, then he looks along it
                     {
                         if (!At(2)) return;
@@ -180,7 +199,7 @@ namespace ProtectTheKing
                         stage = 1;
                     }
                     else if (stage == 1) { if (r < 0.5f) Once(Gesture.LookAround, now, 0.5f); else Do(Gesture.CrossArms, now, 3, 8); stage = r < 0.6f ? 0 : 2; }
-                    else if (stage == 2) { if (!At(1)) return; Figure.Hold(Held.None); Once(Gesture.Take, now, 0.5f); stage = 0; }
+                    else if (stage == 2) { if (!At(1)) return; Made(); Figure.Hold(Held.None); Once(Gesture.Take, now, 0.5f); stage = 0; }
                     break;
 
                 case Trade.Carry: // fetches something here, brings it there, and has a rest now and then
@@ -189,7 +208,7 @@ namespace ProtectTheKing
                         case 0: if (!At(0)) return; Figure.Hold(Held.None); Once(Gesture.Take, now, Figure.ImpactTime(Gesture.Take) - Figure.Length(Gesture.Take)); stage = 1; break;
                         case 1: Figure.Hold(tool); busyUntil = now + 1.7f; stage = 2; break;
                         case 2: if (!At(1)) return; Once(Gesture.Give, now, -1.2f); stage = 3; break;
-                        case 3: Figure.Hold(Held.None); if (r < 0.3f) Do(Gesture.CrossArms, now, 4, 10); else if (r < 0.5f) Once(Gesture.LookAround, now, 0.6f); else Pause(now, 1, 4); stage = spots.Length > 2 && Random.value < 0.35f ? 4 : 0; break;
+                        case 3: Made(); Figure.Hold(Held.None); if (r < 0.3f) Do(Gesture.CrossArms, now, 4, 10); else if (r < 0.5f) Once(Gesture.LookAround, now, 0.6f); else Pause(now, 1, 4); stage = spots.Length > 2 && Random.value < 0.35f ? 4 : 0; break;
                         default: if (!At(2)) return; Pause(now, 4, 12); stage = 0; break;
                     }
                     break;
@@ -202,13 +221,13 @@ namespace ProtectTheKing
                     break;
 
                 case Trade.Cook:
-                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Ladle); Do(Gesture.Stir, now, 8, 22); stage = r < 0.5f ? 1 : 2; }
+                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Ladle); Do(Gesture.Stir, now, 8, 22); Made(); stage = r < 0.5f ? 1 : 2; }
                     else if (stage == 1) { Once(r < 0.5f ? Gesture.LookAround : Gesture.Nod, now, 1); stage = 0; }
                     else { if (!At(1)) return; Figure.Hold(Held.None); Once(Gesture.Take, now, 0.4f); stage = 0; }
                     break;
 
                 case Trade.Chop:
-                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Axe); Do(Gesture.Chop, now, 9, 21); stage = r < 0.4f ? 1 : 2; }
+                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Axe); if (castle && Enough(Ware.Wood)) { Figure.Rest(); busyUntil = now + Between(5, 12); return; } Toil(Labour.Chop, looks[0], 0.7f, now, 9, 21); Made(); stage = r < 0.4f ? 1 : 2; }
                     else if (stage == 1) { Pause(now, 3, 7); stage = 0; }
                     else { Figure.Hold(Held.None); if (!At(1)) return; Once(Gesture.Take, now, 0.4f); stage = 0; }
                     break;
@@ -225,6 +244,9 @@ namespace ProtectTheKing
                     stage = 0;
                     break;
 
+                case Trade.Bake: Bakes(now); break;
+                case Trade.Wash: Washes(now); break;
+                case Trade.Help: Helps(now); break;
                 case Trade.Talk: Converse(now, glad); break;
                 case Trade.Play: PlayTag(now); break;
 

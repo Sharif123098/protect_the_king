@@ -131,7 +131,7 @@ namespace ProtectTheKing
                 case Activity.Hammer: figure.Hold(Held.Hammer); if (r < 0.8f) { blows = figure.Strokes; figure.Work(Gesture.Hammer); turnsAt = now + Random.Range(7f, 12f); } else { figure.Play(Gesture.LookAround); turnsAt = now + 2.5f; } break;
                 case Activity.Fish: turnsAt = now + Random.Range(6f, 12f); if (r < 0.3f) figure.Play(Gesture.Nod); break;
                 case Activity.Sea: if (r < 0.5f) figure.Work(Gesture.CrossArms); else if (r < 0.7f) figure.Play(Gesture.Point); else figure.Play(Gesture.LookAround); turnsAt = now + Random.Range(5f, 9f); break;
-                case Activity.Eat: figure.Hold(Held.Bread); if (r < 0.55f) figure.Play(Gesture.Feed); else if (r < 0.8f) figure.Work(Gesture.Talk); else figure.Play(Gesture.Nod); turnsAt = now + Random.Range(4.5f, 7f); break;
+                case Activity.Eat: figure.Hold(Held.Bread); if (r < 0.55f) figure.Play(Townsman.Eating); else if (r < 0.8f) figure.Work(Gesture.Talk); else figure.Play(Gesture.Nod); turnsAt = now + Random.Range(4.5f, 7f); break;
                 case Activity.Warm: figure.Work(r < 0.75f ? Gesture.WarmHands : Gesture.Talk); turnsAt = now + Random.Range(7f, 13f); break;
                 case Activity.Banner: figure.Play(r < 0.5f ? Gesture.Point : Gesture.Take); turnsAt = now + Random.Range(4f, 7f); break;
                 case Activity.Horses: figure.Play(r < 0.6f ? Gesture.Give : Gesture.Nod); turnsAt = now + Random.Range(4f, 7f); break;

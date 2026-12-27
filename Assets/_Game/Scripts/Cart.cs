@@ -67,6 +67,7 @@ namespace ProtectTheKing
             Freed = 0;
             jolt = 4;
             gear = 0;
+            BeginHeaving();
             king.Hinder("The carriage is stuck");
             Scare(2);
             Sounds.Play(Noise.WoodHit, transform.position, 1.5f);
@@ -113,28 +114,7 @@ namespace ProtectTheKing
         /// Claws among the horses.
         internal void Torment() { Scare(2); Sounds.Play(Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, 1.2f); }
 
-        string push;
         float lean;
-
-        void Loosen(float dt)
-        {
-            if (gripped)
-            {
-                if (!Carries) { Ungrab(); return; }
-                if (Random.value < dt * 2) joltSpeed += Random.Range(-14f, 14f);
-                return;
-            }
-            bool helps = CanPush && Prompts.Offer(push ??= Controls.TellHold(Act.Use, "push the carriage free"), Mathf.Clamp01(Freed), 3) && Controls.Held(Act.Use);
-            if (!Guard.Alarmed) Freed += dt / 17;
-            if (helps) Freed += dt / 4.5f;
-            if (helps || Random.value < dt) joltSpeed += Random.Range(-22f, 22f) * (helps ? dt * 14 : 1);
-            if (Freed < 1 && Carries) return;
-            Stuck = CanPush = false;
-            king.Hinder(null);
-            Sounds.Play(Noise.CartRoll, transform.position, 1.5f);
-            CommandScreen.Say("The carriage is free again");
-            if (helps) Renown.Earn(10, "Lent a hand");
-        }
 
         /// Builds carriage, wheels, doors and horses. The meshes join the figures' meshes, which the builder saves.
         public void Build(Material[] palette, int stop)
@@ -246,7 +226,7 @@ namespace ProtectTheKing
         /// The place on the ground behind its steps, where one reaches into it.
         public Vector3 Steps => transform.TransformPoint(new Vector3(0, 0, CartBody.Tail - 0.55f));
         void OnEnable() => Journey.Ended += OnEnded;
-        void OnDisable() { Journey.Ended -= OnEnded; if (Seated) StepOut(); }
+        void OnDisable() { Journey.Ended -= OnEnded; Dismiss(); if (Seated) StepOut(); }
         void OnDestroy() { RoyalPath.Changed -= Measure; if (Instance == this) Instance = null; }
         void OnEnded(Outcome how) { if (Seated) StepOut(); }
 
@@ -280,7 +260,7 @@ namespace ProtectTheKing
             if (king == null) return;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
-            if (Stuck) Loosen(dt);
+            if (Stuck) Loosen(dt); else Settle(dt);
             if (Carries) Roll(dt); else speed = 0;
             if (Carries) parkedAt = Time.time; else if (!parked && Time.time > parkedAt + 2.5f && king.PathIndex > lastStop - 5) Park();
             Lie(dt);
@@ -334,7 +314,7 @@ namespace ProtectTheKing
             speed = Mathf.Lerp(speed, moved / dt, 1 - Mathf.Exp(-8 * dt));
             rolled += moved;
             steer = Mathf.Lerp(steer, Mathf.Clamp(Mathf.DeltaAngle(transform.eulerAngles.y, horseYaw), -14, 14), 1 - Mathf.Exp(-4 * dt));
-            for (int i = 0; i < 4; i++) wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steer : 0, 0) * Quaternion.Euler(rolled / (i < 2 ? CartBody.FrontWheel : CartBody.RearWheel) * Mathf.Rad2Deg % 360, 0, 0);
+            for (int i = 0; i < 4; i++) wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steer : 0, 0) * Quaternion.Euler((rolled + surge) / (i < 2 ? CartBody.FrontWheel : CartBody.RearWheel) * Mathf.Rad2Deg % 360, 0, 0);
             // Stones on the way shake it, the more the faster it goes and the worse the road.
             float going = RoyalPath.Instance != null ? 2 - RoyalPath.Instance.Going(king.PathIndex) : 1;
             float stones = (Mathf.PerlinNoise(rolled * 0.9f, 3) - 0.5f) * Mathf.Clamp(speed, 0, 5) * 0.75f * going;
@@ -352,11 +332,11 @@ namespace ProtectTheKing
         {
             if (Carries && Time.time >= nextProbe) { nextProbe = Time.time + 0.05f; Probe(probe, 0.6f); probe = (probe + 1) % 4; }
             float length = CartBody.Front - CartBody.Rear, wide = CartBody.Half * 2;
-            var to = Quaternion.Euler(-Mathf.Atan2(ground[0] - ground[1], length) * Mathf.Rad2Deg + jolt * 0.5f, 0, Mathf.Atan2(ground[3] - ground[2], wide) * Mathf.Rad2Deg * 0.8f + jolt * 0.8f);
+            var to = Quaternion.Euler(-Mathf.Atan2(ground[0] - ground[1], length) * Mathf.Rad2Deg + jolt * 0.5f, 0, Mathf.Atan2(ground[3] - ground[2], wide) * Mathf.Rad2Deg * 0.8f + jolt * 0.8f) * Tilted;
             lie = Quaternion.Slerp(lie, to, 1 - Mathf.Exp(-5 * dt));
             float high = Mathf.Lerp(ground[1], ground[0], -CartBody.Rear / length);
             body.localRotation = lie;
-            body.localPosition = new Vector3(0, Mathf.Lerp(body.localPosition.y, high, 1 - Mathf.Exp(-7 * dt)), 0);
+            body.localPosition = new Vector3(0, Mathf.Lerp(body.localPosition.y, high, 1 - Mathf.Exp(-7 * dt)), surge);
             if (Carries && kingFigure != null) kingFigure.Sit(body.localPosition + lie * CartBody.KingSeat, false);
             if (coachman != null && !onFoot) coachman.Sit(body.localPosition + lie * CartBody.CoachSeat, false);
         }
@@ -471,7 +451,7 @@ namespace ProtectTheKing
             Vector3 there = player.position + Vector3.down;
             bool near = !Seated && Carries && !Journey.Over && !Story.Plays && Time.time > leftAt + 0.6f && Mathf.Abs(there.y - transform.position.y) < 1.6f && Off(transform, there, CartBody.Side, CartBody.Tail, CartBody.Nose) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
             CanSit = near && !Stuck;
-            CanPush = near && Stuck && !gripped;
+            CanPush = near && Stuck && !gripped && Holds(out _, out _, out _, out _);
             wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / Tired : dt / 22));
             if (Time.timeScale == 0) return;
             bool pressed = Controls.Down(Act.Use);
@@ -637,7 +617,7 @@ namespace ProtectTheKing
         void KeepOut()
         {
             if (walks == null || !walks.enabled || Mathf.Abs(player.position.y - transform.position.y - 1) > 2.5f) return;
-            Vector3 way = Walker.Flat(Outside(player.position, 0.42f) - player.position);
+            Vector3 way = Walker.Flat(Outside(player.position, Time.time < closeUntil ? -0.15f : 0.42f) - player.position);
             if (way.sqrMagnitude > 0.000001f) walks.Move(way);
         }
     }

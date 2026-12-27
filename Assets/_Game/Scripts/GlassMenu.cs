@@ -9,9 +9,13 @@ namespace ProtectTheKing
         const int Entries = 7;
         readonly RectTransform[] entryAt = new RectTransform[Entries];
         readonly Text[] entry = new Text[Entries];
+        readonly Image[] crest = new Image[Entries];
+        static readonly Crest[] crests = { Crest.Crown, Crest.Wheel, Crest.Aim, Crest.Picture, Crest.Horn, Crest.Tower, Crest.Door };
+        int pressed = -1; // gives way under the finger
+        float pressedAt;
         float timeBefore = 1;
         int sure; // the entry that has asked back
-        Text trouble;
+        Text trouble, feeling;
 
         void OpenMenu(bool open)
         {
@@ -36,10 +40,12 @@ namespace ProtectTheKing
         void Write()
         {
             entry[0].text = "Go on";
-            entry[1].text = "Turning speed    -    " + Phone.Feeling.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "    +";
+            entry[1].text = "Turning speed";
+            feeling.text = MenuKit.Number(Phone.Feeling);
             entry[2].text = "Help with aiming:  " + (Phone.Help > 0 ? "on" : "off");
             entry[3].text = "Picture:  " + Phone.Picture + (Phone.State.Length > 0 ? "   (" + Phone.State + ")" : "");
             entry[4].text = "Sound:  " + (Phone.Sound ? "on" : "off");
+            crest[4].sprite = MenuArt.Of(Phone.Sound ? Crest.Horn : Crest.Mute);
             trouble.text = Phone.Trouble;
             string really = Game.CanContinue ? "Really? You go on from the last rest" : "Really leave? The journey ends.";
             entry[5].text = sure == 5 ? really : "Main menu";
@@ -55,10 +61,13 @@ namespace ProtectTheKing
             {
                 Vector2 off = at - middle - entryAt[i].anchoredPosition, half = entryAt[i].sizeDelta * 0.5f;
                 if (Mathf.Abs(off.x) > half.x || Mathf.Abs(off.y) > half.y) continue;
+                if (pressed >= 0) entryAt[pressed].localScale = Vector3.one;
+                pressed = i;
+                pressedAt = Time.unscaledTime;
                 switch (i)
                 {
                     case 0: OpenMenu(false); return;
-                    case 1: Phone.Feel(off.x < 40 ? -0.1f : 0.1f); break;
+                    case 1: if (off.x < 60) return; Phone.Feel(off.x < 166 ? -0.1f : 0.1f); break; // the words themselves change nothing
                     case 2: Phone.TurnHelp(); break;
                     case 3: Phone.TurnPicture(); break;
                     case 4: Phone.TurnSound(); break;
@@ -74,6 +83,15 @@ namespace ProtectTheKing
             }
         }
 
+        /// The entry that was touched springs back.
+        void Spring()
+        {
+            if (pressed < 0) return;
+            float k = Mathf.Clamp01((Time.unscaledTime - pressedAt) / 0.22f), size = 1 - 0.055f * (1 - k) * (1 - k);
+            entryAt[pressed].localScale = new Vector3(size, size, 1);
+            if (k >= 1) pressed = -1;
+        }
+
         void BuildMenu()
         {
             menuCanvas = Layer("Menu", 30, transform, out var place);
@@ -86,13 +104,29 @@ namespace ProtectTheKing
             trouble.color = new Color(0.95f, 0.5f, 0.4f);
             for (int i = 0; i < Entries; i++)
             {
-                var back = Box("Entry", place, new Vector2(520, 66), null, i == 0 ? new Color(0.16f, 0.12f, 0.06f, 0.95f) : new Color(0.06f, 0.07f, 0.09f, 0.95f), out _);
+                bool main = i == 0;
+                var back = Box("Entry", place, new Vector2(560, main ? 80 : 66), MenuArt.Fill, main ? new Color(1, 0.79f, 0.38f) : i == 6 ? new Color(0.14f, 0.175f, 0.24f) : new Color(0.2f, 0.26f, 0.37f), out var plate);
                 back.anchorMin = back.anchorMax = Vector2.one * 0.5f;
-                back.anchoredPosition = new Vector2(0, 234 - i * 76);
+                back.anchoredPosition = new Vector2(0, main ? 248 : 242 - i * 78);
+                plate.type = Image.Type.Sliced;
+                MenuKit.Framed(plate).color = main ? Color.white : new Color(0.85f, 0.83f, 0.79f);
+                crest[i] = MenuKit.Box("Sign", back, new Vector2(0, 0.5f), new Vector2(18, 0), Vector2.one * (main ? 44 : 36), main ? MenuKit.Ink : MenuKit.Gold, MenuArt.Of(crests[i]));
                 entryAt[i] = back;
-                entry[i] = Word("Words", back, Vector2.zero, 26, "");
+                entry[i] = Word("Words", back, new Vector2(18, 0), main ? 33 : 26, "");
                 entry[i].enabled = true;
-                entry[i].color = i == 0 ? Gold : Bone;
+                entry[i].color = main ? MenuKit.Ink : Bone;
+                if (i == 1)
+                {
+                    entry[i].rectTransform.anchoredPosition = new Vector2(-90, 0);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        var plus = MenuKit.Plate("Plate", back, Vector2.one * 0.5f, new Vector2(166 + side * 71, 0), new Vector2(76, 54), new Color(0.14f, 0.175f, 0.24f), out _);
+                        MenuKit.Label("Sign", plus.transform, Vector2.one * 0.5f, Vector2.zero, new Vector2(60, 50), 32, TextAnchor.MiddleCenter, Bone, side < 0 ? "-" : "+");
+                    }
+                    feeling = Word("Number", back, new Vector2(166, 0), 26, "");
+                    feeling.enabled = true;
+                }
+                if (main) entry[i].GetComponent<Shadow>().effectColor = new Color(1, 0.95f, 0.75f, 0.4f);
             }
         }
     }

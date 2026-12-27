@@ -34,7 +34,7 @@ namespace ProtectTheKing
 
         public static Mesh Of(Held what)
         {
-            if (meshes == null || meshes.Length != Count) meshes = new Mesh[Count];
+            if (meshes == null) meshes = new Mesh[Count]; else if (meshes.Length < Count) Array.Resize(ref meshes, Count);
             ref var mesh = ref meshes[(int)what];
             if (mesh == null && what != Held.None) mesh = Make(what);
             return mesh;
@@ -43,7 +43,7 @@ namespace ProtectTheKing
         public static Mesh GlowOf(Held what)
         {
             if (what != Held.Bottle && what != Held.Lantern) return null;
-            if (glows == null || glows.Length != Count) glows = new Mesh[Count];
+            if (glows == null) glows = new Mesh[Count]; else if (glows.Length < Count) Array.Resize(ref glows, Count);
             ref var mesh = ref glows[(int)what];
             if (mesh == null) mesh = what == Held.Bottle ? Shine("Held Bottle Shine") : FigureBody.Glow("Held Lantern Shine", false, true, V(0, -0.31f, 0));
             return mesh;
@@ -147,6 +147,7 @@ namespace ProtectTheKing
                     s.Rod(V(0.008f, 0, -0.3f), V(0, 0, 0.36f), 0.016f, 0.02f, Ink.Wood, 6);
                     s.Ball(V(0, 0, 0.38f), V(0.03f, 0.034f, 0.036f), Ink.Wood, -90, 7, 4);
                     break;
+                default: WorkShape.Tool(s, what); break;
             }
             return s.Finish("Held " + what, null);
         }

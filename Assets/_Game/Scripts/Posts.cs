@@ -69,14 +69,17 @@ namespace ProtectTheKing
                 postShiftAt = now + Random.Range(4f, 9f);
                 postShift = new Vector2(Random.Range(-1.6f, 1.6f), Random.Range(-1.2f, 1.2f));
             }
-            Vector3 slot = Post + new Vector3(postShift.x, 0, postShift.y) + way * (duty == Duty.Torch ? 0.8f : 1.2f);
+            leanTo = now > leanAt + 2 || leanAt > now ? way : Vector3.MoveTowards(leanTo, way, Beat * 0.3f); // slowly: the enemies run to and fro, he does not
+            leanAt = now;
+            Vector3 slot = Post + new Vector3(postShift.x, 0, postShift.y) * (duty == Duty.Torch && !Plain ? 0.5f : 1) + (Plain ? way * (duty == Duty.Torch ? 0.8f : 1.2f) : leanTo * 1.4f);
             Keep(slot, king.Heading, king.Velocity.magnitude, way, Run, 1.6f, doing);
             if (now < nextTrick || walker.Velocity.sqrMagnitude > 1) return;
             nextTrick = now + Random.Range(3.5f, 7);
-            if (figure != null && !rides) figure.Play(duty == Duty.Torch ? Gesture.RaiseLight : Random.value < 0.5f ? Gesture.LookAround : Gesture.Point);
+            if (figure != null && !rides) figure.Play(duty == Duty.Torch || duty == Duty.Banner ? Gesture.RaiseLight : Random.value < 0.5f ? Gesture.LookAround : Gesture.Point);
         }
         Vector2 postShift;
-        float postShiftAt;
+        Vector3 leanTo;
+        float postShiftAt, leanAt;
 
         /// For tests: how he is getting past the carriage.
         internal string TestWay => (round != 0 ? "round" + round : Time.time < queueUntil ? "queue" : "free") + (resting ? " rests" : "") + (returns ? " returns" : "");

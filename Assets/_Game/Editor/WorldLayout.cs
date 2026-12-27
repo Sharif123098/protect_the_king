@@ -160,8 +160,8 @@ namespace ProtectTheKing.EditorTools
             Main = Route.Count;
             Ways.Add(new Way { From = 0, To = Main - 1 });
             AddWays(heights);
+            Roads = AllRoads(heights);
             PathHeights = heights.ToArray();
-            Roads = AllRoads();
             NearPath = Buckets(Route.ToArray(), -1);
             AroundPath = Buckets(Route.ToArray(), PathReach);
 

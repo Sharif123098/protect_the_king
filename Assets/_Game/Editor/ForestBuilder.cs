@@ -743,7 +743,8 @@ namespace ProtectTheKing.EditorTools
             for (int way = 0; way < Ways.Count; way++)
             {
                 var own = Open.Where(i => i >= Ways[way].From && i <= Ways[way].To).ToList();
-                LampsAlong(own[0], own[own.Count - 1], Lonely[way], way);
+                if (own.Count < 30) continue; // only a bend, the lamps of both roads shine there
+                LampsAlong(own[0], own[own.Count - 1], way < Lonely.Length ? Lonely[way] : 1.6f, way);
             }
             Debug.Log("Path lamps: " + lamps + ", planned dark stretches " + darks);
 

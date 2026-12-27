@@ -13,7 +13,7 @@ namespace ProtectTheKing.EditorTools
 {
     /// Film strips of horses and people who walk, turn, start and stop, to check how they move. Also measures how fast a standing foot slides over the ground.
     /// Works in a scene of its own.
-    static class MotionShots
+    static partial class MotionShots
     {
         const int W = 300, H = 230, Columns = 8;
         const float Dt = 1 / 60f;

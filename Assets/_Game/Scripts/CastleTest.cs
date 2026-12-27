@@ -14,6 +14,8 @@ namespace ProtectTheKing
             switch (part[0])
             {
                 case "raid": return "raid: " + StartRaid(with);
+                case "folk": return FolkTest(part); // see TownTest.cs
+                case "forsaken": foreach (var g in Guard.All) g.enabled = false; foreach (var s in Sentry.All) s.enabled = false; bold = with == "bold"; return "nobody defends the king"; // what comes gets through to him
                 case "over": EndRaid(false); return "the raid is over";
                 case "job": // job,Hen: that one is asked for next, and he stands before who asks
                     if (chore != null) DropChore();
@@ -33,10 +35,16 @@ namespace ProtectTheKing
                     offers.Clear();
                     works = true; workAt = Time.time + 1; workSince = Time.time;
                     return King.Instance.TestDeed(with, part.Length > 2 ? part[2] : "") + ", joins";
+                case "tale": return drama.StartTale(with, part.Length > 2 ? part[2] : ""); // tale,Thief,1: that story, in that way
+                case "act": drama.acting = with != "off"; drama.pretends = int.TryParse(with, out int card) ? card : 0; return "acts by himself, card " + drama.pretends; // act,2: he does what the story wants, and picks the third card
+                case "echo": return drama.TestEcho(with); // echo,bread: what comes of it later
+                case "tales": return drama.Tells;
+                case "omen": if (!System.Enum.TryParse(with, out RaidSort sign)) return "no such raid"; Portend(sign); return "signs of " + sign + ", here in " + (comesAt - Time.time).ToString("0") + " s"; // omen,Diggers: from the first bark on
+                case "trick": trick = (Trick)System.Enum.Parse(typeof(Trick), with); return "trick " + trick;
                 case "jobs": return "step '" + step + "', helped " + helped + " (" + (mine != null ? (Time.time - workSince).ToString("0") + " s so far" : lasted.ToString("0") + " s") + "), job " + (mine != null ? mine.job.ToString() : joined ? "with the king" : "none") + (Lingers ? " at " + (here != null ? here.Goal.ToString() : "no place") : "") + ", king " + King.Instance.Doing + ", skill " + skill.ToString("0.00") + ", offers " + string.Join(" ", offers.Select(o => o.job + ":" + o.who.Title)) + ", aim";
                 case "at": return At(with, part.Length > 2 ? float.Parse(part[2], System.Globalization.CultureInfo.InvariantCulture) : 4);
                 case "say":
-                    var words = new StringBuilder("raided " + Raided + (Raided ? " " + sort + " left " + raiders.Count(r => r.Raids) + " gate " + CastleGate.Whole.ToString("0.00") + (CastleGate.Broken ? " broken" : "") : "") + ", cart ready " + Cart.Instance.Ready + ", king " + King.Instance.Doing + " at " + King.Instance.Position.ToString("0") + ", people " + Town.Present.Count + ", sentries " + Sentry.All.Count + ", fighting " + Sentry.All.Count(s => s.Fights) + ", men:");
+                    var words = new StringBuilder("raided " + Raided + (Raided ? " " + sort + " left " + raiders.Count(r => r.Raids) + " way " + wayIn + " trick " + trick + (sneakAt > 0 ? digUntil > 0 ? " digging" : " sly" : "") + " bold " + bold + " gate " + CastleGate.Whole.ToString("0.00") + (CastleGate.Broken ? " broken" : "") : "") + ", cart ready " + Cart.Instance.Ready + ", king " + (King.Instance.GetComponent<Life>().Share * 100).ToString("0") + "% " + King.Instance.Doing + " at " + King.Instance.Position.ToString("0") + ", people " + Town.Present.Count + ", sentries " + Sentry.All.Count + ", fighting " + Sentry.All.Count(s => s.Fights) + ", men:");
                     foreach (var g in Guard.All) words.Append("\n      ").Append(g.name).Append(" ").Append(g.Duty).Append(": ").Append(g.Leisure).Append(", ").Append(g.Doing).Append(g.InPlace ? " in place" : "").Append(", ").Append(Walker.Flat(g.Position - Cart.Instance.transform.position).magnitude.ToString("0")).Append(" m");
                     return words.ToString();
                 default: return "?";
@@ -72,6 +80,7 @@ namespace ProtectTheKing
                 if (mine.job == Job.Recruits) { Controls.Hold(Act.Strike, 0.2f); return; }
             }
             else if (offers.Count > 0) Put(offers[0].who.Position, offers[0].who.transform.forward, 2);
+            if (away && mine == null && offers.Count == 0) return; // else he would ride home
             Controls.Hold(Act.Use, quick ? 0.5f : 3);
         }
 
@@ -101,6 +110,7 @@ namespace ProtectTheKing
             else if (who == "cart") { place = Cart.Instance.transform.position; way = Quaternion.Euler(0, 40, 0) * Cart.Instance.transform.forward; }
             else if (who == "sentry") { var one = Sentry.All.OrderBy(s => (s.Position - player.position).sqrMagnitude).FirstOrDefault(); if (one == null) return "none"; place = one.Position; way = one.transform.forward; }
             else if (who == "round") { var one = Sentry.All.FirstOrDefault(s => s.Rounds); if (one == null) return "none"; place = one.Position; way = one.transform.forward; }
+            else if (who == "hole") { place = hole; way = Vector3.forward; }
             else if (who == "raider") { var one = raiders.FirstOrDefault(r => r.Raids); if (one == null) return "none"; place = one.Position; way = one.transform.forward; }
             else if (System.Enum.TryParse(who, out Ease ease)) { var one = Guard.All.FirstOrDefault(g => g.DoesNow(ease.ToString())); if (one == null) return "nobody does that"; place = one.Position; way = Quaternion.Euler(0, 35, 0) * one.transform.forward; }
             else if (System.Enum.TryParse(who, out Nook nook)) { int i = spots.Nearest(nook, player.position); if (i < 0) return "no such place"; place = spots[i].look; way = -spots.Way(i); }
@@ -112,7 +122,7 @@ namespace ProtectTheKing
 
         enum Ease { None, Fire_, Seat_, Spar_, Dummy_, Grind_, Walk_, Watch_, Horse_, Doze_, Chat_ }
 
-        void Put(Vector3 place, Vector3 way, float far)
+        internal void Put(Vector3 place, Vector3 way, float far)
         {
             Vector3 stand = place;
             bool found = false;

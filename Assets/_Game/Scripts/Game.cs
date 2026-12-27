@@ -16,11 +16,12 @@ namespace ProtectTheKing
         public static bool Homeward => Leg == Leg.Home;
 
         const string LongKey = "ptk.longnight", SaveKey = "ptk.save";
-        /// The long night, which is the usual one, plays every stretch of the road, about two and a half hours. The short night leaves some out, others in every game: about an hour and a quarter.
+        /// The long night, which is the usual one, plays every stretch of the road. The short night leaves some out, others in every game.
         public static bool LongNight { get => PlayerPrefs.GetInt(LongKey, 1) == 1; set { PlayerPrefs.SetInt(LongKey, value ? 1 : 0); PlayerPrefs.Save(); } }
 
         [Serializable]
-        sealed class Saved { public int leg, at, score, renown, skip; public string saga, errand; }
+        sealed class Saved { public int leg, at, score, renown, skip, map; public string saga, errand, castle; }
+        const int Map = 2; // the roads have become longer: points of an older game are converted
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => Leg = Leg.Out;
@@ -56,6 +57,7 @@ namespace ProtectTheKing
             Renown.Clear();
             Score.Clear();
             Saga.Fresh();
+            Chronicle.Fresh();
             Campaign.Begin();
             Curtain.Load(World, "The King's Evening", "The king is at home, the gates are shut, and for the moment all is quiet. Look around in the castle. Sooner or later somebody will need him.");
         }
@@ -67,10 +69,11 @@ namespace ProtectTheKing
             if (s == null) { Begin(); return; }
             Leg = (Leg)s.leg;
             Campaign.Read(s.errand, Homeward);
-            Journey.StartAt(s.at, Campaign.Travels ? s.skip : -1);
+            if (s.map != Map && Campaign.Travels) Journey.StartOlder(s.at); else Journey.StartAt(s.at, Campaign.Travels ? s.skip : -1);
             Renown.Set(s.renown);
             Score.Set(s.score);
             Saga.Restore(s.saga);
+            Chronicle.Read(s.castle);
             if (Campaign.AtCastle) Curtain.Load(World, "The King's Evening", "The fires burn, the gates are shut, and the king walks up and down as he always does when nobody needs him.");
             else Curtain.Load(World, Homeward ? "The Way Home" : Campaign.Now.Title, Homeward ? Campaign.Now.Turning : Campaign.Now.Reason);
         }
@@ -100,7 +103,7 @@ namespace ProtectTheKing
 
         internal static void Save(int at, int skip, bool home = false)
         {
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home) }));
+            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, map = Map, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home), castle = Chronicle.Write() }));
             PlayerPrefs.Save();
         }
 

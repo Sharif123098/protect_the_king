@@ -4,8 +4,8 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    /// What a creature wears so that nobody knows it. Moss: leaves and beards of moss on its back. Man: helmet, cloak and torch of a soldier. Earth: only the colour of the ground.
-    enum Costume { None, Moss, Man, Earth }
+    /// What a creature wears so that nobody knows it. Moss: leaves and beards of moss on its back. Man: helmet, cloak and torch of a soldier. Earth: only the colour of the ground. Thief: a torch that is not its own.
+    enum Costume { None, Moss, Man, Earth, Thief }
 
     /// Parts on the bones of a body and another colour of its hide. Meshes and materials are made once for all, and put on again and again.
     sealed class Disguise
@@ -13,10 +13,10 @@ namespace ProtectTheKing
         static readonly Mesh[] meshes = new Mesh[4]; // mantle and crest of moss, helmet, cloak
         static Mesh torch;
         static readonly Material[] hides = new Material[4];
-        static Material glow;
+        static Material glow, warm;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void NewGame() { System.Array.Clear(meshes, 0, meshes.Length); System.Array.Clear(hides, 0, hides.Length); torch = null; glow = null; }
+        static void NewGame() { System.Array.Clear(meshes, 0, meshes.Length); System.Array.Clear(hides, 0, hides.Length); torch = null; glow = warm = null; }
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
 
@@ -107,23 +107,35 @@ namespace ProtectTheKing
         public void Wear(Costume what)
         {
             worn = what;
-            skin.sharedMaterial = what == Costume.None ? plain : Hide(what, plain);
-            bool parts = what == Costume.Moss || what == Costume.Man;
+            skin.sharedMaterial = what == Costume.None || what == Costume.Thief ? plain : Hide(what, plain);
+            bool parts = what == Costume.Moss || what == Costume.Man, burns = what == Costume.Man || what == Costume.Thief;
             top.SetActive(parts);
             back.SetActive(parts);
-            brand.SetActive(what == Costume.Man);
-            if (!parts) return;
-            top.GetComponent<MeshFilter>().sharedMesh = meshes[what == Costume.Moss ? 1 : 2];
-            back.GetComponent<MeshFilter>().sharedMesh = meshes[what == Costume.Moss ? 0 : 3];
-            if (what != Costume.Man || light != null) return;
+            brand.SetActive(burns);
+            if (parts)
+            {
+                top.GetComponent<MeshFilter>().sharedMesh = meshes[what == Costume.Moss ? 1 : 2];
+                back.GetComponent<MeshFilter>().sharedMesh = meshes[what == Costume.Moss ? 0 : 3];
+            }
+            if (!burns) return;
+            // The thief runs on its hands: it has the torch between its teeth.
+            brand.transform.SetParent(what == Costume.Thief ? top.transform.parent : hand, false);
+            brand.transform.localPosition = what == Costume.Thief ? V(0, 0.06f, 0.17f) : Vector3.zero;
+            if (light == null) Kindle();
+            light.color = what == Costume.Man ? new Color(0.8f, 0.78f, 0.3f) : new Color(1, 0.53f, 0.2f); // the false one is a little too green: that is how one knows it
+            haze.GetComponent<MeshRenderer>().sharedMaterial = what == Costume.Man ? glow : warm;
+        }
+
+        void Kindle()
+        {
             light = new GameObject("False Light").AddComponent<Light>();
             light.transform.SetParent(brand.transform, false);
             light.transform.localPosition = Vector3.up * 0.75f;
             light.type = LightType.Point;
             light.shadows = LightShadows.None;
-            light.color = new Color(0.8f, 0.78f, 0.3f); // a little too green: that is how one knows it
             light.range = 11;
             glow = glow != null ? glow : OrderMarker.GlowMaterial(new Color(0.85f, 0.75f, 0.25f, 0.16f));
+            warm = warm != null ? warm : OrderMarker.GlowMaterial(new Color(1, 0.55f, 0.2f, 0.2f));
             haze = Part("False Glow", brand.transform, Volley.Instance.Disc, glow).transform;
             haze.localPosition = Vector3.up * 0.55f;
         }
@@ -138,7 +150,7 @@ namespace ProtectTheKing
         {
             if (worn == Costume.None || worn == Costume.Earth) return;
             bool shows = !hidden;
-            if (top.activeSelf != shows) { top.SetActive(shows); back.SetActive(shows); }
+            if (worn != Costume.Thief && top.activeSelf != shows) { top.SetActive(shows); back.SetActive(shows); }
             if (!brand.activeSelf) return;
             brand.transform.rotation = Quaternion.Slerp(Quaternion.identity, hand.rotation, 0.12f);
             float left = NightLights.Left(brand.transform.position), flame = 0.8f + 0.3f * Mathf.PerlinNoise(Time.time * 3.1f, seed); // it burns too calmly
@@ -153,12 +165,12 @@ namespace ProtectTheKing
     static class TrickProps
     {
         public const float LimbLong = 6, PerchAt = 4.55f; // metres of the bough as it is drawn; where on it one lurks
-        static Mesh limb, mound;
+        static Mesh limb, mound, noose;
         static ParticleSystem leaves;
-        static readonly Stack<GameObject> spareLimbs = new Stack<GameObject>(), spareMounds = new Stack<GameObject>();
+        static readonly Stack<GameObject> spareLimbs = new Stack<GameObject>(), spareMounds = new Stack<GameObject>(), spareNooses = new Stack<GameObject>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void NewGame() { limb = mound = null; leaves = null; spareLimbs.Clear(); spareMounds.Clear(); }
+        static void NewGame() { limb = mound = noose = null; leaves = null; spareNooses.Clear(); spareLimbs.Clear(); spareMounds.Clear(); }
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
 
@@ -197,7 +209,16 @@ namespace ProtectTheKing
             s.Ball(V(0, -0.02f, 0), V(0.42f, 0.2f, 0.5f), Ink.Umber, 0, 10, 4, -0.1f);
             for (int i = 0; i < 16; i++) { float a = R(0, 6.3f), far = R(0.15f, 0.55f); s.Ball(V(Mathf.Sin(a) * far, 0.19f - far * 0.28f, Mathf.Cos(a) * far), V(R(0.05f, 0.12f), R(0.04f, 0.08f), R(0.05f, 0.12f)), i % 4 == 0 ? Ink.DarkHide : Ink.Umber, -90, 5, 3, R(-0.2f, 0.1f), Quaternion.Euler(R(0, 90), R(0, 90), 0)); }
             for (int i = 0; i < 5; i++) { float a = R(0, 6.3f); s.Rod(V(Mathf.Sin(a) * 0.2f, 0.1f, Mathf.Cos(a) * 0.2f), V(Mathf.Sin(a) * 0.5f, R(0.12f, 0.3f), Mathf.Cos(a) * 0.5f), 0.016f, 0.005f, Ink.DeadBark, 4); }
+            for (int i = 0; i < 9; i++) { float a = i * 0.7f + R(-0.2f, 0.2f), far = R(0.3f, 0.46f); s.Rod(V(Mathf.Sin(a) * 0.08f, 0.2f, Mathf.Cos(a) * 0.08f), V(Mathf.Sin(a + 0.25f) * far, 0.2f - far * 0.24f, Mathf.Cos(a + 0.25f) * far), 0.02f, 0.007f, Ink.SapGlow, 4); } // it shines out of the cracks: that is how one sees it at night
             mound = s.Finish("Mound", null);
+
+            // From the bough down to the neck, with a noose round it.
+            s = new Shape(true) { Group = 1 };
+            s.Rod(V(0, 0.12f, 0), V(0, -1.05f, 0), 0.014f, 0.014f, Ink.Rope, 5);
+            s.Rod(V(-0.09f, 0.1f, 0), V(0.09f, 0.1f, 0), 0.05f, 0.05f, Ink.Rope, 6);
+            for (int i = 0; i < 4; i++) s.Ball(V(0, -0.86f - i * 0.045f, 0), V(0.032f, 0.024f, 0.032f), Ink.Rope, -90, 6, 3);
+            for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4, b = a + Mathf.PI / 4; s.Rod(V(Mathf.Sin(a) * 0.09f, -1.05f - 0.03f * Mathf.Cos(a), Mathf.Cos(a) * 0.09f), V(Mathf.Sin(b) * 0.09f, -1.05f - 0.03f * Mathf.Cos(b), Mathf.Cos(b) * 0.09f), 0.015f, 0.015f, Ink.Rope, 4); }
+            noose = s.Finish("Noose", null);
         }
 
         static GameObject Take(Stack<GameObject> spare, string name, Mesh mesh)
@@ -240,6 +261,9 @@ namespace ProtectTheKing
         }
 
         public static GameObject Mound() { Prepare(); return Take(spareMounds, "Mound", mound); }
+
+        public static GameObject Noose() { Prepare(); return Take(spareNooses, "Noose", noose); }
+        public static void PutNoose(ref GameObject one) { if (one == null) return; one.SetActive(false); spareNooses.Push(one); one = null; }
 
         /// Some leaves come down, slowly: whoever looks up now knows why.
         public static void Leaves(Vector3 from, int many)

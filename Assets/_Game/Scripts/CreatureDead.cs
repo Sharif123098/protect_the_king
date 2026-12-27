@@ -115,7 +115,7 @@ namespace ProtectTheKing
                 return;
             }
             // Somebody bars its way: he has to go first.
-            if ((bound ? stuck > 0 || now > struckAt + 7 : now > struckAt + 2) && InTheWay(prey, Reach * 0.9f) is Life block && Random.value < 0.5f)
+            if ((bound ? stuck > 2 || now > struckAt + 9 : now > struckAt + 2) && InTheWay(prey, Reach * 0.9f) is Life block && Random.value < 0.5f)
             {
                 prey = block;
                 walker.Stop();

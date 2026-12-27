@@ -5,7 +5,7 @@ using UnityEngine.AI;
 namespace ProtectTheKing
 {
     /// What somebody does all night in the castle or in the village.
-    public enum Trade { Watch, Smith, Carry, Sweep, Cook, Chop, Talk, Warm, Stall, Play, Fork, Feed, Pray, Stroll, Queen, Lady, Mother, Healer, Elder }
+    public enum Trade { Watch, Smith, Carry, Sweep, Cook, Chop, Talk, Warm, Stall, Play, Fork, Feed, Pray, Stroll, Queen, Lady, Mother, Healer, Elder, Bake, Wash, Help }
 
     /// Somebody who lives in the castle or in the village. Walks over the walkable ground on soft curves, makes room, and lives after his trade (see TownTrades).
     /// Town moves them all; they have no Update of their own.
@@ -45,7 +45,13 @@ namespace ProtectTheKing
         float pace, speed, stuckFor, patience, high, natural = 1.2f;
         Vector3 goal, heading, facing, push, stand;
 
-        public static Townsman Find(string title) { foreach (var one in All) if (one.title == title) return one; return null; }
+        /// Baker, smith and cook there are twice: at home the one of the castle is meant.
+        public static Townsman Find(string title)
+        {
+            Townsman found = null;
+            foreach (var one in All) if (one.title == title) { if (one.castle == CastleLife.Home) return one; found ??= one; }
+            return found;
+        }
 
         /// The story moves him now. He leaves his work, and goes back to it when this ends. Town never switches him off meanwhile.
         public bool Acting
@@ -55,6 +61,8 @@ namespace ProtectTheKing
             {
                 if (acting == value) return;
                 acting = value;
+                Leave();
+                GetsUp();
                 Stop();
                 Figure.Rest();
                 Figure.LookAhead();
@@ -91,6 +99,9 @@ namespace ProtectTheKing
             Way();
         }
 
+        /// Another place for one of his works, for the builder.
+        public void Instead(int which, Vector3 place, Vector3 towards) { if (which >= spots.Length) { Also(place, towards); return; } spots[which] = place; looks[which] = towards; }
+
         public void Stop() { going = false; stand = transform.position; }
 
         /// Turns on the spot towards a level direction.
@@ -125,6 +136,7 @@ namespace ProtectTheKing
             nextKing = Random.Range(0f, 8f);
             nextPlayer = Time.time + Random.Range(4f, 30f);
             Forget(Random.Range(0f, 3f));
+            Dawn();
         }
 
         void Way()
@@ -201,6 +213,8 @@ namespace ProtectTheKing
         internal void Wake()
         {
             if (acting || spots.Length == 0) return;
+            Leave();
+            if (rose) { rose = false; return; } // he comes out of his door
             int at = trade == Trade.Talk || trade == Trade.Queen || trade == Trade.Lady || trade == Trade.Warm || trade == Trade.Mother ? 0 : Random.Range(0, spots.Length);
             going = false;
             speed = 0;

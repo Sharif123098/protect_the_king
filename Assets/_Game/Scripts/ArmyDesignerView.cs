@@ -242,7 +242,7 @@ namespace ProtectTheKing
         bool OnPanel(Vector2 pixel)
         {
             float unit = Unit, x = pixel.x / unit, y = pixel.y / unit, wide = eye.pixelWidth / unit, high = eye.pixelHeight / unit, l = Screen.safeArea.xMin / Screen.width * wide, r = wide - Screen.safeArea.xMax / Screen.width * wide;
-            return x < l + LeftWide || x > wide - r - RightWide && y > high - 588 || y < 56 || y < 112 && Mathf.Abs(x - (l + LeftWide + wide - r - RightWide) / 2) < 290;
+            return x < l + LeftWide || x > wide - r - RightWide && y > high - 636 || y < 56 || y < 112 && Mathf.Abs(x - (l + LeftWide + wide - r - RightWide) / 2) < 290;
         }
 
         void Keys(float dt)
@@ -387,10 +387,7 @@ namespace ProtectTheKing
             for (int i = 0; i < acts.Length; i++)
             {
                 var act = acts[i].Item2;
-                var button = MenuKit.Button(acts[i].Item1, views, low, new Vector2((i - 1.5f) * 143, 2), new Vector2(137, 48), 18, () => { Pick(-1); act(); }, TextAnchor.MiddleCenter);
-                button.Usual = Clear;
-                button.Raised = true;
-                button.Paint();
+                MenuKit.Button(acts[i].Item1, views, low, new Vector2((i - 1.5f) * 143, 2), new Vector2(137, 48), 18, () => { Pick(-1); act(); }, TextAnchor.MiddleCenter).Dress(Worth.Small);
             }
             // The compass: where the journey goes.
             var top = new Vector2(1, 1);

@@ -178,6 +178,7 @@ namespace ProtectTheKing.EditorTools
                 case "answer": Note("answered: " + Summons.Instance.Answer(with)); break; // yes or no
                 case "home": Note(CastleLife.Instance.Test(with)); break; // home raid,Pack   home job,Hen   home at,king,4   home say: see CastleTest
                 case "hurry": CastleLife.Instance.Hurry(); break;
+                case "gate": Note("gate " + with + ": " + GateLife.Instance.Test(with)); break; // see GateTest.cs
                 case "phase": Note("phase " + Campaign.Phase + ", errand " + Campaign.Now.Key + ", road " + Campaign.Road + ", points " + RoyalPath.Instance.Count + ", done " + Campaign.Done + ", asking " + Campaign.Asking + ", raided " + CastleLife.Raided + ", scene " + Story.Plays + ", summons " + Summons.Instance.Tells); break;
                 case "leg": // leg Home,1200: that way round, from that point on; negative: counted from the end
                     var legs = with.Split(',');
@@ -197,6 +198,8 @@ namespace ProtectTheKing.EditorTools
                 case "beside": // the commander stands beside the king
                     var me = GameObject.FindWithTag("Player").transform; var legs2 = me.GetComponent<CharacterController>();
                     legs2.enabled = false; me.position = King.Instance.Position + King.Instance.transform.right * 1.8f + Vector3.up * 1.1f; legs2.enabled = true; Look(King.Instance.Position); break;
+                case "lay": var lay = with.Split(','); cart.PutBeside(float.Parse(lay[0], CultureInfo.InvariantCulture), float.Parse(lay[1], CultureInfo.InvariantCulture)); break; // lay 0,-4: at that place of the carriage, facing it
+                case "work": Note(cart.TellWork()); break; // who pushes, and how far his hands are from the wood
                 case "every": what4 = float.Parse(with, CultureInfo.InvariantCulture); break;
                 case "march": Note(MarchProbe.Do()); break; // from the second time on: how the men have walked since the last time
                 case "jitter": if (with == "tell") Note(MarchJitter.Tell()); else if (with != "") Note(MarchJitter.Place(with)); else MarchJitter.Begin(); break; // jitter far, jitter, jitter tell
@@ -288,17 +291,27 @@ namespace ProtectTheKing.EditorTools
             var way = main.transform.rotation;
             var king = King.Instance;
             var player = GameObject.FindWithTag("Player").transform;
-            var hand = new[] { "Sword", "Arsenal" }.Select(n => main.transform.Find(n)).Where(t => t != null && t.gameObject.activeSelf).ToArray();
+            var hand = new[] { "Sword", "Arsenal", "Work Hands" }.Select(n => main.transform.Find(n)).Where(t => t != null && t.gameObject.activeSelf).ToArray();
             if (from == "up" || from == "high") // straight up, or half way
             {
                 main.transform.rotation = Quaternion.Euler(from == "up" ? -84 : -42, way.eulerAngles.y, 0);
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
+            else if (from.StartsWith("gate,")) { GateLife.Instance.View(from, main.transform); foreach (var t in hand) t.gameObject.SetActive(false); } // gate,x,height,z,yaw,pitch as seen from the gatehouse
             else if (from == "horse")
             {
                 var horse = UnityEngine.Object.FindObjectsByType<Horse>(FindObjectsInactive.Exclude).OrderBy(h => (h.transform.position - at).sqrMagnitude).First().transform;
                 main.transform.position = horse.position + horse.right * 4.6f + Vector3.up * 1.5f;
                 main.transform.LookAt(horse.position + Vector3.up * 1.2f);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from.StartsWith("cart,")) // from which side of the carriage: cart,180 is from behind
+            {
+                var hull = ProtectTheKing.Cart.Instance.transform;
+                float side = float.Parse(from.Substring(5), CultureInfo.InvariantCulture);
+                Vector3 middle = hull.TransformPoint(new Vector3(Mathf.Sin(side * Mathf.Deg2Rad) * 1.1f, 1, -2.4f));
+                main.transform.position = middle + hull.rotation * Quaternion.Euler(0, side, 0) * Vector3.forward * 3.1f + Vector3.up * 0.7f;
+                main.transform.LookAt(middle);
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
             else if (from.StartsWith("man,")) // the first man of a kind: man,Monk or man,Monk,side

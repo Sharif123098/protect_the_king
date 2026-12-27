@@ -7,7 +7,7 @@ namespace ProtectTheKing
     /// When something gets into the castle, some hold the way and some run to the king. And when the king sets out, everybody goes to his place at the carriage.
     public sealed partial class Guard
     {
-        enum Ease { None, Fire, Seat, Spar, Dummy, Grind, Walk, Watch, Horse, Doze, Chat }
+        enum Ease { None, Fire, Seat, Spar, Dummy, Grind, Walk, Watch, Horse, Doze, Chat, Craft }
 
 
         Ease idle, idleLast;
@@ -85,6 +85,7 @@ namespace ProtectTheKing
             var spots = CastleSpots.Instance;
             if (idle == Ease.Walk) { Round(spots, now); return; }
             if (idle == Ease.Chat) { Chat(now); return; }
+            if (idle == Ease.Craft) { Ply(now); return; } // what only his kind does: Traits.cs
             var spot = spots[nook];
             if (idleStep == 0)
             {
@@ -115,7 +116,7 @@ namespace ProtectTheKing
         {
             var spots = CastleSpots.Instance;
             idleStep = 0;
-            if (spots == null) return;
+            if (spots == null || Craft(now)) return;
             for (int tries = 0; tries < 7; tries++)
             {
                 float r = Random.value;

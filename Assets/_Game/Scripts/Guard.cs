@@ -167,6 +167,7 @@ namespace ProtectTheKing
             if (shotAt > 0 && now >= shotAt) Loose();
             if (reloadAt > 0 && now >= reloadAt) Reload();
             if (lanceAt > 0 && now >= lanceAt) Lance();
+            if (soundAt > 0 && now >= soundAt) Ring();
             if (duty >= Duty.Crossbow) MoreDuty(now);
             if (landsAt > 0)
             {
@@ -249,7 +250,7 @@ namespace ProtectTheKing
             {
                 case Duty.Shield: fights = Ward(king); break;
                 case Duty.Banner: fights = Defend(king.Position, 5.5f, true, 3); break;
-                case Duty.Torch: fights = Defend(Post, 4.5f, true, 3.5f); break;
+                case Duty.Torch: fights = Engage(Post, 4.5f, true, Post); break; // the light first: he strikes only what others leave to him
                 case Duty.Archer:
                 case Duty.Crossbow:
                 case Duty.Alchemist:

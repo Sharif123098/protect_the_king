@@ -134,6 +134,8 @@ namespace ProtectTheKing
         public bool Under { get; set; }
         /// Leaves and moss, or the coat of a soldier.
         internal void Dress(Costume what) { if (what == Costume.None && costume == null) return; (costume ??= new Disguise(skin, head, BoneOf(BodyPart.Chest), Hand)).Wear(what); }
+        /// How big it is, 1: as it was drawn.
+        public float Tall => frame.localScale.y;
         public bool Torch => costume != null && costume.Burns;
         public void Quench() => costume?.Quench();
 

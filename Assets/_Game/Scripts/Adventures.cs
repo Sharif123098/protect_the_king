@@ -146,17 +146,17 @@ namespace ProtectTheKing
         void DrawUp(int count, int from)
         {
             plan.Clear();
-            int first = Mathf.Max(from + 24, Game.Homeward ? 34 : Mathf.RoundToInt(count * 0.064f)), last = Mathf.RoundToInt(count * 0.95f);
+            int some = Mathf.Min(count, 2400), first = Mathf.Max(from + 24, Game.Homeward ? 34 : Mathf.RoundToInt(some * 0.064f)), last = count - Mathf.RoundToInt(some * 0.05f); // on a very long road the ends are no longer than on a long one
             var used = new int[kinds.Length];
+            var lastly = new int[kinds.Length];
+            for (int i = 0; i < lastly.Length; i++) lastly[i] = -9999;
             var fancy = new float[kinds.Length];
             for (int i = 0; i < fancy.Length; i++) fancy[i] = Random.Range(0.45f, 1.55f);
-            // Six to eight, about every six to ten minutes (the column makes some thirty points in one). The first comes early, before anybody thinks that he has seen it all.
-            // A shorter road has fewer, but never less than two.
-            int many = Mathf.Clamp(Mathf.RoundToInt(count / 300f), 2, 8);
-            float at = Random.Range(0.06f, 0.1f);
+            // One about every eight to twelve minutes (the column makes some thirty points in one). The first comes early, before anybody thinks that he has seen it all.
+            // A short road has fewer, but never less than two.
             var big = new List<int>();
-            if (many < 7) for (int i = 0; i < many; i++) big.Add(Mathf.RoundToInt(Mathf.Lerp(0.1f, 0.86f, (i + Random.Range(0.12f, 0.8f)) / many) * count));
-            else for (int i = 0; i < 8 && at < 0.84f; i++) { big.Add(Mathf.RoundToInt(at * count)); at += Random.Range(0.08f, 0.135f); }
+            if (count < 1500) { int many = Mathf.Max(2, Mathf.RoundToInt(count / 300f)); for (int i = 0; i < many; i++) big.Add(Mathf.RoundToInt(Mathf.Lerp(0.1f, 0.86f, (i + Random.Range(0.12f, 0.8f)) / many) * count)); }
+            else for (int at = Random.Range(145, 240); at < count - some * 0.16f; at += Random.Range(230, 370)) big.Add(at);
             foreach (int place in big) if (place > first + 20) Add(Sort.Big, place);
 
             int mark = first + Random.Range(0, 30), stage = Journey.StageOf(count);
@@ -171,7 +171,7 @@ namespace ProtectTheKing
                 if (Mathf.Abs(mark - rest) < 9) mark = rest + 10;
                 Add(meeting ? Sort.Meeting : Sort.Find, mark);
                 meeting = Random.value < (meeting ? 0.22f : 0.62f);
-                mark += Mathf.RoundToInt(Mathf.Lerp(32, 86, Random.value * Random.value * 0.6f + Random.value * 0.4f) * room);
+                mark += Mathf.RoundToInt(Mathf.Lerp(32, 92, Random.value * Random.value * 0.6f + Random.value * 0.4f) * room);
             }
             plan.Sort((a, b) => a.at.CompareTo(b.at));
             // The pieces of the seal that are still missing lie in different parts of what is left of the way.
@@ -194,14 +194,15 @@ namespace ProtectTheKing
                 float most = 0;
                 for (int i = 0; i < kinds.Length; i++)
                 {
-                    if (kinds[i].sort != sort || place / (float)count < kinds[i].from) continue;
-                    int before = plan.Count > 0 && plan[plan.Count - 1].kind.name == kinds[i].name ? 1 : 0;
-                    float worth = kinds[i].likely * fancy[i] / (1 + 2.4f * used[i]) * (before > 0 ? 0.02f : 1) * Random.Range(0.25f, 1);
-                    if (sort == Sort.Big && used[i] > 0) worth *= 0.05f;
+                    if (kinds[i].sort != sort || place < kinds[i].from * some) continue;
+                    // The longer ago the same thing happened, the better. A great moment comes back only when all the others have had their turn.
+                    float ago = place - lastly[i], fresh = sort == Sort.Big ? Mathf.InverseLerp(500, 2200, ago) : Mathf.InverseLerp(40, 330, ago);
+                    float worth = kinds[i].likely * fancy[i] / (1 + 0.5f * used[i]) * Mathf.Lerp(0.01f, 1, fresh * fresh) * Random.Range(0.25f, 1);
                     if (worth > most) { most = worth; pick = i; }
                 }
                 if (pick < 0) return;
                 used[pick]++;
+                lastly[pick] = place;
                 plan.Add(new Slot { at = place, kind = kinds[pick] });
             }
         }
@@ -367,7 +368,7 @@ namespace ProtectTheKing
             if (Story.Plays) { if (helloAt > 0) helloAt = now + 3; return; }
             if (helloAt > 0 && now > helloAt && calm) { helloAt = 0; Hello(); }
             if (Saga.Owed && calm && now > boonAt && now > calmSince + 1.5f && !Controls.Held(Act.Use) && !Busy) OfferBoon();
-            if (Game.Homeward && !Saga.Finale && king.Progress > 0.87f && king.Progress < 0.95f && calm && !Busy) Finale(false);
+            if (Game.Homeward && !Saga.Finale && ToEnd(path, king) < 0.13f && ToEnd(path, king) > 0.05f && calm && !Busy) Finale(false);
 
             for (int i = running.Count - 1; i >= 0; i--)
             {
@@ -384,7 +385,7 @@ namespace ProtectTheKing
             if (Ambushes.Instance != null)
             {
                 foreach (var slot in plan) if (!slot.roomy && slot.kind.sort == Sort.Big && slot.at < king.PathIndex + 80) { slot.roomy = true; Ambushes.Instance.MakeRoom(slot.at - 10, slot.at + 34); }
-                if (Game.Homeward && !endRoomy && king.Progress > 0.83f) { endRoomy = true; int count = RoyalPath.Instance.Count; Ambushes.Instance.MakeRoom((int)(count * 0.862f), (int)(count * 0.9f)); }
+                if (Game.Homeward && !endRoomy && ToEnd(path, king) < 0.17f) { endRoomy = true; int count = path.Count, some = Mathf.Min(count, 2400); Ambushes.Instance.MakeRoom((int)(count - some * 0.138f), (int)(count - some * 0.1f)); }
             }
 
             if (plan.Count == 0) return;
@@ -406,6 +407,9 @@ namespace ProtectTheKing
             else if (!big && next.kind.name != kinds[0].name) { plan.Add(new Slot { at = next.at + 5, kind = kinds[0], holds = next.holds }); plan.Sort((a, b) => a.at.CompareTo(b.at)); } // a chest needs little room
             else if (next.holds) PassOn(king.PathIndex + 30);
         }
+
+        /// How much of the way is left, as a part of a road that is not longer than 2400 points.
+        static float ToEnd(RoyalPath path, King king) => (path.Count - king.PathIndex) / (float)Mathf.Min(path.Count, 2400);
 
         /// The boons that give something all the time.
         void Gifts(float now)
@@ -446,8 +450,9 @@ namespace ProtectTheKing
             AdventureScreen.Tell("A resting place. All wounds are closed.", 3);
             foreach (string line in Saga.Tale()) AdventureScreen.Tell(line);
             AdventureScreen.Aim(Task());
-            Saga.Owed = true;
-            boonAt = Time.time + 9;
+            // Seven or eight boons on each way: on a very long road not every resting place teaches something.
+            int every = RoyalPath.Instance != null && Game.LongNight ? Mathf.Max(1, Mathf.RoundToInt(RoyalPath.Instance.Count / 2200f)) : 1;
+            if (Saga.Rests % every == 0 && Saga.Learned < 25) { Saga.Owed = true; boonAt = Time.time + 9; }
             Saga.Keep();
         }
 
@@ -738,6 +743,7 @@ namespace ProtectTheKing
             if (!can || !Prompts.Offer(words, seconds > 0 ? Done : -1, 1)) { Done = Mathf.Max(0, Done - dt * 0.5f); return false; }
             if (seconds <= 0) return Controls.Down(Act.Use);
             if (!Controls.Held(Act.Use)) { Done = Mathf.Max(0, Done - dt * 0.5f); return false; }
+            WorkHands.ForDeed(what, place, Done);
             Done += dt / seconds;
             if (Done < 1) return false;
             Done = 0;

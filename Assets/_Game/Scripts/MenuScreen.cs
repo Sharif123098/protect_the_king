@@ -36,7 +36,7 @@ namespace ProtectTheKing
         CanvasGroup fade;
         Sprite shade;
         MenuButton goOn, begin, design, night, sound;
-        Text nightWords, speed;
+        Text speed;
         float glide, lift, lit = -1, litFar = -1, seed;
         bool sure;
         int rateBefore;
@@ -100,6 +100,8 @@ namespace ProtectTheKing
         /// For pictures of another shape.
         internal void Again() { lit = -1; Look(0); }
         internal ArmyDesigner Designer => designer;
+        /// For tests: as it would be built now.
+        internal void Rebuild() { DestroyImmediate(screen.gameObject); MenuKit.Drop(shade); goOn = null; Build(); Write(); }
 
         void Look(float dt)
         {
@@ -158,47 +160,58 @@ namespace ProtectTheKing
             dark.rectTransform.anchorMax = new Vector2(0.62f, 1);
             dark.transform.SetAsFirstSibling();
 
-            var corner = new Vector2(0, 1);
-            const float edge = 70, wide = 500, high = 50;
-            MenuKit.Label("Title", root, corner, new Vector2(edge, -58), new Vector2(700, 80), 62, TextAnchor.MiddleLeft, MenuKit.Bone, "Protect the King", true).gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
-            MenuKit.Label("Under the Title", root, corner, new Vector2(edge + 3, -132), new Vector2(700, 30), 18, TextAnchor.MiddleLeft, MenuKit.Dim, "One road, one night, one carriage to bring home");
-            MenuKit.Box("Line", root, corner, new Vector2(edge + 3, -172), new Vector2(230, 2), new Color(MenuKit.Gold.r, MenuKit.Gold.g, MenuKit.Gold.b, 0.6f));
+            // One column, in the middle of the height whatever shape the screen has.
+            const float edge = 64, wide = 512, half = 346;
+            Vector2 corner = new Vector2(0, 1), middleLeft = new Vector2(0, 0.5f);
+            var column = new GameObject("Column", typeof(RectTransform)).GetComponent<RectTransform>();
+            column.SetParent(root, false);
+            column.anchorMin = column.anchorMax = column.pivot = middleLeft;
+            column.anchoredPosition = new Vector2(edge, 0);
+            column.sizeDelta = new Vector2(wide, 708);
+            column.gameObject.AddComponent<MenuEntrance>();
+            MenuKit.Label("Title", column, corner, new Vector2(0, -2), new Vector2(700, 78), 62, TextAnchor.MiddleLeft, MenuKit.Bone, "Protect the King", true).gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
+            MenuKit.Label("Under the Title", column, corner, new Vector2(3, -78), new Vector2(700, 28), 19, TextAnchor.MiddleLeft, new Color(0.74f, 0.75f, 0.76f), "One road, one night, one carriage to bring home");
 
-            float at = -200;
-            MenuButton Next(string words, System.Action act)
+            float at = -130;
+            MenuButton Next(string words, Crest sign, Worth worth, float high, int letters, System.Action act, string under = null)
             {
-                var button = MenuKit.Button(words, root, corner, new Vector2(edge, at), new Vector2(wide, high), 23, act);
-                at -= high + 8;
+                var button = MenuKit.Button(words, column, corner, new Vector2(0, at), new Vector2(wide, high), letters, act).Dress(worth, sign, under);
+                at -= high + 13;
                 return button;
             }
-            Text Beside(MenuButton button, string words) => MenuKit.Label("Beside", button.transform, new Vector2(1, 0.5f), new Vector2(-18, 0), new Vector2(320, high), 14, TextAnchor.MiddleRight, MenuKit.Dim, words);
+            // What matters most comes first, and is golden.
+            bool goes = Game.CanContinue;
+            if (goes) goOn = Next("Continue", Crest.Crown, Worth.Main, 92, 34, () => Leave(Game.Continue), Game.ContinueWords);
+            else begin = Next("New journey", Crest.Crown, Worth.Main, 92, 34, Begin, "An evening in the castle, before the first errand");
+            design = Next("Design the escort", Crest.Shield, Worth.Usual, 76, 27, Design, "");
+            if (goes) begin = Next("New journey", Crest.Banner, Worth.Usual, 62, 24, Begin);
 
-            if (Game.CanContinue) Beside(goOn = Next("Continue", () => Leave(Game.Continue)), Game.ContinueWords);
-            begin = Next("New journey", Begin);
-            design = Next("Design the escort", Design);
-            nightWords = Beside(night = Next("Night", () => { Game.LongNight = !Game.LongNight; Write(); }), "");
-
-            var row = MenuKit.Box("Turning Speed", root, corner, new Vector2(edge, at), new Vector2(wide, high), new Color(0.02f, 0.03f, 0.045f, 0.6f));
-            MenuKit.Label("Words", row.transform, Vector2.one * 0.5f, Vector2.zero, new Vector2(wide - 40, high), 23, TextAnchor.MiddleLeft, MenuKit.Bone, "Turning speed", true);
-            var end = new Vector2(1, 0.5f);
-            MenuKit.Button("-", row.transform, end, new Vector2(-126, 0), new Vector2(46, 40), 24, () => { Phone.Feel(-0.1f); Write(); }, TextAnchor.MiddleCenter);
-            speed = MenuKit.Label("Speed", row.transform, end, new Vector2(-64, 0), new Vector2(56, high), 20, TextAnchor.MiddleCenter, MenuKit.Bone);
-            MenuKit.Button("+", row.transform, end, new Vector2(-12, 0), new Vector2(46, 40), 24, () => { Phone.Feel(0.1f); Write(); }, TextAnchor.MiddleCenter);
-            at -= high + 8;
-
-            sound = Next("Sound", () => { Phone.TurnSound(); Write(); });
-            if (!Application.isMobilePlatform) Next("Quit", Quit);
-            if (Game.BestScore > 0) MenuKit.Label("Best", root, corner, new Vector2(edge + 3, at - 6), new Vector2(wide, 28), 17, TextAnchor.MiddleLeft, MenuKit.Gold, "Best score  " + Game.BestScore, true);
+            at -= 4;
+            MenuKit.Label("Settings", column, corner, new Vector2(3, at), new Vector2(120, 22), 17, TextAnchor.MiddleLeft, MenuKit.Gold, "Settings", true);
+            MenuKit.Box("Line", column, corner, new Vector2(84, at - 11), new Vector2(wide - 84, 1), new Color(MenuKit.Gold.r, MenuKit.Gold.g, MenuKit.Gold.b, 0.45f));
+            at -= 32;
+            const float low = 62, gap = 12, broad = half - gap / 2, slim = wide - half - gap / 2;
+            MenuButton Beside(string words, Crest sign, System.Action act) => MenuKit.Button(words, column, corner, new Vector2(half + gap / 2, at), new Vector2(slim, low), 19, act).Dress(Worth.Small, sign);
+            night = MenuKit.Button("Night", column, corner, new Vector2(0, at), new Vector2(broad, low), 21, () => { Game.LongNight = !Game.LongNight; Write(); }).Dress(Worth.Small, Crest.Moon, "");
+            sound = Beside("Sound", Crest.Horn, () => { Phone.TurnSound(); Write(); });
+            at -= low + gap;
+            bool leaves = !Application.isMobilePlatform;
+            speed = MenuKit.Speed(column, corner, new Vector2(0, at), new Vector2(leaves ? broad : wide, low), 20, Write);
+            if (leaves) Beside("Quit", Crest.Door, Quit);
+            at -= low + gap;
+            if (Game.BestScore > 0) MenuKit.Label("Best", column, corner, new Vector2(3, at + 2), new Vector2(wide, 26), 18, TextAnchor.MiddleLeft, MenuKit.Gold, "Best score  " + Game.BestScore, true);
         }
 
         void Write()
         {
             sure = false;
             begin.Text = "New journey";
+            design.Below = ArmyPlan.Now.Length + " soldiers march with the king";
             night.Text = Game.LongNight ? "Night: long" : "Night: short";
-            nightWords.text = Game.LongNight ? "every stretch of the road, two and a half hours" : "leaves some stretches out, a good hour";
+            night.Below = Game.LongNight ? "every stretch of the road" : "some stretches left out";
             speed.text = MenuKit.Number(Phone.Feeling);
-            sound.Text = Phone.Sound ? "Sound: on" : "Sound: off";
+            sound.Text = Phone.Sound ? "Sound on" : "Sound off";
+            sound.Shows = Phone.Sound ? Crest.Horn : Crest.Mute;
         }
 
         void Leave(System.Action how)

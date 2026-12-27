@@ -77,6 +77,7 @@ namespace ProtectTheKing
             TownThings.Give(things, shines, glow);
             LoadShape.Give(loads);
             Townsman.All.Clear();
+            Townsman.NewDay();
             Present.Clear();
             beasts.Clear();
             int most = 0;
@@ -130,10 +131,11 @@ namespace ProtectTheKing
                     var one = people[next];
                     if (one == null) continue;
                     var go = one.gameObject;
+                    if (one.Asleep && !one.Rises(Time.time)) { Present.Remove(one); continue; }
                     bool was = go.activeSelf, near = one.Acting || Near(one.Position, at, was);
                     if (near == was && Present.Contains(one) == was) continue;
                     if (near) { if (!was) { if (!first) one.Wake(); go.SetActive(true); } if (!Present.Contains(one)) Present.Add(one); }
-                    else { go.SetActive(false); Present.Remove(one); }
+                    else { one.Leave(); go.SetActive(false); Present.Remove(one); }
                 }
                 else
                 {
@@ -208,6 +210,20 @@ namespace ProtectTheKing
                 push += away * 2.6f;
             }
             return Vector3.ClampMagnitude(push, 2.3f);
+        }
+
+        /// A place beside somebody where nobody else stands: rather the one that was wished for, else around him.
+        internal static Vector3 Clear(Vector3 whom, Vector3 wish, Townsman me)
+        {
+            Vector3 way = wish - whom;
+            for (int k = 0; k < 6; k++)
+            {
+                Vector3 place = whom + Quaternion.Euler(0, (k % 2 * 2 - 1) * (k + 1) / 2 * 50, 0) * way;
+                bool free = true;
+                for (int i = 0; i < crowd && free; i++) free = ReferenceEquals(whose[i], me) || Walker.Flat(places[i] - place).sqrMagnitude > 0.7f * 0.7f || Mathf.Abs(places[i].y - place.y) > 2;
+                if (free && NavMesh.SamplePosition(place, out var hit, 0.5f, NavMesh.AllAreas)) return hit.position;
+            }
+            return wish;
         }
 
         internal static bool NearCart(Vector3 place) => Cart.Instance != null && (Cart.Instance.transform.position - place).sqrMagnitude < 90;

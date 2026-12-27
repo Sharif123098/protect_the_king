@@ -83,16 +83,59 @@ namespace ProtectTheKing
 
         internal static MenuButton Button(string words, Transform parent, Vector2 corner, Vector2 at, Vector2 size, int height, Action act, TextAnchor align = TextAnchor.MiddleLeft)
         {
-            var back = Box(words.Length > 0 ? words : "Button", parent, corner, at, size, Night);
+            var back = Plate(words.Length > 0 ? words : "Button", parent, corner, at, size, Night, out var frame);
             back.raycastTarget = true;
+            back.rectTransform.pivot = Vector2.one * 0.5f; // it gives way towards its middle
+            back.rectTransform.anchoredPosition = at + (Vector2.one * 0.5f - corner) * size;
             var button = back.gameObject.AddComponent<MenuButton>();
             button.targetGraphic = back;
             button.transition = Selectable.Transition.None;
-            button.Edge = Box("Edge", back.transform, new Vector2(0, 0.5f), Vector2.zero, new Vector2(3, size.y), Gold);
-            button.Words = Label("Words", back.transform, Vector2.one * 0.5f, Vector2.zero, new Vector2(align == TextAnchor.MiddleLeft ? size.x - 40 : size.x, size.y), height, align, Bone, words, true);
-            button.onClick.AddListener(() => { Sounds.Play(Noise.WoodHit, 0.22f); act(); });
-            button.Paint();
-            return button;
+            button.Frame = frame;
+            button.Words = Label("Words", back.transform, Vector2.one * 0.5f, Vector2.zero, size, height, align, Bone, words, true);
+            button.Words.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.35f);
+            button.onClick.AddListener(() => { Sounds.Play(Noise.WoodHit, 0.2f); if (button.Golden) Sounds.Play(Noise.Chime, 0.16f); act(); });
+            return button.Dress(Worth.Usual);
+        }
+
+        /// A plate in a forged frame, as all buttons and boards have it.
+        internal static Image Plate(string name, Transform parent, Vector2 corner, Vector2 at, Vector2 size, Color colour, out Image frame)
+        {
+            var back = Box(name, parent, corner, at, size, colour, MenuArt.Fill);
+            back.type = Image.Type.Sliced;
+            frame = Framed(back);
+            return back;
+        }
+
+        internal static Image Framed(Image back)
+        {
+            var frame = Sheet("Frame", back.transform, Color.white, MenuArt.Frame);
+            frame.type = Image.Type.Sliced;
+            frame.fillCenter = false;
+            frame.rectTransform.offsetMin = Vector2.one * -MenuArt.Rim;
+            frame.rectTransform.offsetMax = Vector2.one * MenuArt.Rim;
+            return frame;
+        }
+
+        /// A quiet dark board for other things to lie on.
+        internal static Image Board(string name, Transform parent, Vector2 corner, Vector2 at, Vector2 size)
+        {
+            var board = Plate(name, parent, corner, at, size, new Color(0.052f, 0.066f, 0.095f, 0.97f), out var frame);
+            frame.color = new Color(0.62f, 0.59f, 0.54f);
+            return board;
+        }
+
+        /// How fast the view turns, with a button for less and one for more. The answer shows the number.
+        internal static Text Speed(Transform parent, Vector2 corner, Vector2 at, Vector2 size, int height, Action changed)
+        {
+            var row = Board("Turning Speed", parent, corner, at, size);
+            Vector2 start = new Vector2(0, 0.5f), end = new Vector2(1, 0.5f);
+            float icon = Mathf.Round(Mathf.Min(size.y * 0.5f, 34)), one = size.y - 12;
+            Box("Sign", row.transform, start, new Vector2(14, 0), Vector2.one * icon, Gold, MenuArt.Of(Crest.Wheel));
+            Label("Words", row.transform, start, new Vector2(icon + 22, 0), new Vector2(200, size.y), height, TextAnchor.MiddleLeft, Bone, "Turning speed", true);
+            Button("-", row.transform, end, new Vector2(-one - 48, 0), new Vector2(one, one), 28, () => { Phone.Feel(-0.1f); changed(); }, TextAnchor.MiddleCenter).Dress(Worth.Small);
+            var number = Label("Speed", row.transform, end, new Vector2(-one - 6, 0), new Vector2(42, size.y), 21, TextAnchor.MiddleCenter, Bone);
+            Button("+", row.transform, end, new Vector2(-6, 0), new Vector2(one, one), 28, () => { Phone.Feel(0.1f); changed(); }, TextAnchor.MiddleCenter).Dress(Worth.Small);
+            return number;
         }
 
         /// Without this nobody notices mouse, keys and fingers on the buttons.
@@ -124,47 +167,5 @@ namespace ProtectTheKing
         }
 
         internal static string Number(float value) => value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-    }
-
-    /// One entry of a menu. It lights up under the mouse and when the keys have come to it.
-    sealed class MenuButton : Button
-    {
-        internal Text Words;
-        internal Image Edge;
-        internal Color Usual = MenuKit.Bone;
-        /// A golden plate with dark letters, for what the player should see first. Pale: it can be pressed, but is not ready yet.
-        internal bool Golden, Pale;
-        /// Raised: a plate that stands out from a dark panel.
-        internal bool Raised;
-        /// Signs that take the colour of the words.
-        internal Graphic[] Along;
-
-        internal string Text { set { if (Words.text != value) Words.text = value; } }
-        internal void Paint() => DoStateTransition(currentSelectionState, true);
-        internal void Allow(bool may) { if (interactable != may) interactable = may; }
-
-        protected override void DoStateTransition(SelectionState state, bool instant)
-        {
-            if (Words == null || Edge == null || targetGraphic == null) return;
-            bool off = state == SelectionState.Disabled, lit = !off && state != SelectionState.Normal;
-            if (Golden)
-            {
-                Words.color = off ? new Color(0.62f, 0.62f, 0.62f) : Pale ? new Color(0.98f, 0.9f, 0.72f) : MenuKit.Ink;
-                if (Along != null) foreach (var one in Along) one.color = Words.color;
-                Edge.enabled = false;
-                targetGraphic.color = off ? new Color(0.16f, 0.17f, 0.19f, 1) : state == SelectionState.Pressed ? new Color(0.75f, 0.55f, 0.2f) : Pale ? new Color(0.36f, 0.27f, 0.12f) : lit ? new Color(1, 0.84f, 0.48f) : new Color(0.96f, 0.74f, 0.32f);
-                return;
-            }
-            Words.color = off ? new Color(0.4f, 0.41f, 0.43f, 0.7f) : lit ? MenuKit.Gold : Usual;
-            Edge.enabled = lit;
-            targetGraphic.color = state == SelectionState.Pressed ? new Color(0.2f, 0.15f, 0.07f, 0.95f) : lit ? new Color(0.1f, 0.085f, 0.06f, 0.88f) : Raised ? new Color(0.17f, 0.205f, 0.265f, off ? 0.3f : 1) : new Color(0.02f, 0.03f, 0.045f, off ? 0.35f : 0.6f);
-        }
-
-        /// Mouse and keys share one light.
-        public override void OnPointerEnter(PointerEventData eventData)
-        {
-            base.OnPointerEnter(eventData);
-            if (interactable && !Controls.Touch) Select();
-        }
     }
 }

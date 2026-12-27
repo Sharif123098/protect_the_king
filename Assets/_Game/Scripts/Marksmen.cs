@@ -28,6 +28,7 @@ namespace ProtectTheKing
             if (Marksman) return Snipe(centre, reach + 8, onlyScary, stand);
             if (rides) return Charge(centre, reach + 7, onlyScary);
             if (Serves) return Defend(Position, 0, true, 2.8f);
+            if (duty == Duty.Torch) return Guarded() && !Plain ? Defend(Position, 0, true, 2.4f) : Defend(centre, Mathf.Min(reach, 6), onlyScary, 3.5f);
             return Defend(centre, reach, onlyScary);
         }
 
@@ -44,6 +45,7 @@ namespace ProtectTheKing
             Vector3 way = Walker.Flat(mark.Position - Position);
             if (holdFireUntil < alarmBegan) holdFireUntil = alarmBegan + Random.Range(2.5f, 6.5f); // aims with care, and leaves the first blow to the commander
             Say(now < nextShot && duty != Duty.Archer && shotAt <= 0 ? "Loading" : "Shooting");
+            if ((duty == Duty.Gunner || duty == Duty.Crossbow) && shotAt <= 0 && now < nextShot - 0.7f) { lowFrom = now; lowUntil = now + 0.3f; } // loads on his knee, behind the others
             float away = Walker.Flat(stand - Position).magnitude;
             if (shotAt <= 0 && away > (resting ? 2.2f : 0.8f)) { resting = false; walker.Strafes = away < 4; Go(stand, Mathf.Clamp(1.5f + away * 0.5f, 1.8f, Run), 0.5f); walker.Face(way); return true; }
             resting = true;
@@ -126,7 +128,9 @@ namespace ProtectTheKing
             for (int i = 0; i < 6; i++)
             {
                 Vector3 there = Quaternion.Euler(0, Random.Range(-125f, 125f), 0) * way, at = Cart.Outside(far ? WalkOut(post, there, Random.Range(0.3f, 4), false) : WalkOut(AtHull(king, there, 0.8f), there, Random.Range(0.3f, 5.5f), false), 0.8f);
-                float worth = Walker.Flat(at - Position).magnitude * 0.3f + Mathf.Abs(Walker.Flat(at - DangerPlace).magnitude - 12) * 0.25f + (Volley.Clear(at, DangerPlace, this) ? 0 : 3) + (CartBetween(at, DangerPlace) ? 6 : 0) + Mathf.Max(0, Walker.Flat(at - post).magnitude - 4) * 1.2f; // not far from his post
+                float worth = Walker.Flat(at - Position).magnitude * 0.3f + Mathf.Abs(Walker.Flat(at - DangerPlace).magnitude - 12) * 0.25f + (Volley.Clear(at, DangerPlace, this) ? 0 : 3) + (CartBetween(at, DangerPlace) ? 6 : 0) + Mathf.Max(0, Walker.Flat(at - post).magnitude - 4) * 1.2f // not far from his post
+                    - Mathf.Clamp(at.y - king.Position.y, -1, 2) * 1.6f; // rather from above
+                foreach (var g in All) if (!g.Marksman && !g.Serves && g.opponent != null && Walker.Flat(at - DangerPlace).sqrMagnitude < Walker.Flat(g.Position - DangerPlace).sqrMagnitude) { worth += 2; break; } // and behind those who fight
                 foreach (var g in All) if (g != this && g.Marksman) worth += Mathf.Max(0, 4.5f - Walker.Flat((now < g.vantageUntil ? g.vantage : g.Position) - at).magnitude) * 1.5f;
                 if (worth < least) { least = worth; best = at; }
             }
@@ -140,17 +144,8 @@ namespace ProtectTheKing
         void MarchArmed(King king) => Stay(king, Placed(king, 2.3f), king.Velocity.magnitude, 1.7f, "Watching");
 
         /// The axemen push a cart that is stuck, or whoever else is strong enough if there are none.
-        bool Pushes => !rides && place < 4 && duty == (many[(int)Duty.Axeman] > 0 ? Duty.Axeman : many[(int)Duty.Outer] > 0 ? Duty.Outer : many[(int)Duty.Gunner] > 0 ? Duty.Gunner : Duty.Archer);
-
-        /// Both hands against the back of the cart.
-        void Push(King king)
-        {
-            Vector3 slot = Cart.Outside(king.Beside((place % 2 == 0 ? -1 : 1) * (place < 2 ? 0.6f : CartSide(king) + 0.5f), place < 2 ? -CartRear(king) - 0.65f : -1.8f), 0.65f);
-            Keep(slot, king.Heading, 0, king.Heading, Run, 0.3f, "Pushing the cart");
-            if (figure == null || Walker.Flat(slot - Position).sqrMagnitude > 0.5f || Time.time < nextWord) return;
-            nextWord = Time.time + Random.Range(1.5f, 2.6f);
-            figure.Play(Gesture.Block);
-        }
+        bool Pushes => Cart.Instance.PlaceOf(this) >= 0;
+        void Push(King king) => Heave(Cart.Instance); // see GuardWork
 
         /// The axeman walks heavily, and wanders more than others about his home.
         void MarchHeavy(King king) => Stay(king, Placed(king, 2.1f), king.Velocity.magnitude, 1.7f, "Guarding");
@@ -285,8 +280,10 @@ namespace ProtectTheKing
             else if (home.y < rear + 2) along = Mathf.Min(rear, along);
             else if (RoomAt(king, 0, home.x) < side) along = home.y > 0 ? Mathf.Max(front, along) : Mathf.Min(rear, along);
             else { along = Mathf.Clamp(along, rear, front); across = home.x < 0 ? Mathf.Min(across, -side) : Mathf.Max(across, side); }
+            bool canters = speed > 0.5f && free > 0.4f && Random.value < 0.25f; // a short canter ahead, and back again
+            if (canters) { along = home.y > front - 2 ? Mathf.Max(along, home.y) + Random.Range(3f, 6f) : along; habits[(int)duty]++; }
             patrol = new Vector2(Fit(king, across, along), along);
-            pace = Random.Range(2.6f, 4.6f);
+            pace = canters ? Random.Range(4.8f, 5.6f) : Random.Range(2.6f, 4.6f);
             phase = Phase.Going;
             begunAt = now;
             giveUpAt = now + 14;

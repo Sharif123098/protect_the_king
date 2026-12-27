@@ -54,6 +54,8 @@ namespace ProtectTheKing.EditorTools
             var heap = Prop("Baggage", Free(cart - beside * 7 - ahead * 9, 5, 2, out var goods) ? goods : Beside(stop - 6, 8), 0.8f, Baggage, false, cart);
             if (heap != null) for (int i = 0; i < 3; i++) Spot(Nook.Load, heap.position + Quaternion.Euler(0, -50 + i * 50, 0) * Toward(heap.position, cart) * 1.45f, 0.6f, heap.position, 0.7f);
 
+            Workshops(stop, last);
+
             foreach (var fire in Modules("Castle_FirePillar"))
             {
                 float turn = Random.Range(0f, 360f);
@@ -188,25 +190,13 @@ namespace ProtectTheKing.EditorTools
             Evening += many.ToString();
         }
 
-        /// Those who are out in the evening: the priest, bakers and maids between kitchen, stores and hall, the lamplighter on his round.
+        /// Those who are out in the evening: the priest at the chapel, the lamplighter on his round, the mason at the gap. Bakery, kitchen and laundry are in TownWork.cs.
         static void MorePeople(int stop, int gate, int last)
         {
             Vector3 Before_(Transform house, float far, Vector3 otherwise) => house != null ? house.position + Toward(house.position, Nearest(house.position)) * far : otherwise;
             var chapel = Module("Castle_Chapel");
             Vector3 porch = Before_(chapel, 7, Beside(stop - 4, 9));
             Person("Priest", Role.Elder, Trade.Pray, Held.None, -1, new[] { porch, porch + Toward(porch, anchor) * 4, Beside(stop - 3, -9) }, new[] { chapel != null ? chapel.position : anchor, anchor, anchor }, 3, FigureBody.Own + 1);
-            var pot = group.Find("Cauldron");
-            Vector3 kitchen = pot != null ? pot.position : Beside(stop - 22, 7.5f), hall = Before_(Module("Castle_GreatHall"), 6, Beside(stop + 5, 7)), stores = Before_(Module("Castle_Stores"), 5, Beside(stop - 30, 8));
-            void Fetch(string name, Role role, int variant, Held what, Vector3 from, Vector3 to)
-            {
-                if (!Free(from, 4.5f, 0.7f, out var a) || !Free(to, 6, 0.7f, out var b)) { missing.Add(name); return; }
-                Make(name, role, variant, Trade.Carry, what, -1, new List<Vector3> { a, b }, new List<Vector3> { a + Toward(anchor, a), b + Toward(anchor, b) });
-            }
-            Fetch("Baker", Role.Worker, 4, Held.Bread, stores, kitchen + Vector3.right * 1.6f);
-            Fetch("Kitchen maid", Role.Villager, 3, Held.Basket, kitchen + Vector3.forward * 1.8f, hall);
-            Fetch("Scullion", Role.Child, 1, Held.Basket, kitchen - Vector3.forward * 1.8f, hall + Vector3.right * 1.5f);
-            Vector3 well = Well(anchor);
-            Person("Laundress", Role.Peasant, Trade.Stroll, Held.Basket, -1, new[] { well + Toward(well, anchor) * 2.6f, Door(well), Around(well, 9) }, new[] { well, well, well }, 3, 1);
             var way = new List<Vector3>();
             for (int i = gate + 12; i < stop + 6; i += 9) way.Add(Beside(i, i % 2 == 0 ? 5.5f : -5.5f));
             Person("Lamplighter", Role.Worker, Trade.Stroll, Held.Lantern, -1, way.ToArray(), way.Select(p => p + Toward(Nearest(p), p) * 4).ToArray(), 3, 1);

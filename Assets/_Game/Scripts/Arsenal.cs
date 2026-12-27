@@ -29,6 +29,8 @@ namespace ProtectTheKing
         public float Loaded { get; private set; } = 1;
         /// 0 to 1: how far the bow is drawn.
         public float Drawn => draw;
+        /// Both hands are needed for something else: see WorkHands.
+        public bool Aside { get; set; }
         /// An enemy who sees him now has reason to duck.
         public bool Threatens => Weapon == Weapon.Bow ? draw > 0.35f : Weapon == Weapon.Gun && Loaded >= 1 && aim > 0.4f;
 
@@ -131,7 +133,7 @@ namespace ProtectTheKing
         {
             bool wheel = commander != null && commander.WheelOpen, closed = wheel || wheelBefore;
             wheelBefore = wheel;
-            if (closed || !Able || Time.timeScale == 0) { drawing = byCode = false; return; }
+            if (closed || !Able || Aside || Time.timeScale == 0) { drawing = byCode = false; return; }
             scroll += Input.mouseScrollDelta.y;
             if (Mathf.Abs(scroll) >= 0.9f) { Take((Weapon)(((int)Weapon + (scroll > 0 ? 2 : 1)) % 3)); scroll = 0; }
             if (Controls.Down(Act.Swap)) Take((Weapon)(((int)Weapon + 1) % 3));
@@ -207,7 +209,7 @@ namespace ProtectTheKing
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0) return;
             Restock(Time.deltaTime);
-            bool down = !Able || wheelBefore, sword = held == Weapon.Sword;
+            bool down = !Able || wheelBefore || Aside, sword = held == Weapon.Sword;
             shown = Mathf.MoveTowards(shown, held == Weapon && !down ? 1 : 0, dt / SwapTime);
             if (held != Weapon && shown <= 0)
             {

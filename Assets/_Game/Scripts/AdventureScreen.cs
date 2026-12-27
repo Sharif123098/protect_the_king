@@ -118,7 +118,7 @@ namespace ProtectTheKing
             toldBack = back.rectTransform;
             toldFade = back.gameObject.AddComponent<CanvasGroup>();
             told = Label("Words", back.transform, middle, Vector2.zero, new Vector2(820, 70), 23, Bone, serif);
-            var goal = Box("Aim", tale.transform, top, new Vector2(0, -100), new Vector2(520, 26), None);
+            var goal = Box("Aim", tale.transform, top, new Vector2(0, -110), new Vector2(520, 26), None);
             aimFade = goal.gameObject.AddComponent<CanvasGroup>();
             aim = Label("Words", goal.transform, middle, Vector2.zero, new Vector2(520, 26), 16, Gold, plain);
             toldFade.alpha = aimFade.alpha = 0;

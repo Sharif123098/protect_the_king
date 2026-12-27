@@ -43,9 +43,9 @@ namespace ProtectTheKing
         enum Omen { Twig, Astray, Flutter, Eyes, Whisper, Groan, Figure }
         const int Omens = 7;
 
-        /// Who comes together. Pack: beasts. Behind: beasts, from behind. Graves, Bodies, Horde, Siege, Stragglers: the dead. Runner: one alone, very fast. Shield: the dead in front, a stalker behind their backs. Mourner: a wraith and the dead. Branch: one on a bough over the road. Burrow: one that runs through the earth. Falselight: one that carries a torch like a soldier.
-        public enum Sort { Pack, Behind, Stalker, Trees, Wraith, StalkerPack, TreePack, Graves, Bodies, Horde, Siege, Stragglers, Runner, Shield, Mourner, Branch, Burrow, Falselight }
-        const int Sorts = 18;
+        /// Who comes together. Pack: beasts. Behind: beasts, from behind. Graves, Bodies, Horde, Siege, Stragglers: the dead. Runner: one alone, very fast. Shield: the dead in front, a stalker behind their backs. Mourner: a wraith and the dead. Branch: one on a bough over the road. Burrow: one that runs through the earth. Falselight: one that carries a torch like a soldier. Hanged: dead men on a bough. Thief: one that wants a torch.
+        public enum Sort { Pack, Behind, Stalker, Trees, Wraith, StalkerPack, TreePack, Graves, Bodies, Horde, Siege, Stragglers, Runner, Shield, Mourner, Branch, Hanged, Burrow, Falselight, Thief }
+        const int Sorts = 20;
 
         /// Strike: sets out when the king comes near. Watch: lets him pass, if nobody disturbs it. Follow: comes after him when he has passed. Roam: wanders along the road.
         public enum Temper { Strike, Watch, Follow, Roam }
@@ -157,7 +157,7 @@ namespace ProtectTheKing
             float least = reach * reach;
             foreach (var one in Instance.lairs)
             {
-                if (one.Found || one.Cleared || one.Passed || one.Roused || one.Sort > Sort.Branch) continue; // nobody reports what he takes for a friend, or what lies under the earth
+                if (one.Found || one.Cleared || one.Passed || one.Roused || one.Sort > Sort.Hanged) continue; // nobody reports what he takes for a friend, or what lies under the earth
                 float away = Walker.Flat(one.Place - place).sqrMagnitude;
                 if (away < least) { least = away; best = one; }
             }
@@ -313,7 +313,8 @@ namespace ProtectTheKing
                 case Sort.Stalker: case Sort.StalkerPack: return 1;
                 case Sort.Trees: case Sort.TreePack: return 2;
                 case Sort.Wraith: case Sort.Mourner: return 3;
-                case Sort.Branch: case Sort.Burrow: case Sort.Falselight: return 5;
+                case Sort.Branch: case Sort.Hanged: return 5;
+                case Sort.Burrow: case Sort.Falselight: case Sort.Thief: return 6;
                 default: return 4;
             }
         }
@@ -336,6 +337,8 @@ namespace ProtectTheKing
                 case Sort.Mourner: return power > 0.4f ? 1.6f : 0;
                 case Sort.Siege: return Mathf.Max(0, power - 0.42f) * 4.5f;
                 case Sort.Branch: return power > 0.04f ? 2.3f : 0.8f;
+                case Sort.Hanged: return power > 0.08f ? 1.5f : 0;
+                case Sort.Thief: return power > 0.05f ? 1.5f : 0;
                 case Sort.Burrow: return power > 0.06f ? 1.9f : 0;
                 case Sort.Falselight: return power > 0.1f ? 1.7f : 0;
                 default: return Mathf.Max(0, power - 0.4f) * 3.5f;
@@ -364,6 +367,8 @@ namespace ProtectTheKing
                 case Sort.Runner: it.zombies = power > 0.6f ? 2 : 1; break;
                 case Sort.Shield: it.zombies = Mathf.Clamp(dead - 2, 3, 6); it.stalkers = 1; break;
                 case Sort.Branch: it.crawlers = 1 + (power > 0.3f ? Random.Range(0, 3) : 0); break;
+                case Sort.Hanged: it.zombies = 2; break;
+                case Sort.Thief: it.crawlers = 1 + (power > 0.25f ? Random.Range(1, 3) : 0); break;
                 case Sort.Burrow: it.zombies = power > 0.55f && Random.value < 0.5f ? 2 : 1; it.hiding = Hiding.Grave; break;
                 case Sort.Falselight: it.zombies = Random.Range(2, power > 0.5f ? 5 : 4); it.hiding = Hiding.Grave; break;
                 default: it.wraiths = 1; it.zombies = Mathf.Min(dead, 6); it.hiding = Random.value < 0.5f ? Hiding.Grave : Hiding.Camp; break;
@@ -563,6 +568,7 @@ namespace ProtectTheKing
             sight = Mathf.Min(FogWeather.DistanceAt(RenderSettings.fogDensity), 60);
             var king = King.Instance;
             var path = RoyalPath.Instance;
+            if (dark.Count > 0) Brighten(now);
             if (king == null || path == null || path.Count < 2) return;
             // Later on the way they are stronger, and against a full escort more so than against its remains.
             float escort = Mathf.InverseLerp(6, 25, Guard.All.Count);
@@ -625,7 +631,7 @@ namespace ProtectTheKing
             {
                 it.Roused = it.Band.sprung;
                 if (it.Moving) Wander(path, it);
-                if (it.Sort == Sort.Branch && !it.Found) Glimpse(it);
+                if ((it.Sort == Sort.Branch || it.Sort == Sort.Hanged) && !it.Found) Glimpse(it);
                 if (!it.Found && away < 24 && !Tricky(it.Sort))
                     foreach (var c in it.dwellers) if (c.Lives && Walker.Flat(c.Position - friend).sqrMagnitude < 484 && InView(c.Position, 0.7f)) { Spot(it, c); break; }
                 bool sets = !Tricky(it.Sort) && it.Temper == Temper.Strike || it.Temper == Temper.Roam ? gap < it.reach || ahead < 2 && gap < Mathf.Abs(it.Off) + 8 : it.Temper == Temper.Follow && ahead < -9;

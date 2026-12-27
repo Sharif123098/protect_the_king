@@ -103,15 +103,12 @@ namespace ProtectTheKing
             card = sheet.gameObject;
             var middle = Vector2.one * 0.5f;
             Vector2 top = new Vector2(0.5f, 1), low = new Vector2(0.5f, 0);
-            var box = MenuKit.Box("Card", sheet.transform, middle, new Vector2(0, -70), new Vector2(620, 288), new Color(0.045f, 0.056f, 0.075f, 1)).transform;
-            MenuKit.Box("Line", box, top, Vector2.zero, new Vector2(620, 4), MenuKit.Gold);
+            var box = MenuKit.Board("Card", sheet.transform, middle, new Vector2(0, -70), new Vector2(620, 288)).transform;
             var frame = MenuKit.Box("Frame", box, top, new Vector2(0, 226), new Vector2(162, 222), new Color(0.3f, 0.35f, 0.43f, 1));
             cardFace = MenuKit.Sheet("Picture", frame.transform, Color.white);
             cardTitle = MenuKit.Label("Title", box, top, new Vector2(0, -20), new Vector2(590, 50), 36, TextAnchor.MiddleCenter, MenuKit.Gold, "", true);
             cardWords = MenuKit.Label("Words", box, top, new Vector2(0, -82), new Vector2(560, 100), 21, TextAnchor.UpperCenter, Clear, "", false, true);
-            var thanks = MenuKit.Button("Welcome!", box, low, new Vector2(0, 22), new Vector2(300, 74), 27, Thank, TextAnchor.MiddleCenter);
-            thanks.Golden = true;
-            thanks.Paint();
+            MenuKit.Button("Welcome!", box, low, new Vector2(0, 22), new Vector2(300, 74), 27, Thank, TextAnchor.MiddleCenter).Dress(Worth.Main);
             joy = new Material(lines) { name = "Joy", renderQueue = lines.renderQueue + 1 };
             Color warm = new Color(1, 0.8f, 0.42f);
             halo = Sign("Welcome", new MenuShape().Band(0, 0.82f, Thin(warm, 0.5f), Thin(warm, 0.08f), 48).Band(0.82f, 0.94f, Thin(warm, 0.3f), Thin(warm, 1), 48).Band(0.94f, 1.1f, Thin(warm, 0.8f), Thin(warm, 0), 48).Finish("Welcome"), 0.09f, 5);

@@ -124,8 +124,8 @@ namespace ProtectTheKing
             fade = canvas.gameObject.AddComponent<CanvasGroup>();
             Vector2 middle = Vector2.one * 0.5f;
             film = FilmButton.Make(root, middle, new Vector2(0, -112), new Vector2(560, 80), 27, kings ? "WATCH AD - THE KING LIVES" : "WATCH AD - GET UP AGAIN", "", Why, Earned);
-            again = MenuKit.Button("Restart", root, middle, new Vector2(0, -204), new Vector2(560, 62), 24, Restart, TextAnchor.MiddleCenter);
-            menu = MenuKit.Button("To the menu", root, middle, new Vector2(0, -278), new Vector2(560, 48), 19, ToMenu, TextAnchor.MiddleCenter);
+            again = MenuKit.Button("Restart", root, middle, new Vector2(0, -204), new Vector2(560, 62), 24, Restart, TextAnchor.MiddleCenter).Dress(Worth.Usual, Crest.Again);
+            menu = MenuKit.Button("To the menu", root, middle, new Vector2(0, -278), new Vector2(560, 54), 21, ToMenu, TextAnchor.MiddleCenter).Dress(Worth.Small, Crest.Tower);
         }
     }
 }

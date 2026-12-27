@@ -143,7 +143,7 @@ namespace ProtectTheKing
             Pick(-1);
             Muster(false);
             Again();
-            Tell(ready.Words + (all ? "" : " Whom you have not unlocked yet is replaced."));
+            Tell(ready.Words + (all ? "" : " Locked men are replaced."));
         }
 
         /// Gives every place of the plan its man, as the world will do it: the first of a kind gets the first place of his kind.

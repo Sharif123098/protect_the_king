@@ -68,7 +68,11 @@ namespace ProtectTheKing.EditorTools
                 case "aim": Aims.Only = part.Length > 1 ? (Quarry)System.Enum.Parse(typeof(Quarry), part[1]) : (Quarry?)null; return "all want " + (Aims.Only?.ToString() ?? "whom they like");
                 case "gaze": var shown = Creature.All.Where(c => c.Lives && (c.Trick != null || c.State == CreatureState.Attacking)).OrderBy(c => c.Trick != null ? 0 : 1).ThenBy(c => (c.Position - Player.position).sqrMagnitude).FirstOrDefault(); if (shown == null) return "nobody"; Aim(shown.Position + Vector3.up * 0.7f); return "looks at " + shown.Kind + " " + (shown.Trick ?? shown.State.ToString()) + ", " + F(Vector3.Distance(shown.Position, Player.position)) + " m";
                 case "jump": var high = Creature.All.FirstOrDefault(c => c.Trick == "Perch"); if (high == null) return "nobody up there"; typeof(Creature).GetMethod("Jump", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(high, new object[] { Cart.Instance, Vector3.zero }); return "lets go";
-                case "leap": EditorApplication.update -= Leap; EditorApplication.update += Leap; leapAt = 0; return "waits for the leap";
+                case "snap": // snap,stage,seconds after it began,metres
+                    waits.Add(new Wait { stage = part[1], delay = float.Parse(part[2], CultureInfo.InvariantCulture), away = float.Parse(part[3], CultureInfo.InvariantCulture) });
+                    EditorApplication.update -= Watch; EditorApplication.update += Watch;
+                    return "waits for " + part[1];
+                case "drop": waits.Clear(); Time.timeScale = 1; return "waits no more";
                 case "sweep": int swept = 0; foreach (var c in Creature.All.ToArray()) if (c.Lives && (c.Trick != null || c.State != CreatureState.Hidden)) { c.Threat.TakeHit(99999, c.Position + Vector3.forward); swept++; } return "swept away " + swept;
                 case "tricks": return "tricks: " + string.Join("; ", Creature.All.Where(c => c.Trick != null).Select(c => c.Kind + " " + c.Trick + " at " + F(Vector3.Distance(c.Position, Player.position)) + " m, king " + F(Walker.Flat(c.Position - King.Instance.Position).magnitude) + " m, hp " + F(c.Threat.Health)));
                 case "beside": // beside,metres,degrees from the road ahead: stands near the one that does a trick and looks at it
@@ -123,30 +127,47 @@ namespace ProtectTheKing.EditorTools
             typeof(PlayerMovement).GetField("look", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(Player.GetComponent<PlayerMovement>(), -Mathf.Atan2(to.y, Walker.Flat(to).magnitude) * Mathf.Rad2Deg);
         }
 
-        static double leapAt;
-        static int leapShots;
+        sealed class Wait { public string stage; public float delay, away, since = -1; public Creature who; public int frames; }
+        static readonly List<Wait> waits = new List<Wait>();
 
-        /// Stands before the carriage when the one on the bough lets go, and takes three pictures of its way down, slowly.
-        static void Leap()
+        /// Takes a picture as soon as one of them is at a stage of its trick, from where nothing stands before it. Time nearly stops for it.
+        static void Watch()
         {
-            if (!Application.isPlaying || Cart.Instance == null) { EditorApplication.update -= Leap; return; }
-            var one = Creature.All.FirstOrDefault(c => c.Trick == "Perch" || c.Trick == "Leap" || c.Trick == "Roof" && leapAt > 0);
-            if (one == null) { if (leapAt > 0) { Time.timeScale = 1; EditorApplication.update -= Leap; } return; }
-            var cart = Cart.Instance.transform;
-            if (leapAt == 0)
+            if (!Application.isPlaying || King.Instance == null || waits.Count == 0) { EditorApplication.update -= Watch; waits.Clear(); return; }
+            var it = waits[0];
+            if (it.who == null)
             {
-                if (one.Trick == "Perch" && Walker.Flat(one.Position - cart.position).magnitude > 3) return;
-                leapAt = Time.time; leapShots = 0; Time.timeScale = 0.1f;
-                Place(cart.position + cart.forward * 7.5f + cart.right * 4.5f, cart.position + Vector3.up * 3.6f);
+                it.who = Creature.All.FirstOrDefault(c => c.Trick == it.stage || it.stage == "Dead" && c.State == CreatureState.Dead);
+                if (it.who == null) return;
+                it.since = Time.time;
             }
-            Aim(Vector3.Lerp(one.Position, cart.position + Vector3.up * 3, 0.5f));
-            float t = one.Trick == "Perch" ? -1 : one.Trick == "Leap" ? 0.3f : 0.9f;
-            if (t < 0 || leapShots == 0 && Walker.Flat(one.Position - cart.position).magnitude > 8) return;
-            if (leapShots == 0 && one.Trick == "Leap" && one.Position.y - cart.position.y < 5) Take(1);
-            else if (leapShots == 1 && one.Trick == "Roof") { Take(2); leapAt = Time.time; }
-            else if (leapShots == 2 && Time.time > leapAt + 0.5) { Take(3); Time.timeScale = 1; EditorApplication.update -= Leap; }
+            if (Time.time < it.since + it.delay) return;
+            if (it.frames == 0) { Time.timeScale = 0.02f; Debug.Log("snap " + it.stage + (View(it.who, it.away) ? "" : ", no clear view")); }
+            if (++it.frames < 6) return;
+            typeof(PlayTest).GetMethod("Shoot", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { "me" });
+            Time.timeScale = 1;
+            waits.RemoveAt(0);
+        }
 
-            void Take(int n) { leapShots = n; typeof(PlayTest).GetMethod("Shoot", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { "me" }); }
+        /// Stands round it where he sees it, best with the king's carriage behind it.
+        static bool View(Creature who, float away)
+        {
+            Vector3 spot = who.Position + Vector3.up * (who.Trick == "Ridge" ? 0.4f : who.Trick == "Hang" ? 0.9f : 0.7f), best = default;
+            float most = -1;
+            for (int i = 0; i < 48; i++)
+            {
+                Vector3 way = Quaternion.Euler(0, i * 7.5f, 0) * Vector3.forward;
+                if (!Creature.OnGround(who.Position + way * (away * (i % 2 == 0 ? 1 : 0.8f)) + Vector3.down * (who.Trick == "Perch" || who.Trick == "Leap" ? 5 : who.Trick == "Roof" || who.Trick == "Hang" ? 3 : 0), 2, out var ground)) continue;
+                Vector3 eye = ground + Vector3.up * 1.75f;
+                bool clear = true;
+                for (int k = -1; k <= 1 && clear; k++) clear = !Physics.SphereCast(eye, 0.25f, spot + Vector3.Cross(Vector3.up, way) * (k * 0.8f) - eye, out _, (spot - eye).magnitude - 0.9f, 1, QueryTriggerInteraction.Ignore);
+                if (!clear) continue;
+                float men = Life.Nearest(eye - Vector3.up * 1.7f, 1.2f) == null ? 1 : 0, worth = 1 + men + Mathf.Max(0, Vector3.Dot(-way, Walker.Flat(King.Instance.Position - who.Position).normalized)) + (Cart.Gap(ground) > 1 ? 1 : 0);
+                if (worth > most) { most = worth; best = ground; }
+            }
+            if (most < 0) { Aim(spot); return false; }
+            Place(best, spot);
+            return true;
         }
 
         static void Frame()

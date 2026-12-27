@@ -8,15 +8,17 @@ namespace ProtectTheKing
         // Of the people in castle and village. King and queen know them too.
         Bow, Give, Take, Feed, Clap, Talk, Hammer, Sweep, Stir, Chop, Carry, Weep, Pray, Homage, Cower, WarmHands, CrossArms, Sow, Fork, Tend,
         // Of the alchemist and the monk.
-        Throw, Bless }
+        Throw, Bless,
+        // Takes a bite of what he has in his right hand.
+        Eat }
     public enum Stance { Easy, Wary, Crouched }
     public enum Role { King, Guard, Enemy, Dummy, Coachman, Queen, Lady, Worker, Villager, Peasant, Healer, Elder, Child, Patient }
     /// What somebody carries in his right hand.
-    public enum Held { None, Bottle, Basket, Broom, Hammer, Bucket, Sack, Bread, Lantern, Pitchfork, Axe, Ladle, Crate, Staff, Rod }
+    public enum Held { None, Bottle, Basket, Broom, Hammer, Bucket, Sack, Bread, Lantern, Pitchfork, Axe, Ladle, Crate, Staff, Rod, Spade, Pick, Saw }
 
     /// The visible body of a character. FigureBody draws it, FigureMotion moves it; others only talk to this class.
     [DefaultExecutionOrder(70)] // after everybody has walked, and after cart and horses
-    public sealed class Figure : MonoBehaviour
+    public sealed partial class Figure : MonoBehaviour
     {
         const float FarAway = 60, HalfRate = 25, Rough = 11; // metres from the eye
 
@@ -130,10 +132,10 @@ namespace ProtectTheKing
         public void Beat() { Ready(); if (motion != null) motion.Beat(); }
 
         /// Goes on with a gesture until Rest, also after others that come between. For work such as Hammer, Sweep, Talk or Weep.
-        public void Work(Gesture gesture) { work = (int)gesture; Ready(); if (motion != null) motion.Loop(work); }
+        public void Work(Gesture gesture) { EndLabour(); work = (int)gesture; Ready(); if (motion != null) motion.Loop(work); }
 
         /// Ends what Work began.
-        public void Rest() { work = -1; if (motion != null) motion.Loop(-1); }
+        public void Rest() { EndLabour(); work = -1; if (motion != null) motion.Loop(-1); }
 
         /// How many blows, strokes or stirs his work has done so far, for its sounds.
         public int Strokes => motion == null ? 0 : motion.Strokes;
@@ -183,6 +185,7 @@ namespace ProtectTheKing
                 case Gesture.Homage: return 0.8f;
                 case Gesture.Throw: return 0.62f; // the flask leaves his hand
                 case Gesture.Bless: return 0.8f;
+                case Gesture.Eat: return 0.85f; // the bite
                 default: return 0.35f;
             }
         }
@@ -217,6 +220,7 @@ namespace ProtectTheKing
                 case Gesture.Hammer: case Gesture.Sweep: case Gesture.Stir: case Gesture.Chop: case Gesture.Carry: case Gesture.Fork: return 6;
                 case Gesture.Weep: case Gesture.Pray: case Gesture.Cower: case Gesture.WarmHands: case Gesture.CrossArms: case Gesture.Tend: return 5;
                 case Gesture.Sow: return 3;
+                case Gesture.Eat: return 2.6f;
                 case Gesture.Throw: return 1.45f;
                 case Gesture.Bless: return 3.2f;
                 default: return 3; // RaiseLight
@@ -254,6 +258,7 @@ namespace ProtectTheKing
             if (sits) motion.Sit(seat, astride, Back);
             if (work >= 0) motion.Loop(work);
             motion.Hold(thing, holds);
+            if (labour != Labour.None) motion.Toils(labour, workThing, workLeft, workRight, workEffort, workBeat);
             life = GetComponent<Life>();
         }
 
@@ -389,7 +394,7 @@ namespace ProtectTheKing
                 if (Application.isPlaying) Destroy(old); else DestroyImmediate(old);
             }
             motion = null;
-            thing = null; holds = Held.None; work = -1;
+            thing = null; holds = Held.None; work = -1; labour = Labour.None;
             bones = null; flame = null; skin = null; ring = null; rough = false;
             frame = new GameObject("Body").transform;
             frame.SetParent(transform, false);

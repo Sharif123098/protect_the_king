@@ -58,8 +58,7 @@ namespace ProtectTheKing
             var dark = MenuKit.Sheet("Dark", root.parent, new Color(0, 0, 0, 0.62f));
             dark.raycastTarget = true; // nothing behind it can be touched
             sheet = dark.gameObject;
-            var card = MenuKit.Box("Card", dark.transform, middle, Vector2.zero, new Vector2(660, 344), new Color(0.045f, 0.056f, 0.075f, 1)).transform;
-            MenuKit.Box("Line", card, top, Vector2.zero, new Vector2(660, 4), MenuKit.Gold);
+            var card = MenuKit.Board("Card", dark.transform, middle, Vector2.zero, new Vector2(660, 344)).transform;
             MenuKit.Label("Why", card, top, new Vector2(0, -20), new Vector2(620, 30), 21, TextAnchor.MiddleCenter, MenuKit.Gold, why).fontStyle = FontStyle.Bold;
             title = MenuKit.Label("Title", card, top, new Vector2(0, -58), new Vector2(630, 50), 35, TextAnchor.MiddleCenter, Color.white, "", true);
             words = MenuKit.Label("Words", card, top, new Vector2(0, -122), new Vector2(590, 100), 21, TextAnchor.UpperCenter, new Color(0.88f, 0.89f, 0.9f), "", false, true);
@@ -78,7 +77,7 @@ namespace ProtectTheKing
             yes.gameObject.SetActive(first != null);
             if (first != null) { yes.Text = first; yes.Paint(); }
             no.Text = second ?? "Close";
-            no.GetComponent<RectTransform>().anchoredPosition = new Vector2(first != null ? 152 : 0, 24);
+            no.GetComponent<RectTransform>().anchoredPosition = new Vector2(first != null ? 152 : 0, 24 + 38);
         }
 
         void Play()

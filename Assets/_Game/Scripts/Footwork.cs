@@ -203,6 +203,7 @@ namespace ProtectTheKing
         {
             crowd = Vector3.zero;
             squash = 0;
+            if (AtWork) return; // his hands are on the carriage
             infront = 99;
             float past = 0;
             Vector3 here = Position, going = Walker.Flat(walker.Velocity);

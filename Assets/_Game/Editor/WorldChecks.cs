@@ -57,6 +57,28 @@ namespace ProtectTheKing.EditorTools
             return "walk: " + route.Count + " points, blocked " + blocked + ", too steep " + steep + ", steepest " + worst.ToString("0") + " degrees\n" + log;
         }
 
+        /// Remembers the saved game, before a test play.
+        [BridgeCommand("keepsave")]
+        public static string KeepSave()
+        {
+            UnityEditor.SessionState.SetString("kept.ptk.save", PlayerPrefs.GetString("ptk.save", ""));
+            foreach (string key in Counts) UnityEditor.SessionState.SetInt("kept." + key, PlayerPrefs.GetInt(key, int.MinValue));
+            return "kept: " + PlayerPrefs.GetString("ptk.save", "nothing");
+        }
+
+        /// What a test play has changed in the saved game is put back as KeepSave found it.
+        [BridgeCommand("backsave")]
+        public static string BackSave()
+        {
+            string save = UnityEditor.SessionState.GetString("kept.ptk.save", "none");
+            if (save == "none") return "ERROR nothing was kept";
+            if (save == "") PlayerPrefs.DeleteKey("ptk.save"); else PlayerPrefs.SetString("ptk.save", save);
+            foreach (string key in Counts) { int n = UnityEditor.SessionState.GetInt("kept." + key, int.MinValue); if (n == int.MinValue) PlayerPrefs.DeleteKey(key); else PlayerPrefs.SetInt(key, n); }
+            PlayerPrefs.Save();
+            return "back again";
+        }
+        static readonly string[] Counts = { "ptk.relics", "ptk.best", "ptk.won", "ptk.bestscore" };
+
         /// Can the king and his men walk every road from end to end on the baked ground?
         [BridgeCommand("ways")]
         public static string WalkWays()

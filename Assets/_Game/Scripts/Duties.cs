@@ -37,6 +37,7 @@ namespace ProtectTheKing
         void BeginDuty()
         {
             phase = Phase.None;
+            if (figure != null && figure.Labour != Labour.None) LetGo(); // no hands on the wheel in a fight
             sector = -1;
             crouched = false;
             nextTrick = Time.time + Random.Range(3f, 14f);
@@ -48,14 +49,19 @@ namespace ProtectTheKing
             if (Busy(king)) return;
             if (Return(king)) return;
             bool aware = Aware;
+            if (duty == Duty.Torch) MindFlame(Time.time);
             if (!Alarmed)
             {
+                if (Heeds(king)) return;
                 bool lingers = Time.time < afterUntil && !rides && !Marksman && !Stands && duty != Duty.Shield && duty != Duty.Banner && king.Velocity.sqrMagnitude < 6 && Walker.Flat(king.Position - Position).sqrMagnitude < 324;
                 if (lingers) { WatchOut(king, 3, 10); return; }
                 if (sector >= 0) BeginDuty();
                 if (Cart.Instance != null && Cart.Instance.Stuck && Pushes) { if (pastime != Pastime.None) EndPastime(); Push(king); return; }
-                if (Amuse(king)) return;
+                if (AtJob()) return; // see GuardWork
+                if (!habit && Amuse(king)) return;
+                if (Habit(king) || Station(king)) return;
             }
+            else habit = false;
             if (aware && (Stands || duty == Duty.Outer)) { HoldPost(king, duty == Duty.Torch ? "Lighting" : "At his post"); return; }
             if (!aware && duty != Duty.Scout && Ranges && (king.State != KingState.Afraid || duty == Duty.Outer || rides)) { Roam(king); return; }
             switch (duty)
@@ -72,7 +78,7 @@ namespace ProtectTheKing
                 case Duty.Axeman: if (aware) WatchOut(king, 2, 6); else MarchHeavy(king); break;
                 case Duty.Halberd: if (aware) Keep(InLine(king), king.Heading, king.Velocity.magnitude, DangerPlace - Position, Run, 0.7f, "Holding the line"); else MarchHeavy(king); break;
                 case Duty.Monk:
-                case Duty.Drummer: if (aware) Keep(AtHull(king, Quaternion.Euler(0, duty == Duty.Monk ? 100 : -100, 0) * ToDanger(king), 1.3f), king.Heading, king.Velocity.magnitude, DangerPlace - Position, Run, 1.2f, duty == Duty.Monk ? "Praying" : "Drumming"); else MarchArmed(king); break;
+                case Duty.Drummer: if (aware) Keep(Sheltered(king, 1.3f), king.Heading, king.Velocity.magnitude, DangerPlace - Position, Run, 1.2f, duty == Duty.Monk ? "Praying" : "Drumming"); else MarchArmed(king); break;
                 case Duty.Hound: if (aware) WatchOut(king, 3, 8); else MarchArmed(king); break;
                 case Duty.Rider: if (!rides) Roam(king); else if (aware) WatchOut(king, 5, 11); else Patrol(king); break;
             }
@@ -108,7 +114,7 @@ namespace ProtectTheKing
             if (warned) return;
             warned = true;
             bool first = Spotter == this || (sees != null && (sees.Position - Position).sqrMagnitude < 64);
-            noticeAt = now + (first ? Random.Range(0, 0.4f) : Random.Range(0.3f, 2.4f)); // some are slow to grasp it
+            noticeAt = now + (first ? Random.Range(0, 0.4f) : Random.Range(0.3f, Plain ? 2.4f : duty == Duty.Scout || duty == Duty.Hound ? 0.9f : duty == Duty.Outer ? 1.7f : 2.4f)); // some are slow to grasp it, but not those whose ears are their trade
             nextTrick = noticeAt + Random.Range(0.2f, 1.5f);
         }
 
@@ -146,8 +152,9 @@ namespace ProtectTheKing
             float speed = king.Velocity.magnitude;
             if (Aware || king.State == KingState.Afraid)
             {
-                Vector3 way = ToDanger(king), behind = AtHull(king, Quaternion.Euler(0, 150, 0) * way, 1);
-                Keep(behind, king.Heading, speed, way, Run, 0.8f, "Guarding");
+                Vector3 way = ToDanger(king), behind = Sheltered(king, 1);
+                Keep(behind, king.Heading, speed, way, Run, 0.8f, "Holding the colours");
+                Rally(Time.time);
                 return;
             }
             Stay(king, Placed(king, 1.1f), speed, 1.8f, "Guarding");
@@ -195,6 +202,7 @@ namespace ProtectTheKing
                 if (now >= nextTrick && walker.Velocity.sqrMagnitude < 1) { nextTrick = now + Random.Range(3.5f, 7); if (figure != null) figure.Play(Gesture.RaiseLight); }
                 return;
             }
+            if (LightRoad(king)) return;
             Vector2 home = HomeNow(king);
             if (phase == Phase.Looking)
             {
@@ -276,7 +284,7 @@ namespace ProtectTheKing
             Vector3 best = goal;
             for (int attempt = 0; attempt < 2; attempt++) // the one with more room of two
             {
-                Vector2 want = home + new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(-1f, 1)) * reach;
+                Vector2 want = home + new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(duty == Duty.Torch ? -0.1f : -1f, 1)) * reach; // a light is of no use behind
                 want.y += speed * pauseFor * 0.5f; // so far ahead that he is as much before as behind when he has stopped
                 hand = home.x < 0 ? -1 : 1;
                 float aside = Mathf.Max(0.6f, want.x * hand), gains = want.y - home.y + late, legs = walking ? Mathf.Clamp(Mathf.Abs(gains) / (gains > 0 ? press : dawdle * 1.4f), 3, 7.5f) : Random.Range(3f, 8);

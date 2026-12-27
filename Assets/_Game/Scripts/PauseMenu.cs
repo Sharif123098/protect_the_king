@@ -93,6 +93,7 @@ namespace ProtectTheKing
         {
             speed.text = MenuKit.Number(Phone.Feeling);
             sound.Text = Phone.Sound ? "Sound: on" : "Sound: off";
+            sound.Shows = Phone.Sound ? Crest.Horn : Crest.Mute;
             leave.Text = sure == 1 ? "Really leave the king here?" : "Main menu";
             quit.Text = sure == 2 ? "Really leave the king here?" : "Quit";
             note.text = Game.CanContinue ? "You can go on later from the last resting place." : "The king has not come to a resting place yet: this journey cannot be continued later.";
@@ -108,27 +109,23 @@ namespace ProtectTheKing
             dark.raycastTarget = true;
             dark.transform.SetAsFirstSibling();
             Vector2 middle = Vector2.one * 0.5f;
-            const float wide = 420, high = 52;
-            MenuKit.Label("Title", root, middle, new Vector2(0, 240), new Vector2(800, 70), 46, TextAnchor.MiddleCenter, MenuKit.Bone, "The night holds its breath", true);
-            float at = 146;
-            MenuButton Next(string words, System.Action act)
+            const float wide = 480, high = 60;
+            MenuKit.Label("Title", root, middle, new Vector2(0, 268), new Vector2(900, 70), 48, TextAnchor.MiddleCenter, MenuKit.Bone, "The night holds its breath", true);
+            float at = 176;
+            MenuButton Next(string words, Crest sign, Worth worth, System.Action act)
             {
-                var button = MenuKit.Button(words, root, middle, new Vector2(0, at), new Vector2(wide, high), 23, act, TextAnchor.MiddleCenter);
-                at -= high + 10;
+                float own = worth == Worth.Main ? 80 : high;
+                var button = MenuKit.Button(words, root, middle, new Vector2(0, at - (own - high) / 2), new Vector2(wide, own), worth == Worth.Main ? 31 : 24, act, TextAnchor.MiddleCenter).Dress(worth, sign);
+                at -= own + 13;
                 return button;
             }
-            goOn = Next("Go on", () => Show(false));
-            var row = MenuKit.Box("Turning Speed", root, middle, new Vector2(0, at), new Vector2(wide, high), new Color(0.02f, 0.03f, 0.045f, 0.6f));
-            MenuKit.Label("Words", row.transform, middle, Vector2.zero, new Vector2(wide - 40, high), 23, TextAnchor.MiddleLeft, MenuKit.Bone, "Turning speed", true);
-            var end = new Vector2(1, 0.5f);
-            MenuKit.Button("-", row.transform, end, new Vector2(-126, 0), new Vector2(46, 42), 24, () => { Phone.Feel(-0.1f); Settle(); }, TextAnchor.MiddleCenter);
-            speed = MenuKit.Label("Speed", row.transform, end, new Vector2(-64, 0), new Vector2(56, high), 20, TextAnchor.MiddleCenter, MenuKit.Bone);
-            MenuKit.Button("+", row.transform, end, new Vector2(-12, 0), new Vector2(46, 42), 24, () => { Phone.Feel(0.1f); Settle(); }, TextAnchor.MiddleCenter);
-            at -= high + 10;
-            sound = Next("Sound", () => { Phone.TurnSound(); Settle(); });
-            leave = Next("Main menu", () => { if (sure == 1) { PlayerPrefs.Save(); Game.ToMenu(); } else { sure = 1; Write(); } });
-            quit = Next("Quit", () => { if (sure == 2) MenuScreen.Quit(); else { sure = 2; Write(); } });
-            note = MenuKit.Label("Note", root, middle, new Vector2(0, at - 4), new Vector2(900, 30), 16, TextAnchor.MiddleCenter, MenuKit.Dim);
+            goOn = Next("Go on", Crest.Crown, Worth.Main, () => Show(false));
+            speed = MenuKit.Speed(root, middle, new Vector2(0, at), new Vector2(wide, high), 23, Settle);
+            at -= high + 13;
+            sound = Next("Sound", Crest.Horn, Worth.Usual, () => { Phone.TurnSound(); Settle(); });
+            leave = Next("Main menu", Crest.Tower, Worth.Usual, () => { if (sure == 1) { PlayerPrefs.Save(); Game.ToMenu(); } else { sure = 1; Write(); } });
+            quit = Next("Quit", Crest.Door, Worth.Small, () => { if (sure == 2) MenuScreen.Quit(); else { sure = 2; Write(); } });
+            note = MenuKit.Label("Note", root, middle, new Vector2(0, at + 6), new Vector2(900, 30), 17, TextAnchor.MiddleCenter, MenuKit.Dim);
         }
     }
 }

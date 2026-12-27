@@ -87,6 +87,16 @@ namespace ProtectTheKing.EditorTools
             return log.ToString();
         }
 
+        /// The menu is opened instead, so that the world's file may change underneath.
+        [BridgeCommand("openmenu")]
+        static string OpenMenu()
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                if (SceneManager.GetSceneAt(i).isDirty) return "ERROR unsaved changes in " + SceneManager.GetSceneAt(i).name;
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Menu.unity");
+            return "menu open";
+        }
+
         [BridgeCommand("open")]
         static string Open()
         {

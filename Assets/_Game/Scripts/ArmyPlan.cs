@@ -105,19 +105,19 @@ namespace ProtectTheKing
             return at;
         }
 
-        /// The first escort, of those who serve the king from the beginning: some close to him, the others scattered around, and never two in a line. The last three come when there is room.
+        /// The first escort, of those who serve the king from the beginning: the lights ahead of him and at his sides, the others scattered around, and never two in a line. The last three come when there is room.
         static readonly Place[] firsts =
         {
-            new Place(Duty.Torch, -1.4f, 11.2f), new Place(Duty.Torch, 1.9f, -6.8f), new Place(Duty.Outer, -2.7f, 1.6f), new Place(Duty.Outer, 2.9f, -0.6f), new Place(Duty.Outer, -8.6f, 8.4f),
-            new Place(Duty.Outer, 9.4f, 5.2f), new Place(Duty.Outer, -10.8f, -3.6f), new Place(Duty.Outer, 7.6f, -9.4f), new Place(Duty.Outer, 2.8f, 21.4f), new Place(Duty.Torch, -6.4f, 3.4f),
-            new Place(Duty.Outer, -5.2f, -13.8f), new Place(Duty.Torch, 6.2f, 13.6f), new Place(Duty.Outer, -13.6f, 16.2f), new Place(Duty.Outer, 14.8f, -2.2f), new Place(Duty.Outer, -4.4f, 28.6f),
-            new Place(Duty.Outer, 13.2f, 18.4f), new Place(Duty.Outer, 2.4f, -18.2f), new Place(Duty.Torch, -9.4f, -10.2f)
+            new Place(Duty.Torch, -1.4f, 11.2f), new Place(Duty.Torch, 6.9f, 1.4f), new Place(Duty.Outer, -2.7f, 1.6f), new Place(Duty.Outer, 2.9f, -0.6f), new Place(Duty.Outer, -8.6f, 8.4f),
+            new Place(Duty.Outer, 9.4f, 5.2f), new Place(Duty.Outer, -10.8f, -3.6f), new Place(Duty.Outer, 5.2f, -8.6f), new Place(Duty.Outer, 2.8f, 21.4f), new Place(Duty.Torch, -6.4f, 3.4f),
+            new Place(Duty.Outer, -5.2f, -13.8f), new Place(Duty.Torch, 5.4f, 14.8f), new Place(Duty.Outer, -13.6f, 16.2f), new Place(Duty.Outer, 14.8f, -2.2f), new Place(Duty.Outer, -4.4f, 28.6f),
+            new Place(Duty.Outer, 13.2f, 18.4f), new Place(Duty.Outer, 2.4f, -18.2f), new Place(Duty.Torch, -4.9f, 20.2f)
         };
 
         /// As the marshal draws them up when everybody serves. The first fifteen are a whole escort, the others make it stronger one by one.
         static readonly Place[] marshals =
         {
-            new Place(Duty.Shield, -2, 1.1f), new Place(Duty.Shield, 2, 0.6f), new Place(Duty.Banner, 0.4f, 8.2f), new Place(Duty.Torch, -1.3f, 10.2f), new Place(Duty.Torch, 1.4f, -5),
+            new Place(Duty.Shield, -2, 1.1f), new Place(Duty.Shield, 2, 0.6f), new Place(Duty.Banner, 0.4f, 8.2f), new Place(Duty.Torch, -1.3f, 10.2f), new Place(Duty.Torch, 5.6f, 1.6f),
             new Place(Duty.Outer, -8.5f, 7), new Place(Duty.Outer, 9, 4), new Place(Duty.Outer, -7.5f, -6), new Place(Duty.Scout, -2, 26), new Place(Duty.Scout, 2.6f, 21),
             new Place(Duty.Archer, -1.6f, -7), new Place(Duty.Archer, 2.4f, -8), new Place(Duty.Gunner, 2.3f, 4), new Place(Duty.Axeman, -2.4f, -2.2f), new Place(Duty.Rider, -1.8f, 16),
             new Place(Duty.Outer, 8, -8), new Place(Duty.Gunner, -2.3f, 4.6f), new Place(Duty.Axeman, 2.5f, -2.6f), new Place(Duty.Rider, 1.6f, -12), new Place(Duty.Torch, 5.4f, 9.4f),
@@ -150,7 +150,7 @@ namespace ProtectTheKing
                 if (!Unlocks.Open(one.duty) || has[kind] >= Most[kind])
                 {
                     int guard = (int)Duty.Outer, torch = (int)Duty.Torch;
-                    bool mayGuard = has[guard] + Mathf.Max(0, comes[guard]) < Most[guard], mayTorch = has[torch] + Mathf.Max(0, comes[torch]) < Most[torch], lights = one.duty == Duty.Scout || one.duty == Duty.Banner || one.duty == Duty.Monk;
+                    bool mayGuard = has[guard] + Mathf.Max(0, comes[guard]) < Most[guard], mayTorch = has[torch] + Mathf.Max(0, comes[torch]) < Most[torch], lights = (one.duty == Duty.Scout || one.duty == Duty.Banner || one.duty == Duty.Monk) && one.ahead > -2; // a light is carried ahead or at the side
                     if (!mayGuard && !mayTorch) continue;
                     kind = mayTorch && (lights || !mayGuard) ? torch : guard;
                 }
@@ -158,7 +158,7 @@ namespace ProtectTheKing
                 plan.Add(new Place((Duty)kind, one.right, one.ahead));
             }
             // Never without a light, and never fewer than the king asks for.
-            if (has[(int)Duty.Torch] == 0 && plan.Count > 0) { int i = plan.FindIndex(p => p.duty == Duty.Outer); if (i < 0) i = plan.Count - 1; plan[i] = new Place(Duty.Torch, plan[i].right, plan[i].ahead); }
+            if (has[(int)Duty.Torch] == 0 && plan.Count > 0) { int i = plan.FindIndex(p => p.duty == Duty.Outer && p.ahead > 0); if (i < 0) i = plan.FindIndex(p => p.duty == Duty.Outer); if (i < 0) i = plan.Count - 1; plan[i] = new Place(Duty.Torch, plan[i].right, plan[i].ahead); }
             foreach (var one in firsts)
             {
                 if (plan.Count >= Fewest) break;

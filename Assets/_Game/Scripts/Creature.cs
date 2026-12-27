@@ -287,7 +287,7 @@ namespace ProtectTheKing
             if (Journey.Over) Flee();
             if (State == CreatureState.Fleeing) { Run(king, away, now); return; }
             if (stage != Stage.None) { if (!Journey.Over) Perform(king, now); return; }
-            if (gripsWheel && Cart.Gap(Position) > 2.6f) LetWheel();
+            if (gripsWheel && Cart.Gap(Position) > (Kind == Kind.Rootfiend ? 4 : 2.6f)) LetWheel();
             if (act == Act.Peek)
             {
                 if (now < actUntil && Life.Nearest(Position, 4.5f) == null) return;

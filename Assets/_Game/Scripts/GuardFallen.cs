@@ -15,7 +15,7 @@ namespace ProtectTheKing
 
         CarriedLight carried;
         Guard helper, patient;
-        float fellAt, helpedAt, upAt, nextKneel;
+        float fellAt, helpedAt, upAt;
         bool down;
 
         public Life Life { get; private set; }
@@ -116,18 +116,19 @@ namespace ProtectTheKing
             bool free = opponent == null && !rides && !Alarmed && (Order == Order.ProtectKing || Order == Order.FollowMe || Order == Order.Scout) && Fallen.Count > 0;
             if (!free || patient == null || !patient.down || patient.helper != this)
             {
+                if (patient != null && figure != null && figure.Labour == Labour.Bandage) figure.Rest();
                 patient = free ? FindPatient() : null;
                 if (patient == null) return false;
                 patient.helper = this;
                 BeginDuty();
             }
-            Vector3 beside = patient.Middle + patient.transform.right * (Vector3.Dot(Position - patient.Middle, patient.transform.right) < 0 ? -1.1f : 1.1f);
+            Vector3 beside = patient.Middle + patient.transform.right * (Vector3.Dot(Position - patient.Middle, patient.transform.right) < 0 ? -0.62f : 0.62f);
             float away = Walker.Flat(beside - Position).magnitude;
             Say("Helping");
-            if (away > 0.8f && !(There && away < 2.2f)) { Go(beside, Jog, 0.3f); return true; }
+            if (away > 0.35f && !(There && away < 1)) { if (figure != null && figure.Labour == Labour.Bandage) figure.Rest(); Go(beside, Jog, 0.3f); return true; }
             walker.Stop();
             walker.Face(patient.Middle - Position);
-            if (Time.time >= nextKneel) { nextKneel = Time.time + Figure.Length(Gesture.Kneel) * 0.95f; if (figure != null) figure.Play(Gesture.Kneel); }
+            TendWith(patient); // see GuardWork
             patient.Help(Beat / HelpTime);
             return true;
         }

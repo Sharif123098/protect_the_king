@@ -328,7 +328,7 @@ namespace ProtectTheKing
                 Vector3 spot = Place + across * along;
                 spot.y = Mathf.Lerp(Place.y, middle.y, along / 3.8f);
                 bool done = cut.Do(spot, 2.1f);
-                if (cut.Done > 0 && Controls.Held(Act.Use) && now > chopAt) { chopAt = now + 0.62f; Sounds.Play(Noise.WoodHit, spot, 1); Feel.Shake(0.12f); Bursts.At(spot + Vector3.up * 0.4f, Vector3.up, Bursts.Matter.Bark, 0.8f); }
+                if (cut.Done > 0 && Controls.Held(Act.Use) && WorkHands.Struck) { Sounds.Play(Noise.WoodHit, spot, 1); Feel.Shake(0.12f); Bursts.At(spot + Vector3.up * 0.4f, Vector3.up, Bursts.Matter.Bark, 0.8f); }
                 Host.Glow(middle + Vector3.up * 0.8f, new Color(1, 0.7f, 0.4f), 0.5f, 0.12f);
                 if (!done && cleared < 1) return;
                 state = State.Rolls;
@@ -359,7 +359,26 @@ namespace ProtectTheKing
             int men = 0;
             foreach (var guard in Guard.All) if (guard.Life != null && guard.Life.Standing && (guard.Position - middle).sqrMagnitude < 81) men += guard.Duty == Duty.Axeman ? 3 : 1;
             cleared += Mathf.Min(men, 10) * 0.2f / 170;
+            HireMen(now);
             if (!said && men > 2) { said = true; Remark(middle, "Axes! Get that thing off the road!", "Pull! All together now!"); }
+        }
+
+        float hiredAt;
+        /// Two or three with axes, others take hold of the thin end and heave.
+        void HireMen(float now)
+        {
+            if (now < hiredAt) return;
+            hiredAt = now + 9;
+            Vector3 way = RoyalPath.Instance.Direction(At), back = Walker.Flat(way - across * Vector3.Dot(way, across)).normalized;
+            for (int i = 0; i < 5; i++)
+            {
+                float along = 2.4f + i * 0.95f;
+                Vector3 side = i % 2 == 0 ? back : -back, spot = Place + across * along;
+                spot.y = Mathf.Lerp(Place.y, middle.y, along / 3.8f);
+                if (Walker.Flat(spot - Adventures.Feet).sqrMagnitude < 1.7f) continue; // the commander's own place
+                bool axe = i % 2 == 0;
+                Guard.Hire(axe ? Labour.Chop : Labour.Lift, spot + Vector3.up * (axe ? 0.45f : 0.3f), side, Vector3.Cross(Vector3.up, side) * (axe ? 0 : 0.24f), 9.5f, axe ? Held.Axe : Held.None);
+            }
         }
 
         public override bool Seen() => tree != null && Reach(Place) < 60;

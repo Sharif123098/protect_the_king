@@ -268,6 +268,7 @@ namespace ProtectTheKing
             float now = Time.time, away = (g.Position - PlayerFeet).sqrMagnitude;
             if (binding)
             {
+                BindArm(g, away <= 11 && g.opponent == null && !aboard && bound < 0.97f); // see GuardWork
                 if (away > 11 || g.opponent != null || aboard) { binding = false; mender = null; g.EndErrand(); nextMend = now + 8; return; }
                 float step = Time.deltaTime / BindTime;
                 bound += step;
@@ -292,7 +293,6 @@ namespace ProtectTheKing
             {
                 binding = true;
                 bound = 0;
-                if (g.figure != null) g.Show(Gesture.Bandage);
                 Sounds.Play(Noise.Rustle, g.Position + Vector3.up, 0.35f);
                 Speak(g, Cue.Mend, 0.6f, 0.8f);
             }

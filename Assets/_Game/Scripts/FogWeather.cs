@@ -32,6 +32,8 @@ public class FogWeather : MonoBehaviour
     /// 0 = a quiet night, 1 = the strongest gust. Set by NightMoods, together with the steady breeze.
     public static float Gust { get; set; }
     public static float Breeze { get; set; } = 1.3f;
+    /// 0 on the ground; 1 on the watchtower, above the thickest of it, where one sees out over the land; more with a spyglass or a beacon. Set by Tower.
+    public static float Lookout { get; set; }
     /// The mood of the night: the colour of the fog (black = the usual one), and how thick it is.
     public static Color MoodColour { get; set; }
     public static float MoodThickness { get; set; } = 1;
@@ -148,6 +150,7 @@ public class FogWeather : MonoBehaviour
         Breeze = 1.3f;
         MoodColour = default;
         MoodThickness = 1;
+        Lookout = 0;
         current = 0;
         PlanSurge();
     }
@@ -201,6 +204,7 @@ public class FogWeather : MonoBehaviour
         current = current == 0 ? target : Mathf.Clamp(Mathf.SmoothDamp(current, target, ref change, 3), Clearest, Thickest);
 
         float fog = density * current;
+        if (Lookout > 0) fog = Mathf.Lerp(fog, density * Mathf.Lerp(0.36f, 0.25f, Lookout - 1) * (0.75f + 0.25f * Mathf.Min(current, 2)), Lookout);
         RenderSettings.fogDensity = fog;
         RenderSettings.fogColor = Shade(current);
         VisibleDistance = DistanceAt(fog);

@@ -33,6 +33,11 @@ public class NightLights : MonoBehaviour
     public static int Most { get; set; } = 64;
     readonly float[] nearest = new float[65];
     float cut = 999;
+    /// Fires, eyes and lanterns far out, which only glow. Whoever adds one takes it away again.
+    public sealed class FarGlow { public Vector3 place; public float radius, bright; public Color colour; }
+    public static readonly List<FarGlow> Far = new List<FarGlow>();
+    /// From the watchtower glows are seen further.
+    float GlowRange => glowRange * (1 + 0.8f * Mathf.Clamp01(FogWeather.Lookout));
     /// The mood of the night makes all lamps a little stronger or weaker.
     public static float Mood { get; set; } = 1;
 
@@ -193,7 +198,7 @@ public class NightLights : MonoBehaviour
                 if (wanted) lights[i].intensity = 0;
                 lights[i].enabled = wanted;
             }
-            if (away < glowRange * glowRange) near.Add(i);
+            if (away < GlowRange * GlowRange) near.Add(i);
         }
     }
 
@@ -288,16 +293,21 @@ public class NightLights : MonoBehaviour
         {
             int i = playing ? near[k] : k;
             float away = (places[i] - eye).sqrMagnitude;
-            if (away > glowRange * glowRange || strength[i] <= 0) continue;
+            if (away > GlowRange * GlowRange || strength[i] <= 0) continue;
             away = Mathf.Sqrt(away);
-            float edge = 1 - Mathf.InverseLerp(glowRange * 0.8f, glowRange, away); // No popping in.
+            float edge = 1 - Mathf.InverseLerp(GlowRange * 0.8f, GlowRange, away); // No popping in.
             float bright = Mathf.Sqrt(strength[i]) * glowStrength * edge * (playing ? shine[i] : 1);
             if (bright * Mathf.Exp(-away * thick) > 0.004f) Glow(ref matrices[count++], places[i], reach[i] * glowSize, bright, colours[i]);
         }
         foreach (var carried in CarriedLight.All)
         {
             if (count == MostGlows) break;
-            Glow(ref matrices[count++], carried.Place, carried.Light.range * glowSize * 0.75f, GlowOf(carried.Light) * glowStrength * 0.75f * carried.Edge(eye, glowRange), Halo(carried.Light.color));
+            Glow(ref matrices[count++], carried.Place, carried.Light.range * glowSize * 0.75f, GlowOf(carried.Light) * glowStrength * 0.75f * carried.Edge(eye, GlowRange), Halo(carried.Light.color));
+        }
+        foreach (var one in Far)
+        {
+            if (count == MostGlows) break;
+            Glow(ref matrices[count++], one.place, one.radius, one.bright, one.colour);
         }
         if (count == 0) return;
         var settings = new RenderParams(glow)
@@ -306,7 +316,7 @@ public class NightLights : MonoBehaviour
             camera = camera,
             shadowCastingMode = ShadowCastingMode.Off,
             receiveShadows = false,
-            worldBounds = new Bounds(eye, Vector3.one * glowRange * 2.5f)
+            worldBounds = new Bounds(eye, Vector3.one * GlowRange * 2.5f)
         };
         Graphics.RenderMeshInstanced(settings, card, 0, matrices, count);
     }

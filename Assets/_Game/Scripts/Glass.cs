@@ -112,6 +112,7 @@ namespace ProtectTheKing
             for (int i = 0; i < Fakes.Length; i++) if (Fakes[i].z > 0) Feel(Fingers - 1 - i, new Vector2(Fakes[i].x * Screen.width, Fakes[i].y * Screen.height));
             for (int i = 0; i < Fingers; i++) if (!touched[i] && fingers[i].On != Part.None) Lift(i);
 
+            if (menuOpen) Spring();
             if (Input.GetKeyDown(KeyCode.Escape)) OpenMenu(!menuOpen); // the back button of the phone
             Controls.Press(Act.Confirm, (Journey.Over || Story.Plays && !menuOpen) && AnyFinger());
             Assist();

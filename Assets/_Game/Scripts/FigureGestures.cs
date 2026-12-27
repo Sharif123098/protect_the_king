@@ -152,7 +152,7 @@ namespace ProtectTheKing
         void Trade(ref Pose p, float t, float l)
         {
             float k = Ease(0, 0.4f, t) * (1 - Ease(l - 0.45f, l, t)), s, c, q, still = 1 - moving;
-            if (act != (int)Gesture.Feed) tip = 0;
+            if (act != (int)Gesture.Feed && act != (int)Gesture.Eat) tip = 0;
             switch (act)
             {
                 case (int)Gesture.Bow:
@@ -199,6 +199,21 @@ namespace ProtectTheKing
                     tip = 78 * s + 5 * Mathf.Sin(t * 5) * s;
                     p.look = new Vector2(0, 34); p.looking = k;
                     break;
+
+                case (int)Gesture.Eat: // to the mouth, a bite with a small pull of the head, and down again while he chews
+                {
+                    s = Ease(0.1f, 0.72f, t) * (1 - Ease(1.05f, 1.55f, t));
+                    c = Ease(0.8f, 0.92f, t) * (1 - Ease(0.95f, 1.12f, t)); // tears it off
+                    q = Ease(1.1f, 1.3f, t) * (1 - Ease(l - 0.35f, l, t)) * Mathf.Sin(t * 11.5f); // chews
+                    bool other = holding != 0 && holding != (int)Held.Bread; // that hand is busy
+                    var food = new Arm(Mathf.Lerp(0.13f, 0.12f, s) + 0.02f * c, Mathf.Lerp(-0.02f, 0.27f, s) - 0.012f * c, Mathf.Lerp(0.27f, 0.28f, s) + 0.02f * c, 0.9f, -0.95f, -0.1f, -0.5f, 0.6f, 0.2f);
+                    if (other) { food.hand.x = -food.hand.x; food.elbow.x = -food.elbow.x; food.aim.x = -food.aim.x; p.left.To(food, k); } else p.right.To(food, k);
+                    p.neck += new Vector3(9 * s - 6 * c + 1.6f * q, (other ? -5 : 5) * s, 1.2f * q) * k;
+                    p.spine.x += 4 * s * k;
+                    p.look = new Vector2(0, 16 * s); p.looking = 0.6f * s * k;
+                    tip = s * k;
+                    break;
+                }
 
                 case (int)Gesture.Clap:
                     s = Mathf.Abs(Mathf.Sin(t * (9.2f + own)));
@@ -374,7 +389,9 @@ namespace ProtectTheKing
             {
                 case Held.Bucket: case Held.Basket: case Held.Lantern: want = Quaternion.Euler(hangPitch.at * 0.7f, chestYaw, hangRoll.at * 0.7f); break;
                 case Held.Bottle: want = Quaternion.Euler(tip, chestYaw, 0); break;
-                case Held.Sack: case Held.Crate: case Held.Bread: want = chestTurn; break;
+                case Held.Bread: want = act == (int)Gesture.Eat ? chestTurn * Quaternion.Slerp(Quaternion.identity, Quaternion.LookRotation(new Vector3(-0.14f, 0.09f, -0.1f)), tip) : chestTurn; break; // one end goes to the mouth
+                case Held.Sack: case Held.Crate: want = chestTurn; break;
+                case Held.Axe: held.localRotation = Quaternion.Euler(0, 0, 180); return; // the edge goes before
                 default: held.localRotation = Quaternion.identity; return;
             }
             held.localRotation = Quaternion.Inverse(hand) * want;

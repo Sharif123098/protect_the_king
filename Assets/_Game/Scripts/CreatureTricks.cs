@@ -2,11 +2,11 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
-    /// Three that do not simply come running. One lies on a bough and lets itself fall onto the carriage. One runs through the earth like a mole, holds a wheel or drags a man away. And one carries a torch and walks among the men.
+    /// Those that do not simply come running. One lies on a bough and lets itself fall onto the carriage. One runs through the earth like a mole, holds a wheel or drags a man away. And one carries a torch and walks among the men. The hanged and the thief are in CreatureThieves.cs.
     public sealed partial class Creature
     {
-        /// Perch: on the bough. Leap: in the air. Roof: on the carriage. Fall: thrown off. Grave: waits below. Ridge: runs through the ground. Grab: its arms come up. Haul: drags him away. Pose: stands there like one of the men. March: walks among them.
-        enum Stage { None, Perch, Leap, Roof, Fall, Grave, Ridge, Grab, Haul, Pose, March }
+        /// Perch: on the bough. Leap: in the air. Roof: on the carriage. Fall: thrown off. Grave: waits below. Ridge: runs through the ground. Grab: its arms come up. Haul: drags him away. Pose: stands there like one of the men. March: walks among them. Hang: on a rope. Dash: after a torch. Loot: away with it.
+        enum Stage { None, Perch, Leap, Roof, Fall, Grave, Ridge, Grab, Haul, Pose, March, Hang, Dash, Loot }
 
         const float RoofTop = 3.36f, LeapTime = 0.62f, Digs = 3.2f, Drags = 1.15f; // where one stands on the carriage; seconds; metres per second
 
@@ -32,6 +32,7 @@ namespace ProtectTheKing
             victim = null;
             stampAt = 0;
             stirred = false;
+            CutRope();
         }
 
         void Enter(Stage next) { stage = next; stageAt = Time.time; }
@@ -62,6 +63,9 @@ namespace ProtectTheKing
                 case Stage.Haul: Hauls(king, now); break;
                 case Stage.Pose: Poses(king, now); break;
                 case Stage.March: Marches(king, now); break;
+                case Stage.Hang: Dangles(king, now); break;
+                case Stage.Dash: Dashes(king, now); break;
+                case Stage.Loot: Loots(king, now); break;
             }
         }
 
@@ -76,6 +80,7 @@ namespace ProtectTheKing
                 case Stage.Ridge: Runs(now, dt); break;
                 case Stage.Grab: if (now >= seizeAt) Seizes(now); break;
                 case Stage.Haul: Trails(dt); break;
+                case Stage.Hang: Swings(now); break;
             }
         }
 
@@ -127,14 +132,29 @@ namespace ProtectTheKing
 
         void Jump(Cart onto, Vector3 to)
         {
+            climbed = stage == Stage.None; // from the ground, in a fight
             Spring(1.8f);
+            if (climbed) { landsAt = busyUntil = 0; walker.Lie(true); }
             Enter(Stage.Leap);
             leapFrom = Position;
             hull = onto != null ? onto.Hull : null;
             leapTo = hull != null ? new Vector3(Random.Range(-0.12f, 0.12f), RoofTop, Random.value < 0.7f ? -0.6f : 0.55f) : to;
             body.Play(CreatureMove.Attack);
-            TrickProps.Leaves(Position, 12);
+            if (!climbed) TrickProps.Leaves(Position, 12);
             Sounds.Play(Noise.Rustle, Position, 2);
+        }
+        bool climbed;
+        static float climbAt; // when the next one may try
+
+        /// Crawlers get onto everything: now and then one of them climbs the carriage, but never two at once, nor one soon after the other.
+        bool Climbs()
+        {
+            if (Kind != Kind.Crawler || IsChampion || aim != Quarry.King || prey != quarry || !Walled(prey) || Cart.Instance.Speed > 2.5f || Time.time < climbAt && climbAt < Time.time + 60) return false;
+            climbAt = Time.time + Random.Range(4f, 7f);
+            if (Random.value > 0.3f) return false;
+            foreach (var other in All) if (other.stage == Stage.Roof || other.stage == Stage.Leap || other.stage == Stage.Perch && (other.Position - Position).sqrMagnitude < 400) return false;
+            climbAt = Time.time + Random.Range(35f, 60f);
+            return true;
         }
 
         void Flies(float now)
@@ -152,7 +172,7 @@ namespace ProtectTheKing
             roofGoal = leapTo;
             clutch = 1;
             stamps = 0;
-            mostStamps = Random.Range(5, 9);
+            mostStamps = climbed ? Random.Range(2, 5) : Random.Range(5, 9);
             nextStamp = now + Random.Range(1.1f, 1.8f);
             soundAt = now + 0.7f;
             aboardWas = Cart.Instance.Seated;
@@ -565,6 +585,9 @@ namespace ProtectTheKing
             struckBy = Time.time;
             switch (stage)
             {
+                case Stage.Hang: Snap(); return true;
+                case Stage.Dash: stage = Stage.None; Begin(Act.Prowl, 1); return false;
+                case Stage.Loot: if (hit.mine || loss > full * 0.3f) { GiveBack(true); Knock(); } return true;
                 case Stage.Perch:
                     Spring(1.2f);
                     Drop(Walker.Flat(hit.way) * 1.5f);
@@ -597,13 +620,15 @@ namespace ProtectTheKing
                 case Stage.Haul: Unhand(false); Flee(); break;
                 case Stage.Grab: stage = Stage.None; victim = null; Flee(); break;
                 case Stage.Ridge: Sleep(); break;
-                case Stage.Pose: case Stage.March: case Stage.Grave: if (!body.Seen) Sleep(); break;
+                case Stage.Loot: GiveBack(false); Flee(); break;
+                case Stage.Dash: stage = Stage.None; Flee(); break;
+                case Stage.Pose: case Stage.March: case Stage.Grave: case Stage.Hang: if (!body.Seen) Sleep(); break;
             }
         }
 
         /// For tests: what it is up to.
         public string Trick => stage == Stage.None ? gripsWheel ? "Wheel" : null : stage.ToString();
-        internal bool Perched => stage == Stage.Perch;
+        internal bool Perched => stage == Stage.Perch || stage == Stage.Hang;
         public float Room => Wide;
         public bool OffGround => Aloft;
 
@@ -615,6 +640,8 @@ namespace ProtectTheKing
                 case Stage.Perch: case Stage.Roof: case Stage.Leap: Drop(Walker.Flat(hit.way) * 2.4f + Vector3.up * 0.6f); break;
                 case Stage.Ridge: TrickProps.Away(ref mound, false); body.Under = body.Buried = false; body.Hide(false); stage = Stage.None; break;
                 case Stage.Haul: Unhand(true); break;
+                case Stage.Hang: CutRope(); Drop(Walker.Flat(hit.way)); break;
+                case Stage.Loot: GiveBack(true); break;
                 case Stage.Fall: break;
                 default: stage = Stage.None; break;
             }

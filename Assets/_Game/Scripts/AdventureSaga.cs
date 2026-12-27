@@ -77,13 +77,13 @@ namespace ProtectTheKing
         sealed class Page
         {
             public readonly int[] boons = new int[12];
-            public int pieces, traitor, rests, asked, helped, told;
+            public int pieces, traitor, rests, asked, helped, told, tale;
             public bool owed, finale;
             public Page(Page like = null)
             {
                 if (like == null) return;
                 Array.Copy(like.boons, boons, 12);
-                pieces = like.pieces; traitor = like.traitor; rests = like.rests; asked = like.asked; helped = like.helped; told = like.told; owed = like.owed; finale = like.finale;
+                pieces = like.pieces; traitor = like.traitor; rests = like.rests; asked = like.asked; helped = like.helped; told = like.told; tale = like.tale; owed = like.owed; finale = like.finale;
             }
         }
 
@@ -103,6 +103,8 @@ namespace ProtectTheKing
         /// People who were helped.
         internal static int Helped { get => page.helped; set => page.helped = value; }
         public static int Has(Boon boon) => page.boons[(int)boon];
+        /// All boons together.
+        internal static int Learned { get { int n = 0; foreach (int one in page.boons) n += one; return n; } }
         internal static void Take(Boon boon) => page.boons[(int)boon]++;
 
         /// A new world has been loaded: a new journey, or on from the last resting place.
@@ -122,17 +124,17 @@ namespace ProtectTheKing
         internal static string Write()
         {
             var p = kept ?? page;
-            return string.Join(",", p.boons) + "," + p.pieces + "," + p.traitor + "," + p.rests + "," + p.asked + "," + p.helped + "," + p.told + "," + (p.owed ? 1 : 0) + "," + (p.finale ? 1 : 0);
+            return string.Join(",", p.boons) + "," + p.pieces + "," + p.traitor + "," + p.rests + "," + p.asked + "," + p.helped + "," + p.told + "," + (p.owed ? 1 : 0) + "," + (p.finale ? 1 : 0) + "," + p.tale;
         }
 
         internal static void Restore(string words)
         {
             var parts = (words ?? "").Split(',');
             Fresh();
-            if (parts.Length != 20) return;
+            if (parts.Length != 20 && parts.Length != 21) return; // 20: before the roads became longer
             var n = Array.ConvertAll(parts, w => int.TryParse(w, out int v) ? v : 0);
             Array.Copy(n, kept.boons, 12);
-            kept.pieces = n[12]; kept.traitor = Mathf.Clamp(n[13], 0, Traitors.Length - 1); kept.rests = n[14]; kept.asked = n[15]; kept.helped = n[16]; kept.told = n[17]; kept.owed = n[18] == 1; kept.finale = n[19] == 1;
+            kept.pieces = n[12]; kept.traitor = Mathf.Clamp(n[13], 0, Traitors.Length - 1); kept.rests = n[14]; kept.asked = n[15]; kept.helped = n[16]; kept.told = n[17]; kept.owed = n[18] == 1; kept.finale = n[19] == 1; kept.tale = n.Length > 20 ? n[20] : Mathf.Min(6, n[14] / 2);
         }
 
         // ---- Between the journeys
@@ -202,9 +204,12 @@ namespace ProtectTheKing
         /// What is said at the resting place reached now: somebody speaks, one line after the other.
         internal static string[] Tale()
         {
-            int which = page.told % 2, step = Game.LongNight ? (page.rests + 1) / 2 : page.rests;
-            if (Game.LongNight && page.rests % 2 == 0 || step > 6 && !Game.Homeward) return new[] { Aside() };
-            switch (step)
+            // The way out and the way home together carry seven parts of the story, however long they are; between them he thinks of other things, or says nothing.
+            int which = page.told % 2;
+            var king = King.Instance;
+            float way = king == null ? 0 : (Game.Homeward ? 0.5f : 0) + king.Progress * 0.5f;
+            if (page.tale > 6 || way * 7 < page.tale + (page.tale == 0 ? 0 : page.tale == 6 ? 0.75f : 0.4f)) return page.rests % 2 == 0 ? new[] { Aside() } : Array.Empty<string>();
+            switch (++page.tale)
             {
                 case 1: return new[] { which == 0 ? "King: \"There was poison in the well last week, captain. That water was meant for me.\"" : "King: \"They found my double this morning, dead in my bed.\"", "King: \"Somebody broke my seal to forge my hand. Find its three pieces, captain.\"" };
                 case 2: return new[] { which == 0 ? "King: \"These beasts do not hunt. They are sent.\"" : "King: \"The dead rise where a seal like mine is burned. Somebody pays for this.\"", page.pieces > 0 ? "King: \"" + Cap(Mark) + " on the seal... I know that mark. Let me think.\"" : "King: \"Look beside the road, captain. Whoever carried the seal did not get far.\"" };
@@ -217,7 +222,24 @@ namespace ProtectTheKing
         }
 
         /// What else goes through the king's head.
-        static string Aside() { var lines = Game.Homeward ? Campaign.Now.OnTheWayHome : Campaign.Now.OnTheWay; return "King: \"" + lines[(page.told + page.rests / 2) % lines.Length] + "\""; }
+        static string Aside()
+        {
+            // First what belongs to this errand, then whatever a king thinks of on a long road. The order is another one in every game.
+            var lines = Game.Homeward ? Campaign.Now.OnTheWayHome : Campaign.Now.OnTheWay;
+            int n = page.rests / 2, own = (n + page.told) % 3;
+            if (own != 0) return "King: \"" + lines[(page.told + n) % lines.Length] + "\"";
+            return "King: \"" + Thoughts[(page.told * 7 + n) % Thoughts.Length] + "\"";
+        }
+
+        static readonly string[] Thoughts =
+        {
+            "At home they think that a king sleeps in a bed.", "My father had this road mended every spring. I have forgotten it for ten years.", "Count the lamps with me, captain. No, do not. There are fewer than last year.",
+            "I know a song with forty verses. You are lucky that I only know the first three.", "Who lights all these candles? I have never met one of them.", "The horses have names. I asked the coachman. The left one is called Duke, after my brother.",
+            "If I were not king, I would be a baker. Warm in winter, and everybody is glad to see you.", "Somebody carved a heart into that tree. In this forest. Imagine that.", "My foot is asleep. That makes one of us.",
+            "They say that the fog came with the first king. They also say that he will take it with him one day.", "How far is it still? No, do not tell me. Tell me that it is not far.", "I once walked this road barefoot, for a bet. I won a goose.",
+            "Listen. Even the owls whisper tonight.", "Your men do not complain. That worries me more than if they did.", "I have written my will nine times. Every time I leave you something better, captain.", "When I was a boy, this was a long way. Then it was short. Now it is long again.",
+            "One does not see the kingdom from the throne. One sees a door.", "I dreamed of the sea last night. I have never been there.", "That smell. Wet leaves and cold iron. I shall remember it when I am old. Older.", "Do you believe that they are born like that, or that they were like us once?"
+        };
 
         static string Cap(string words) => char.ToUpper(words[0]) + words.Substring(1);
 

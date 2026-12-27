@@ -7,7 +7,7 @@ namespace ProtectTheKing
     /// One of the castle's own guards. They never travel: they stand at the gates and before the keep, walk the wards with torches, change their watch, and fight whatever gets in.
     /// The commander cannot order them, and they are not counted among his men.
     [RequireComponent(typeof(Walker), typeof(Life), typeof(Figure))]
-    public sealed class Sentry : MonoBehaviour
+    public sealed class Sentry : MonoBehaviour, IAnswers
     {
         const float Beat = 0.2f, Reach = 2.15f, Damage = 15;
 
@@ -17,6 +17,7 @@ namespace ProtectTheKing
         [SerializeField] Duty duty;
         [SerializeField] Vector3[] posts = new Vector3[0], looks = new Vector3[0]; // one: he stands there; more: his round
         [SerializeField] bool rounds;
+        [SerializeField] bool outside, keeper; // before the gate, or the one at the winch
 
         Walker walker;
         Figure figure;
@@ -33,8 +34,23 @@ namespace ProtectTheKing
         internal bool Rounds => rounds;
         internal Figure Figure => figure;
         internal bool Fights => foe != null;
+        internal bool Outside => outside;
+        internal bool Keeper => keeper;
+        internal Walker Walker => walker;
+        /// Somebody else leads him now: the commander talks to him, or he turns the winch. Only a foe makes him forget it.
+        internal bool Borrowed { get => borrowed; set { if (borrowed == value) return; borrowed = value; still = false; if (!value) { figure.Rest(); figure.LookAhead(); } } }
+        bool borrowed;
+        Figure IAnswers.Figure => figure;
+        Haunt IAnswers.Haunt => keeper ? Haunt.Winch : outside ? Haunt.Outside : Haunt.Inside;
+        bool IAnswers.Hears => !down && foe == null && !CastleLife.Raided;
+        void IAnswers.Attend(bool on, Vector3 to) { Borrowed = on; if (!on) return; greetAt = Time.time + 60; walker.Stop(); walker.Face(to - Position); figure.LookAt(to); }
+
+        /// The horn has called all of them to the gate until then, though nothing has come yet.
+        internal static float MusterUntil;
+        static bool Mustered => Time.time < MusterUntil || CastleLife.Raided && CastleLife.Loud;
 
         /// For the builder.
+        public void Station(bool outside, bool keeper) { this.outside = outside; this.keeper = keeper; }
         public void Setup(string name, Duty what, bool walks, Vector3[] places, Vector3[] towards) { title = name; duty = what; rounds = walks; posts = places; looks = towards; }
 
         void Awake()
@@ -71,7 +87,7 @@ namespace ProtectTheKing
         /// Two of them change their places. Returns false when one of them has something better to do.
         internal static bool Change(Sentry one, Sentry other)
         {
-            if (one == other || one.rounds || other.rounds || one.down || other.down || one.foe != null || other.foe != null) return false;
+            if (one == other || one.outside || other.outside || one.keeper || other.keeper || one.borrowed || other.borrowed || one.rounds || other.rounds || one.down || other.down || one.foe != null || other.foe != null) return false;
             (one.posts, other.posts) = (other.posts, one.posts);
             (one.looks, other.looks) = (other.looks, one.looks);
             one.still = other.still = false;
@@ -79,7 +95,7 @@ namespace ProtectTheKing
         }
 
         /// He may be put to sleep without anybody missing him.
-        internal bool Calm => foe == null && !down;
+        internal bool Calm => foe == null && !down && !borrowed;
 
         void OnFell(Life who)
         {
@@ -117,10 +133,11 @@ namespace ProtectTheKing
 
         void Think(float now)
         {
-            if (now >= foeAt || foe != null && !Good(foe)) { foeAt = now + 0.8f; foe = Nearest(); }
+            if (now >= foeAt || foe != null && !Good(foe)) { foeAt = now + 0.8f; foe = Nearest(); if (foe != null) Borrowed = false; }
             if (foe != null) { Fight(now); return; }
-            figure.SetStance(CastleLife.Raided ? Stance.Wary : Stance.Easy);
-            if (CastleLife.Raided && CastleLife.Loud) { ToFront(); return; }
+            if (borrowed) { figure.SetStance(Stance.Easy); return; }
+            figure.SetStance(CastleLife.Raided || Time.time < MusterUntil ? Stance.Wary : Stance.Easy);
+            if (Mustered) { ToFront(); return; }
             if (posts.Length == 0) return;
             if (life.Share < 1) life.Heal(Beat * 0.7f);
             if (now < waitUntil) { Hail(now); return; }
@@ -166,8 +183,10 @@ namespace ProtectTheKing
         {
             int me = All.IndexOf(this);
             still = false;
-            Vector3 way = Walker.Flat(CastleLife.From - CastleLife.Front).normalized, right = new Vector3(way.z, 0, -way.x);
-            Vector3 slot = CastleLife.Front + way * (1.6f - me / 5 * 1.7f) + right * ((me % 5 - 2) * 1.35f + me / 5 * 0.6f);
+            Vector3 front = CastleLife.Raided ? CastleLife.Front : CastleGate.Place + CastleGate.Inward * 9, way = CastleLife.Raided ? Walker.Flat(CastleLife.From - front).normalized : -CastleGate.Inward, right = new Vector3(way.z, 0, -way.x);
+            // Those before a shut gate stand with their backs to it. When it is open they come in.
+            bool shutOut = outside && CastleGate.Shut && Beyond(Position);
+            Vector3 slot = shutOut ? CastleGate.Place + way * (1.9f + me % 2 * 0.7f) + right * ((me % 4 - 1.5f) * 1.5f) : front + way * (1.6f - me / 5 * 1.7f) + right * ((me % 5 - 2) * 1.35f + me / 5 * 0.6f);
             if (Creature.OnGround(slot, 2, out var ground)) slot = ground;
             float away = Walker.Flat(slot - Position).magnitude;
             if (away < 0.9f || walker.Arrived && away < 2) { walker.Stop(); walker.Face(way); return; }

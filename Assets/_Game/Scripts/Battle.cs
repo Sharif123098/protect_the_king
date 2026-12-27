@@ -135,7 +135,7 @@ namespace ProtectTheKing
 
         bool StartSearch(King king)
         {
-            if (rides || Marksman || Stands || duty == Duty.Shield || duty == Duty.Banner || king.Velocity.sqrMagnitude > 0.6f) return false;
+            if (rides || Marksman || Serves || Stands || duty == Duty.Shield || duty == Duty.Banner || king.Velocity.sqrMagnitude > 0.6f) return false;
             float now = Time.time;
             nextSearch = now + 3;
             Guard mate = null;
@@ -143,7 +143,7 @@ namespace ProtectTheKing
             foreach (var g in All)
             {
                 float d = (g.Position - Position).sqrMagnitude;
-                if (g == this || g.rides || g.Marksman || g.Stands || g.duty == Duty.Shield || g.duty == Duty.Banner || g.errand != Errand.None || g.opponent != null || g.patient != null || g.Order != Order.ProtectKing || d > closest) continue;
+                if (g == this || g.rides || g.Marksman || g.Serves || g.Stands || g.duty == Duty.Shield || g.duty == Duty.Banner || g.errand != Errand.None || g.opponent != null || g.patient != null || g.Order != Order.ProtectKing || d > closest) continue;
                 closest = d;
                 mate = g;
             }
@@ -297,6 +297,7 @@ namespace ProtectTheKing
             if (t.TryGetComponent<Creature>(out var dweller) && dweller.Home != null) Ambushes.Report(dweller.Home);
             spied = t;
             shown = false;
+            Suspect(t.Position);
             if (hound != null) hound.Smell(t);
             spyUntil = now + Random.Range(3.5f, 7);
             Vector3 off = Walker.Flat(t.Position - king.Position), way = king.Heading;

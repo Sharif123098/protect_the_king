@@ -11,7 +11,7 @@ namespace ProtectTheKing
     [DefaultExecutionOrder(-200)] // everybody has to stand in his place before the others start
     public sealed partial class Journey : MonoBehaviour
     {
-        const int Stages = 8, Shortest = 150; // the way is divided into so many parts by the resting places, but none is shorter than so many points
+        const int Stretch = 300; // from one resting place to the next, in points: ten minutes, whatever the length of the road
         const float Beat = 0.5f, Quiet = 6, Around = 30, Pause = 1.5f; // seconds, seconds, metres, seconds
 
         public static Journey Instance { get; private set; }
@@ -27,7 +27,7 @@ namespace ProtectTheKing
         /// Whose death ended it, or null.
         public Life Victim { get; private set; }
         /// From one resting place to the next, in points of a road with so many.
-        public static int StageOf(int count) => Mathf.Max(Shortest, count / Stages);
+        public static int StageOf(int count) => Mathf.Max(20, count / Mathf.Max(1, Mathf.RoundToInt(count / (float)Stretch)));
         /// Won or lost: nobody is hurt any more.
         public static bool Over => Instance != null && Instance.Outcome != Outcome.Walking;
         /// Enter was pressed: the world is being loaded anew.
@@ -37,23 +37,46 @@ namespace ProtectTheKing
 
         /// Static things outlive the play mode when the Editor does not reload its scripts.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void NewGame() { Began = Resting = scoreThen = renownThen = 0; skip = -1; }
+        static void NewGame() { Began = Resting = scoreThen = renownThen = 0; skip = -1; older = -1; }
 
-        const int Skipped = 4; // so many of the stages are left out in a short night
-        static int skip = -1; // the resting place behind which that happens, 0: nothing (more) is left out, -1: not decided yet
+        const int Ridden = 6; // so many of the stages are travelled in a short night; the king sleeps through the others, a few at a time
+        static int skip = -1; // the resting place behind which he falls asleep, 0: he does not (any more), -1: not decided yet
         static int scoreThen, renownThen; // at the last resting place
 
-        /// Which stretch is left out tonight. Only a long road has one to spare.
+        /// Behind which resting place the king falls asleep next, seen from the one where he is now. Only a long road has stretches to spare.
         static int Doze()
         {
             int count = RoyalPath.Instance != null ? RoyalPath.Instance.Count : 0;
-            return Game.LongNight || count > 0 && count / StageOf(count) < Stages ? 0 : UnityEngine.Random.Range(1, 4);
+            if (Game.LongNight || count == 0) return 0;
+            int stage = StageOf(count), many = count / stage, now = Resting / stage;
+            for (int ride = UnityEngine.Random.Range(1, 4); ride < 4; ride++) if (Sleeps(now + ride, ride, many) > 1) return now + ride;
+            return 0;
+        }
+
+        /// How many stages he sleeps through at a resting place, after so many that he was awake. He always wakes some time before the end.
+        static int Sleeps(int at, int rode, int many) => Mathf.Min(Mathf.RoundToInt(rode * (many / (float)Ridden - 1)), many - 2 - at);
+
+        // A game that was saved when the roads were shorter: the same part of the way counts, not the same point.
+        static readonly int[] shorter = { 2415, 2277, 1015, 738, 1400, 1505 }; // points of each Road then
+        static int older = -1;
+        /// The world of a saved game has other roads than this one. at: where he was, as a point of the old road.
+        internal static void StartOlder(int at) { StartAt(0); older = at; }
+
+        void Convert()
+        {
+            if (older < 0) return;
+            int was = older, count = RoyalPath.Instance != null ? RoyalPath.Instance.Count : 0;
+            older = -1;
+            if (!Campaign.Travels || count == 0) return;
+            int stage = StageOf(count), last = count / stage - 1;
+            Began = Resting = Mathf.Clamp(Mathf.FloorToInt(was / (float)shorter[(int)Campaign.Road] * count / stage), 0, last) * stage;
         }
 
         /// From where the next world begins. skip: the resting place behind which a stretch is left out tonight.
         internal static void StartAt(int point, int skip = -1)
         {
             Began = Resting = point;
+            older = -1;
             Journey.skip = skip;
             scoreThen = Score.Points;
             renownThen = Renown.Points;
@@ -62,6 +85,7 @@ namespace ProtectTheKing
         void Awake()
         {
             Instance = this;
+            Convert();
             if (skip < 0) skip = Doze();
             Muster();
             gameObject.AddComponent<Story>();
@@ -116,8 +140,8 @@ namespace ProtectTheKing
         /// The king has got in: from here on it is a journey.
         internal void Depart()
         {
+            StartAt(0);
             skip = Doze();
-            StartAt(0, skip);
             Campaign.Turn(Phase.Road);
             restedAt = Time.time + 20;
             Game.Save(0, skip);
@@ -218,10 +242,13 @@ namespace ProtectTheKing
             if (dozes || skip <= 0 || !king.Rides || Time.time < restedAt + 14 || !Adventures.Calm || Saga.Owed || Choice.Open || Adventures.Busy) return;
             int stage = StageOf(RoyalPath.Instance.Count);
             if (Resting < skip * stage) return;
+            int now = Resting / stage, asleep = Sleeps(now, Mathf.Max(1, now - Mathf.CeilToInt(Began / (float)stage)), RoyalPath.Instance.Count / stage);
             dozes = true;
+            if (asleep < 2) { skip = 0; return; }
             Saga.Keep();
-            StartAt((Resting / stage + Skipped) * stage, 0);
-            Game.Save(Began, 0);
+            StartAt((now + asleep) * stage);
+            skip = Doze();
+            Game.Save(Began, skip);
             Curtain.Load(Game.World, "Some hours later", Game.Homeward ? "The king has fallen asleep. The wheels roll on through the night, mile after mile, and for once nothing comes out of the trees." : "The king has fallen asleep over his thoughts. The wheels roll on through the night, mile after mile.");
         }
 
@@ -231,7 +258,7 @@ namespace ProtectTheKing
             Game.Leg = Leg.Home;
             Campaign.Homeward();
             Saga.Keep();
-            StartAt(0);
+            StartAt(0); // the king's sleep is decided when the other road is there
             Game.Save(0, skip);
             Curtain.Load(Game.World, "The Way Home", Campaign.Now.Turning);
         }

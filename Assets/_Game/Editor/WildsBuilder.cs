@@ -834,7 +834,7 @@ namespace ProtectTheKing.EditorTools
                 var t = Kit.Place(kind, group, new Vector3(p.x, Kit.GroundAt(p.x, p.y), p.y), 0, log ? Random.Range(0.85f, 1.1f) : Random.Range(0.75f, 1.1f));
                 t.rotation = Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg + (log ? Some(9) + (Random.value < 0.5f ? 180 : 0) : Random.Range(0, 360f)), 0);
                 done++;
-                at += log ? Random.Range(1.8f, 3.4f) : Random.Range(1.6f, 6);
+                at += (log ? Random.Range(1.8f, 3.4f) : Random.Range(1.6f, 6)) * (OnLink(i) ? 1.8f : 1);
             }
             return done;
         }

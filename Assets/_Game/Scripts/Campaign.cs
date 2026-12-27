@@ -115,7 +115,7 @@ namespace ProtectTheKing
 
         /// How the roads are called, and what one says of them.
         public static string NameOf(Road road) => new[] { "the forest road", "the avenue of the old kings", "the pilgrims' road", "the miners' gorge", "the old war road", "the reed road" }[(int)road];
-        public static string WordsOf(Road road) => new[] { "long, winding, and full of everything that lives in the forest", "very long, overgrown, and forgotten by everybody but the dead", "uphill, quiet, past shrines and graves", "short, narrow and stony", "straight and dark, past ruined watchposts", "through swamps, over planks, along the water" }[(int)road];
+        public static string WordsOf(Road road) => new[] { "very long, winding, and full of everything that lives in the forest", "very long, overgrown, and forgotten by everybody but the dead", "round by the southern hills, then uphill, quiet, past shrines and graves", "the shortest of all, and at its end narrow and stony", "long and dark, through half the kingdom, past ruined watchposts", "long, down to the swamps, over planks, along the water" }[(int)road];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() { Phase = Phase.Castle; Turned = null; Road = Road.Forest; Done = at = 0; told.Clear(); Asking = false; }
