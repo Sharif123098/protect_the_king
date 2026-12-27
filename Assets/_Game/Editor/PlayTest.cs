@@ -35,22 +35,33 @@ namespace ProtectTheKing.EditorTools
             if (EditorApplication.isPlaying) return "ERROR already playing";
             for (int i = 0; i < EditorSceneManager.sceneCount; i++) if (EditorSceneManager.GetSceneAt(i).isDirty) return "ERROR unsaved changes in the scene";
             if (!Early && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "World") EditorSceneManager.OpenScene("Assets/_Game/Scenes/World.unity");
+            Keep();
             File.Delete(Log);
             SessionState.SetBool(Running, true);
             EditorApplication.isPlaying = true;
             return "started";
         }
 
-        /// Takes away the best score and the saved journey that test plays leave behind.
+        /// What the player had before the first test play. Kept in the project's Library, so that a restart of Unity does not lose it.
+        const string Kept = "Library/ptk_kept.txt";
+        static void Keep()
+        {
+            if (!File.Exists(Kept)) File.WriteAllText(Kept, PlayerPrefs.GetInt("ptk.bestscore", 0) + "\n" + PlayerPrefs.GetString("ptk.save", ""));
+        }
+
+        /// Puts the best score and the saved journey back as they were before the test plays.
         [BridgeCommand("cleartests")]
         static string ClearTests()
         {
             string had = "best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save") + ", touch " + SessionState.GetBool("ptk.touch", false);
-            PlayerPrefs.DeleteKey("ptk.bestscore");
-            PlayerPrefs.DeleteKey("ptk.save");
+            if (!File.Exists(Kept)) return "nothing kept, nothing changed: " + had;
+            var kept = File.ReadAllText(Kept).Split(new[] { '\n' }, 2);
+            if (int.Parse(kept[0]) > 0) PlayerPrefs.SetInt("ptk.bestscore", int.Parse(kept[0])); else PlayerPrefs.DeleteKey("ptk.bestscore");
+            if (kept[1].Length > 0) PlayerPrefs.SetString("ptk.save", kept[1]); else PlayerPrefs.DeleteKey("ptk.save");
             PlayerPrefs.Save();
             SessionState.SetBool("ptk.touch", false);
-            return "taken away: " + had;
+            File.Delete(Kept);
+            return "was: " + had + "; now: best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save");
         }
 
         /// The whole game from its first scene, as the player gets it.
@@ -112,6 +123,8 @@ namespace ProtectTheKing.EditorTools
             if (Time.timeScale < 0.2f) began -= Mathf.Min(Time.unscaledDeltaTime, 0.1f) - Time.deltaTime; // the plan goes on while the game pauses
             float now = Time.time - began, ms = Time.unscaledDeltaTime * 1000;
             if (rate != 1 && Time.timeScale == 1) Time.timeScale = rate;
+            if (!Choice.Open) askedAt = Time.unscaledTime;
+            else if (answers && Time.unscaledTime > askedAt + 1.5f) { Note("picks card " + picked % 2 + " of a choice"); Choice.Choose(picked++ % 2); }
             if (atMost > 0 && Time.realtimeSinceStartup > atMost) { atMost = 0; Note("time is up"); Finish(); return; }
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
@@ -213,6 +226,7 @@ namespace ProtectTheKing.EditorTools
                 case "jitter": if (with == "tell") Note(MarchJitter.Tell()); else if (with != "") Note(MarchJitter.Place(with)); else MarchJitter.Begin(); break; // jitter far, jitter, jitter tell
                 case "pass": Story.Instance.Finish(); break; // over the scene that is being shown
                 case "follow": follow = with == "on"; break;
+                case "answers": answers = with == "on"; break;
                 case "immortal": foreach (var life in Life.All) if (life.Who != Who.Guard) { bool kings = life.Who == Who.King; life.Softens = (d, f) => { if (kings) kingHurt += d; else myHurt += d; return 0; }; } break;
                 case "lose": King.Instance.GetComponent<Life>().TakeHit(9999, King.Instance.Position + Vector3.forward); break;
                 case "revive": Note("revival " + with + ": " + UnityEngine.Object.FindFirstObjectByType<RevivalScreen>().Test(with)); break; // revive ad, revive restart
@@ -240,7 +254,9 @@ namespace ProtectTheKing.EditorTools
         static Vector3 legsFrom;
         static float legsAt, legsHigh;
         static bool legsOn;
-        static bool follow;
+        static bool follow, answers; // answers: picks a card by itself, the first and the second in turn. Else the game stands nearly still until somebody does
+        static float askedAt;
+        static int picked;
         static float fightFrom;
         static string fightOf;
 
@@ -386,7 +402,7 @@ namespace ProtectTheKing.EditorTools
             rate = 1; atMost = 0;
             if (locked) { locked = false; EditorApplication.UnlockReloadAssemblies(); }
             steps = null;
-            follow = false;
+            follow = answers = false;
             EscortProbe.Reset();
             log.AppendLine("errors: " + errors.Values.Sum() + " of " + errors.Count + " kinds");
             foreach (var pair in errors.OrderByDescending(p => p.Value).Take(12)) log.AppendLine("x" + pair.Value + " " + pair.Key);
