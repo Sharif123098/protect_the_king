@@ -53,19 +53,22 @@ namespace ProtectTheKing.EditorTools
             anchor = On(points[Mathf.Min(10, points.Length - 1)]);
             Doors("Village_House", "Village_Hall", "Village_Stable", "Village_Carpenter");
             FillVillage();
-            int villagers = people.Count, beasts = animals.Count;
+            int villagers = people.Count, beasts = animals.Count, all;
             inCastle = true;
             group = castle;
             anchor = On(points[Mathf.Max(0, points.Length - Stop)]);
             Doors("Castle_House", "Castle_Stable", "Castle_Barracks", "Castle_Stores");
             FillCastle();
 
+            all = people.Count;
             TownThings.Draw(out var things, out var shines);
             foreach (var mesh in things.Concat(shines)) if (mesh != null) Figure.Meshes[mesh.name] = mesh;
-            people.AddRange(PlacePeople.Fill(root, palette, circles, people)); // those at the end of the other roads
-            town.Assign(people.ToArray(), animals.ToArray(), things, shines, palette[1]);
+            FillPlaces(root); // those at the end of the other roads, and what there is to do
+            var loads = LoadShape.Draw();
+            foreach (var mesh in loads) if (mesh != null) Figure.Meshes[mesh.name] = mesh;
+            town.Assign(people.ToArray(), animals.ToArray(), things, shines, palette[1], loads);
             TownThings.Glow = palette[1];
-            return "town: " + villagers + " people and " + beasts + " animals in the village, " + (people.Count - villagers) + " and " + (animals.Count - beasts) + " in the castle" + ", " + Evening + (missing.Count > 0 ? ", no place for: " + string.Join(", ", missing) : "");
+            return "town: " + villagers + " people and " + beasts + " animals in the village, " + (all - villagers) + " and " + (animals.Count - beasts) + " in the castle" + ", " + Evening + (missing.Count > 0 ? ", no place for: " + string.Join(", ", missing) : "");
         }
 
         static Transform Child(Transform parent, string name) { var t = new GameObject(name).transform; t.SetParent(parent, false); return t; }
@@ -91,18 +94,19 @@ namespace ProtectTheKing.EditorTools
             if (carpenter != null) Work("Carpenter", Role.Worker, 5, Trade.Chop, Held.Axe, carpenter.TransformPoint(0.1f, 0, 2.6f), 0.9f, carpenter.TransformPoint(5.6f, 0, 2.4f), 1);
 
             // Market women and men behind their tables, one customer or two before them.
-            string[] sells = { "Baker", "Fruit seller", "Candle maker" };
             int stalls = 0;
             foreach (var stall in Modules("Village_Stall").Take(3))
             {
                 Vector3 table = stall.TransformPoint(0, 0, 0.7f);
-                Person(sells[stalls], stalls % 2 == 0 ? Role.Villager : Role.Peasant, Trade.Stall, Held.None, -1, new[] { stall.TransformPoint(0, 0, -0.35f), stall.TransformPoint(0.8f, 0, -0.3f) }, new[] { table, stall.TransformPoint(0.8f, 0, 2) }, 1.2f);
+                if (stalls == 0) Trader("Baker", Role.Worker, 4, stall, "Bread Ware", Loaves);
+                else if (stalls == 1) Trader("Fruit seller", Role.Peasant, 3, stall, "Fruit Ware", Fruit);
+                else Trader("Candle maker", Role.Villager, 2, stall, "Candle Ware", Candles);
                 if (stalls == 0) Person("Farmer", Role.Peasant, Trade.Stroll, Held.Basket, -1, new[] { stall.TransformPoint(0.3f, 0, 1.75f), Around(anchor, 13), Around(anchor, 17) }, new[] { table, anchor, anchor }, 1.6f);
                 stalls++;
             }
 
             var pit = Module("Village_FirePit");
-            if (pit != null) for (int i = 0; i < 3; i++) { Vector3 side = Quaternion.Euler(0, 40 + i * 117, 0) * Vector3.forward; Person(i == 1 ? "Miller" : i == 0 ? "Shepherd" : "Widow", i == 2 ? Role.Villager : Role.Peasant, Trade.Warm, Held.None, -1, new[] { pit.position + side * 1.55f, pit.position + side * 3.6f }, new[] { pit.position, pit.position }, 0.8f); }
+            if (pit != null) for (int i = 0; i < 3; i++) { Vector3 side = Quaternion.Euler(0, 40 + i * 117, 0) * Vector3.forward; Person(i == 1 ? "Miller" : i == 0 ? "Shepherd" : "Widow", i == 2 ? Role.Peasant : Role.Villager, Trade.Warm, Held.None, -1, new[] { pit.position + side * 1.55f, pit.position + side * 3.6f }, new[] { pit.position, pit.position }, 0.8f); }
 
             var well = Module("Village_Well");
             if (well != null)
@@ -110,11 +114,12 @@ namespace ProtectTheKing.EditorTools
                 Haul("Water carrier", Role.Worker, 1, Held.Bucket, well.TransformPoint(1.9f, 0, 1.2f), Door(anchor + Vector3.right * 14));
                 Circle(well.position + (anchor - well.position).normalized * 3.4f, ("Weaver", Role.Villager), ("Goat herd", Role.Peasant));
             }
-            Circle(Around(anchor, 14), ("Farmer", Role.Peasant), ("Innkeeper", Role.Villager), ("Old neighbour", Role.Peasant));
+            Inn();
+            Circle(Around(anchor, 14), ("Thatcher", Role.Villager), ("Old neighbour", Role.Peasant));
 
             // A maid before a door, somebody on the doorstep, one who prays.
             Vector3 porch = Door(anchor);
-            Person("Maid", Role.Villager, Trade.Sweep, Held.Broom, -1, new[] { porch, porch + (anchor - porch).normalized * 1.6f }, new[] { anchor, porch }, 1.5f);
+            Person("Maid", Role.Peasant, Trade.Sweep, Held.Broom, -1, new[] { porch, porch + (anchor - porch).normalized * 1.6f }, new[] { anchor, porch }, 1.5f);
             for (int i = 1; i < 3 && doors.Count > i + 1; i++) { var step = doors[i + 1]; Person(i == 1 ? "Neighbour" : "Cooper", i == 1 ? Role.Villager : Role.Peasant, Trade.Watch, i == 1 ? Held.None : Held.Lantern, -1, new[] { step, step + (anchor - step).normalized * 2.2f }, new[] { anchor, anchor }, 1.4f); }
             var shrine = Module("Village_Shrine");
             Vector3 holy = shrine != null ? shrine.position : bed.TransformPoint(0, 0, -5);
@@ -208,7 +213,7 @@ namespace ProtectTheKing.EditorTools
             if (smithy != null)
             {
                 Work("Smith", Role.Worker, 0, Trade.Smith, Held.Hammer, smithy.TransformPoint(-1.5f, 0, -0.6f), 0.72f, smithy.TransformPoint(-2, 0, 2.6f), 1.2f);
-                if (people.Count > 0 && people[people.Count - 1].Title == "Smith" && Before(smithy.TransformPoint(-3.6f, 0, -0.4f), 0.8f, out var dip)) people[people.Count - 1].Also(dip, smithy.TransformPoint(-3.6f, 0, -0.4f));
+                if (people.Count > 0 && people[people.Count - 1].Title == "Smith" && Before(smithy.TransformPoint(-3.6f, 0, -0.4f), 0.8f, out var dip)) { people[people.Count - 1].Also(dip, smithy.TransformPoint(-3.6f, 0, -0.4f)); taken.Add((dip, 0.8f)); }
                 Haul("Smith's boy", Role.Child, 2, Held.Bucket, Well(smithy.position), smithy.TransformPoint(-3.6f, 0, -0.4f));
             }
             var stable = Module("Castle_Stable");
@@ -238,7 +243,7 @@ namespace ProtectTheKing.EditorTools
             if (gate != null) Circle(Beside(IndexNear(gate.position) + 9, 5.2f), ("Gatekeeper", Role.Villager), ("Carter", Role.Worker));
             Circle(Beside(stop - 14, 7), ("Dyer", Role.Villager), ("Lady-in-waiting", Role.Lady), ("Falconer", Role.Peasant));
             Vector3 steps = Beside(Mathf.Min(road.Length - 1, stop + 7), 4.2f);
-            Person("Maid", Role.Villager, Trade.Sweep, Held.Broom, -1, new[] { steps, steps + ahead * 1.6f }, new[] { cart, steps }, 3);
+            Person("Maid", Role.Peasant, Trade.Sweep, Held.Broom, -1, new[] { steps, steps + ahead * 1.6f }, new[] { cart, steps }, 3);
             Person("Old servant", Role.Peasant, Trade.Sweep, Held.Broom, -1, new[] { Beside(stop - 34, -5), Beside(stop - 36, -6.5f) }, new[] { road[Mathf.Max(0, stop - 34)], road[Mathf.Max(0, stop - 30)] }, 3, 5);
 
             int fires = 0;

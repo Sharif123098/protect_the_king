@@ -50,7 +50,7 @@ namespace ProtectTheKing
 
         public static bool Sheathed(Role role, Duty duty) => role == Role.King || role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Archer || duty == Duty.Hound || duty == Duty.Monk || duty == Duty.Alchemist);
         public static bool HasShield(Role role, Duty duty) => role == Role.Guard && (duty == Duty.Shield || duty == Duty.Outer || duty == Duty.Rider);
-        public static int Count(Role role, Duty duty) => role != Role.Guard || duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Axeman || (int)duty >= ArmyPlan.FreeKinds && duty != Duty.Monk ? 20 : duty == Duty.Banner || duty == Duty.Monk ? 22 : 21;
+        public static int Count(Role role, Duty duty) => role != Role.Guard || duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Axeman || (int)duty >= ArmyPlan.FirstMore && duty != Duty.Monk ? 20 : duty == Duty.Banner || duty == Duty.Monk ? 22 : 21;
 
         /// Rest place and turn of a bone in the space of the figure.
         public static void Rest(Role role, Duty duty, int bone, out Vector3 place, out Quaternion turn)

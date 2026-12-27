@@ -9,7 +9,7 @@ namespace ProtectTheKing.EditorTools
     /// Takes a small picture of each kind of man for the army designer. The menu shows those who do not serve yet as black shapes.
     static class MenuFaces
     {
-        const int W = 116, H = 160, Columns = 5;
+        const int W = 176, H = 244, Columns = 5;
         const float Dt = 1 / 60f;
 
         /// All pictures lie in one texture, which is saved in the folder.
@@ -31,7 +31,7 @@ namespace ProtectTheKing.EditorTools
                 eye.scene = scene; eye.enabled = false; eye.targetTexture = target; eye.nearClipPlane = 0.05f; eye.farClipPlane = 60;
                 eye.clearFlags = CameraClearFlags.SolidColor;
                 eye.GetUniversalAdditionalCameraData().renderPostProcessing = false;
-                foreach (var (turn, strong) in new[] { (Quaternion.Euler(38, 30, 0), 1.9f), (Quaternion.Euler(20, -70, 0), 0.9f) })
+                foreach (var (turn, strong) in new[] { (Quaternion.Euler(38, 30, 0), 2.1f), (Quaternion.Euler(20, -70, 0), 1.1f) })
                 {
                     var light = Put("Light").AddComponent<Light>();
                     light.type = LightType.Directional; light.intensity = strong; light.transform.rotation = turn;
@@ -49,6 +49,8 @@ namespace ProtectTheKing.EditorTools
                 {
                     var man = Pose((Duty)i, number, Put, palette, eye);
                     Color32[] dark = Shoot(Color.black), light = Shoot(Color.white);
+                    Color32 none = dark[dark.Length - 1], full = light[light.Length - 1]; // a corner without anybody: what the haze of the world lays over the picture
+                    float span = Mathf.Max(1, full.g - none.g);
                     for (int y = 0; y < H; y++)
                         for (int x = 0; x < W; x++)
                         {
@@ -58,10 +60,11 @@ namespace ProtectTheKing.EditorTools
                             {
                                 int at = (y * 2 + k / 2) * W * 2 + x * 2 + k % 2;
                                 Color32 d = dark[at], l = light[at];
-                                r += d.r; g += d.g; b += d.b;
-                                a += 255 - Mathf.Clamp(l.g - d.g, 0, 255);
+                                float through = Mathf.Clamp01((l.g - d.g) / span);
+                                r += Mathf.Max(0, d.r - none.r * through); g += Mathf.Max(0, d.g - none.g * through); b += Mathf.Max(0, d.b - none.b * through);
+                                a += 255 * (1 - through);
                             }
-                            if (a < 1) continue;
+                            if (a < 12) continue;
                             float back = 255 / a;
                             sheet.SetPixel(i % Columns * W + x, i / Columns * H + y, new Color32((byte)Mathf.Min(255, r * back), (byte)Mathf.Min(255, g * back), (byte)Mathf.Min(255, b * back), (byte)(a / 4)));
                         }
@@ -115,7 +118,7 @@ namespace ProtectTheKing.EditorTools
                 if (dog != null) dog.Rehearse(Dt, 3);
                 figure.Rehearse(Dt);
             }
-            bool whole = (int)duty >= ArmyPlan.FreeKinds; // the new ones are known by their shape
+            bool whole = (int)duty >= ArmyPlan.FirstMore; // the new ones are known by their shape
             Vector3 at = Vector3.up * (horse != null ? 1.5f : whole ? 1.06f : 1.32f);
             eye.fieldOfView = 20;
             eye.transform.position = at + new Vector3(0, 0.25f, -(horse != null ? 8.6f : whole ? 6.6f : 3.6f));

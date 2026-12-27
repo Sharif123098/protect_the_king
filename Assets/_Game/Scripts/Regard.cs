@@ -134,7 +134,7 @@ namespace ProtectTheKing
             foreach (var g in All)
             {
                 if (g == except || g.duty == Duty.Shield || g.duty == Duty.Banner || g.Order != Order.ProtectKing || g.opponent != null || g.patient != null || g.spied != null || now < g.upAt || g.errand != Errand.None && g.errand != Errand.Check) continue;
-                if (g.duty == Duty.Torch && torches < 2) continue; // the king is not left in the dark
+                if (g.duty == Duty.Torch && (torches < 2 || !light) || g.Outpost) continue; // a light goes along only into the dark, and no post is left empty
                 float away = Walker.Flat(g.Position - player.position).magnitude;
                 if (away > reach) continue;
                 float worth = away * 0.35f + Random.Range(0f, 5f) + (now < g.lastWith + 90 ? 7 : 0) + (g.Life != null ? (1 - g.Life.Share) * 6 : 0)
@@ -524,7 +524,7 @@ namespace ProtectTheKing
                 float d = (g.Position - player.position).magnitude;
                 if (d > 14 || g.opponent != null || g.patient != null) continue;
                 if (looks < most && Random.value < 0.7f) { looks++; g.Peek(playerLook, Random.Range(0.2f, 2.2f), Random.Range(2f, 4)); }
-                if (g.rides || g.duty == Duty.Shield || g.duty == Duty.Banner || g.Order != Order.ProtectKing || g.errand != Errand.None && g.errand != Errand.With) continue;
+                if (g.rides || g.Stands || g.duty == Duty.Shield || g.duty == Duty.Banner || g.Order != Order.ProtectKing || g.errand != Errand.None && g.errand != Errand.With) continue;
                 d += Random.Range(0f, 4f) + (g.duty == Duty.Torch ? -5 : 0) + (g == lastStare ? 9 : 0);
                 if (d < least) { least = d; goes = g; }
             }

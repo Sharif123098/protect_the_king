@@ -9,7 +9,7 @@ namespace ProtectTheKing
     static class MenuKit
     {
         internal static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Dim = new Color(0.62f, 0.64f, 0.66f), Gold = new Color(0.92f, 0.72f, 0.36f), Red = new Color(0.95f, 0.42f, 0.32f),
-            Night = new Color(0.02f, 0.03f, 0.045f, 0.72f), Black = new Color(0.012f, 0.016f, 0.024f);
+            Night = new Color(0.02f, 0.03f, 0.045f, 0.72f), Black = new Color(0.012f, 0.016f, 0.024f), Ink = new Color(0.1f, 0.065f, 0.015f);
 
         static Font serif, plain;
         /// The letters of titles, as in the rest of the game.
@@ -132,6 +132,12 @@ namespace ProtectTheKing
         internal Text Words;
         internal Image Edge;
         internal Color Usual = MenuKit.Bone;
+        /// A golden plate with dark letters, for what the player should see first. Pale: it can be pressed, but is not ready yet.
+        internal bool Golden, Pale;
+        /// Raised: a plate that stands out from a dark panel.
+        internal bool Raised;
+        /// Signs that take the colour of the words.
+        internal Graphic[] Along;
 
         internal string Text { set { if (Words.text != value) Words.text = value; } }
         internal void Paint() => DoStateTransition(currentSelectionState, true);
@@ -141,9 +147,17 @@ namespace ProtectTheKing
         {
             if (Words == null || Edge == null || targetGraphic == null) return;
             bool off = state == SelectionState.Disabled, lit = !off && state != SelectionState.Normal;
+            if (Golden)
+            {
+                Words.color = off ? new Color(0.62f, 0.62f, 0.62f) : Pale ? new Color(0.98f, 0.9f, 0.72f) : MenuKit.Ink;
+                if (Along != null) foreach (var one in Along) one.color = Words.color;
+                Edge.enabled = false;
+                targetGraphic.color = off ? new Color(0.16f, 0.17f, 0.19f, 1) : state == SelectionState.Pressed ? new Color(0.75f, 0.55f, 0.2f) : Pale ? new Color(0.36f, 0.27f, 0.12f) : lit ? new Color(1, 0.84f, 0.48f) : new Color(0.96f, 0.74f, 0.32f);
+                return;
+            }
             Words.color = off ? new Color(0.4f, 0.41f, 0.43f, 0.7f) : lit ? MenuKit.Gold : Usual;
             Edge.enabled = lit;
-            targetGraphic.color = state == SelectionState.Pressed ? new Color(0.2f, 0.15f, 0.07f, 0.95f) : lit ? new Color(0.1f, 0.085f, 0.06f, 0.88f) : new Color(0.02f, 0.03f, 0.045f, off ? 0.35f : 0.6f);
+            targetGraphic.color = state == SelectionState.Pressed ? new Color(0.2f, 0.15f, 0.07f, 0.95f) : lit ? new Color(0.1f, 0.085f, 0.06f, 0.88f) : Raised ? new Color(0.17f, 0.205f, 0.265f, off ? 0.3f : 1) : new Color(0.02f, 0.03f, 0.045f, off ? 0.35f : 0.6f);
         }
 
         /// Mouse and keys share one light.

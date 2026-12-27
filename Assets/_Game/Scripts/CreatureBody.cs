@@ -126,6 +126,17 @@ namespace ProtectTheKing
 
         public Material Skin => skin.sharedMaterial;
 
+        Disguise costume;
+        Transform carrier;
+        /// What it clings to while that moves on: its own steps count, not those of the carriage.
+        public Transform Carrier { get => carrier; set { carrier = value; started = false; } }
+        /// It runs through the earth: only the mound can be struck.
+        public bool Under { get; set; }
+        /// Leaves and moss, or the coat of a soldier.
+        internal void Dress(Costume what) { if (what == Costume.None && costume == null) return; (costume ??= new Disguise(skin, head, BoneOf(BodyPart.Chest), Hand)).Wear(what); }
+        public bool Torch => costume != null && costume.Burns;
+        public void Quench() => costume?.Quench();
+
         CreatureRig Rig => rig ??= Wake();
         public float ImpactTime(CreatureMove move) => Rig.Impact(move);
         public float Length(CreatureMove move) => Rig.Length(move);
@@ -188,6 +199,12 @@ namespace ProtectTheKing
         public bool Meets(Vector3 from, Vector3 step, float wide, out float part)
         {
             part = 1;
+            if (Under)
+            {
+                Vector3 off = transform.position + Vector3.up * 0.15f - from;
+                part = Mathf.Clamp01(Vector3.Dot(off, step) / Mathf.Max(1e-6f, step.sqrMagnitude));
+                return (off - step * part).sqrMagnitude < (0.5f + wide) * (0.5f + wide);
+            }
             bool met = false;
             float all = Mathf.Max(1e-6f, step.sqrMagnitude), reach = (Rig.Thick + wide) * frame.localScale.y;
             for (int i = 0; i < bones.Length; i++)
@@ -303,7 +320,9 @@ namespace ProtectTheKing
             wantsManner = Manner.None;
             mannered = 0;
             if (maimed) foreach (var bone in bones) bone.localScale = Vector3.one;
-            maimed = beyond = false;
+            maimed = beyond = Under = false;
+            Carrier = null;
+            Dress(Costume.None);
             Rig.reel.Forget();
             Rig.buried = Rig.Crippled = false;
             Duck = Rig.duck = drawn = flare = 0;
@@ -329,6 +348,7 @@ namespace ProtectTheKing
         void LateUpdate()
         {
             if (frame == null) return;
+            costume?.Follow(gone || beyond, eye != null ? eye.transform : null);
             if (((Time.frameCount + turn) & 7) == 0) Fog();
             if (eyes.Length > 0 && eyes[0].enabled && ((Time.frameCount + turn) & 3) == 0) Widen();
             if (great && skin.isVisible) { open = Mathf.MoveTowards(open, dead ? 0 : Heart, Time.deltaTime * 4); regalia.Beat(open, hearts[(int)kind], eye != null ? eye.transform : null); }
@@ -360,6 +380,7 @@ namespace ProtectTheKing
 
             Vector3 here = transform.position;
             float heading = transform.eulerAngles.y;
+            if (carrier != null) { here = carrier.InverseTransformPoint(here); heading -= carrier.eulerAngles.y; }
             if (!started) { started = true; was = here; yaw = heading; now.velocity = Vector3.zero; now.turning = 0; }
             Vector3 speed = Quaternion.Euler(0, -heading, 0) * ((here - was) / waited);
             if (speed.sqrMagnitude > 400) speed = Vector3.zero; // it was put somewhere else

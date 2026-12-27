@@ -17,7 +17,7 @@ namespace ProtectTheKing
 
         [SerializeField] Townsman[] people = new Townsman[0];
         [SerializeField] Animal[] animals = new Animal[0];
-        [SerializeField] Mesh[] things = new Mesh[0], shines = new Mesh[0];
+        [SerializeField] Mesh[] things = new Mesh[0], shines = new Mesh[0], loads = new Mesh[0];
         [SerializeField] Material glow;
 
         public static Town Instance { get; private set; }
@@ -64,7 +64,7 @@ namespace ProtectTheKing
         bool first = true;
 
         /// For the builder.
-        public void Assign(Townsman[] who, Animal[] what, Mesh[] held, Mesh[] shine, Material flame) { people = who; animals = what; things = held; shines = shine; glow = flame; }
+        public void Assign(Townsman[] who, Animal[] what, Mesh[] held, Mesh[] shine, Material flame, Mesh[] burdens) { loads = burdens; people = who; animals = what; things = held; shines = shine; glow = flame; }
 
         void Awake()
         {
@@ -75,6 +75,7 @@ namespace ProtectTheKing
             crowd = threats = 0;
             path = new NavMeshPath();
             TownThings.Give(things, shines, glow);
+            LoadShape.Give(loads);
             Townsman.All.Clear();
             Present.Clear();
             beasts.Clear();

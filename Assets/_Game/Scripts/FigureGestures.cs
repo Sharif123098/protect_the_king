@@ -121,6 +121,7 @@ namespace ProtectTheKing
                 case Held.Bread: p.right.To(new Arm(0.16f, -0.13f, 0.2f, 0.8f, -0.6f, -0.8f, -0.3f, 0.2f, 1), 1); break;
                 case Held.Lantern: p.right.To(new Arm(0.25f, -0.06f + breath * 0.008f, 0.28f + wave * 0.03f, 0.8f, -1, -0.3f, 0, 0.1f, 1), 1); break;
                 case Held.Staff: p.right.To(new Arm(0.27f, -0.14f + 0.015f * wave, 0.24f + wave * 0.1f, 0.7f, -0.6f, -0.7f, 0.02f, 1, 0.05f + 0.13f * wave), 1); break;
+                case Held.Rod: p.right.To(new Arm(0.2f, -0.12f + breath * 0.004f, 0.27f, 0.8f, -0.7f, -0.4f, -0.05f, 0.42f, 0.9f), 1); p.left.To(new Arm(-0.02f, -0.2f, 0.2f, -0.9f, -0.7f, -0.3f, 0, 0.3f, 1), 1); break;
                 case Held.Broom: case Held.Pitchfork: case Held.Axe:
                     p.right.To(holding == (int)Held.Broom ? new Arm(0.25f, 0, 0.24f, 0.9f, -0.7f, -0.3f, 0.3f, -1, 0.66f) : new Arm(0.29f, -0.2f, 0.2f, 0.8f, -0.4f, -0.6f, 0.04f, holding == (int)Held.Pitchfork ? 1 : -1, 0.04f), still);
                     p.right.To(new Arm(0.16f, -0.02f + 0.01f * wave, 0.25f, 0.9f, -0.9f, -0.1f, 0.12f, 0.75f, -0.7f), moving);

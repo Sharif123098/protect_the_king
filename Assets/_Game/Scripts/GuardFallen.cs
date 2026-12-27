@@ -100,7 +100,7 @@ namespace ProtectTheKing
             if (Fallen.Contains(this))
             {
                 if (CastleLife.Home && now > fellAt + Patience && !CastleLife.Raided) { Life.Heal(Life.Full * Again); return; } // at home nobody is left lying
-                bool left = king != null && Campaign.Travels && (king.Position - Position).sqrMagnitude > TooFarOn * TooFarOn;
+                bool left = king != null && Campaign.Travels && (king.Position - Position).sqrMagnitude > TooFarOn * TooFarOn && Walker.Flat(Post - Position).sqrMagnitude > TooFarOn * TooFarOn;
                 if (now < helpedAt + 2 || (now < fellAt + Patience && !left)) return;
                 Fallen.Remove(this);
                 if (carried != null) carried.Burn = 0;
@@ -139,7 +139,7 @@ namespace ProtectTheKing
             {
                 if (lying.helper != null && lying.helper.patient == lying && All.Contains(lying.helper)) continue;
                 float mine = Way(this, lying);
-                if (mine > 45) continue;
+                if (mine > (Outpost ? 22 : 45)) continue;
                 bool best = true;
                 foreach (var g in All) best &= g == this || g.patient != null || Way(g, lying) >= mine;
                 if (best) return lying;

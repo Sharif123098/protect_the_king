@@ -9,7 +9,6 @@ namespace ProtectTheKing
 
         Ambushes.Lair home, refuge; // refuge: where it runs to, to warn the others
         Life grudge; // who hurt it
-        bool bound; // goes for the king and for nobody else
         float wary, keen = 1, upAt, noiseAt;
         Vector3 noticed, station; // where it saw or heard something; its own place, from the middle of the lair
         Manner manner;
@@ -150,8 +149,8 @@ namespace ProtectTheKing
             else if (Random.value < 0.4f) Cry(calls, 0.5f);
         }
 
-        /// It sets out against the king. Some have sworn to look at nobody else.
-        public void Swear() { if (Lives && grudge == null && Kind != Kind.Wraith) bound = Random.value < 0.45f; }
+        /// It sets out, and knows for whom.
+        public void Swear() { if (Lives && quarry == null && !IsChampion && King.Instance != null) Elect(King.Instance); }
 
         // ---- Senses
 
@@ -231,7 +230,7 @@ namespace ProtectTheKing
                     goneAt = now + 40;
                     return;
                 }
-                if (dice > 0.9f) bound = true;
+                grudgeUntil = now + Random.Range(7f, 12f);
             }
             if (dice > 0.72f && dice < 0.9f) { Cry(calls, 2); Ambushes.Instance.Call(home, Position); }
             prey = by;

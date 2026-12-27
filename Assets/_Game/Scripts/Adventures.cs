@@ -119,8 +119,9 @@ namespace ProtectTheKing
             new GameObject("Adventure Screen").AddComponent<AdventureScreen>();
         }
 
-        void OnEnable() { Journey.Rested += OnRested; Journey.Ended += OnEnded; }
-        void OnDisable() { Journey.Rested -= OnRested; Journey.Ended -= OnEnded; }
+        void OnEnable() { Journey.Rested += OnRested; Journey.Ended += OnEnded; Journey.Revived += OnRevived; }
+        void OnDisable() { Journey.Rested -= OnRested; Journey.Ended -= OnEnded; Journey.Revived -= OnRevived; }
+        void OnRevived() => ended = false;
         void OnDestroy() { RoyalPath.Changed -= Replan; if (Instance == this) Instance = null; Choice.Close(); }
 
         void Start()

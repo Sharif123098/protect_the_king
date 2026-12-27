@@ -86,7 +86,7 @@ namespace ProtectTheKing
             if (State == CreatureState.Stalking) { Tag(king, away, now); return; }
             if (Life.Nearest(Position, Alone) == null && away > (Vector3.Dot(Position - king.Position, king.Heading) > 0 ? LeftBehind * 1.4f : LeftBehind) && !Ambushes.InView(Position, 1.5f)) { if (IsChampion) Flee(); else Sleep(); return; }
 
-            if (act == Act.Strike) { Begin(Act.Skulk, Random.Range(0.1f, 1.3f)); return; }
+            if (act == Act.Strike) { if (prey != quarry && !IsChampion) prey = null; Begin(Act.Skulk, Random.Range(0.1f, 1.3f)); return; }
             if (prey == null || !prey.Standing || now > actUntil && act == Act.Close) { prey = Choose(king); actUntil = act == Act.Skulk ? actUntil : now + 7; }
             if (prey == null) { Flee(); return; }
             Vector3 to = Walker.Flat(prey.Position - Position);
@@ -114,6 +114,15 @@ namespace ProtectTheKing
                 if (MayStrike()) Strike(Pick(gap));
                 return;
             }
+            // Somebody bars its way: he has to go first.
+            if ((bound ? stuck > 0 || now > struckAt + 7 : now > struckAt + 2) && InTheWay(prey, Reach * 0.9f) is Life block && Random.value < 0.5f)
+            {
+                prey = block;
+                walker.Stop();
+                walker.Face(block.Position - Position);
+                if (MayStrike()) Strike(Pick(1));
+                return;
+            }
             if (Look != Halved && !body.Crippled && !Walled(prey))
             {
                 // A stone from further off, or it simply lets itself fall forward onto somebody.
@@ -123,7 +132,7 @@ namespace ProtectTheKing
             Vector3 way = to / Mathf.Max(far, 0.1f), across = new Vector3(way.z, 0, -way.x);
             goal = Before(prey, to, far, 1.2f) + (far > 4 ? across * (Mathf.Sin(now * 0.7f + seed) * Mathf.Min(2.5f, far * 0.2f)) : Vector3.zero);
             float unsteady = raging ? 1 : 0.65f + 0.7f * Mathf.PerlinNoise(now * 0.6f, seed);
-            walker.GoTo(goal, (gap < 8 ? Rush : Mathf.Max(Pace, Rush * 0.8f)) * unsteady, 0.3f);
+            walker.GoTo(goal, (gap < 8 ? Rush : Mathf.Max(Pace, Rush * 0.8f)) * unsteady * (bound ? 1.2f : 1), 0.3f);
             Doubt(now);
         }
 

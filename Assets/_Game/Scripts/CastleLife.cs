@@ -51,10 +51,13 @@ namespace ProtectTheKing
         {
             float now = Time.time;
             Watches(now);
-            if (!Home || player == null || Time.timeScale == 0) return;
+            if (player == null || Time.timeScale == 0) return;
+            if (!Home) { Away(now); return; }
+            if (away) Away(now); // the evening has begun: that ends it
             if (!settled) return;
             Raids(now);
             Burn(now);
+            if (Campaign.AtCastle) WithKing(now);
             Chores(now);
         }
 

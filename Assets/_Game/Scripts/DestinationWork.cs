@@ -78,11 +78,25 @@ namespace ProtectTheKing
             }
         }
 
+        /// Somebody pulls the rope himself: one stroke, and a swing as wide as he has brought it.
+        internal void Tug(float share)
+        {
+            if (goal != Goal.Abbey || moving == null) return;
+            tugged = Time.time;
+            pulled = share;
+            nextRing = Time.time + 30;
+            enabled = true;
+            Sounds.Play(Noise.Bell, work, 1.4f + 1.4f * share);
+        }
+
+        float tugged = -99, pulled;
+
         /// The bell swings for a while, comes to rest, and rings again after a minute or so.
         void Ring(float now)
         {
             const float Swing = 2.5f, Lasts = 24;
-            float t = now - nextRing;
+            float t = now - nextRing, since = now - tugged;
+            if (moving != null && since < 5) { moving.localRotation = stands * Quaternion.Euler(Mathf.Sin(since * Mathf.PI * 2 / Swing) * 34 * pulled * (1 - since / 5), 0, 0); return; }
             if (moving == null || t < 0) return;
             if (t > Lasts + 8) { nextRing = now + Random.Range(40, 75f); swings = 0; moving.localRotation = stands; return; }
             float wide = 38 * Mathf.SmoothStep(0, 1, t / 3) * (1 - Mathf.SmoothStep(0, 1, (t - Lasts) / 8));

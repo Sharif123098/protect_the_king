@@ -400,6 +400,7 @@ namespace ProtectTheKing
         {
             var path = RoyalPath.Instance;
             Vector2 home = ArmyPlan.Home(number);
+            if (Mathf.Abs(home.y) > 14) home.y = Mathf.Sign(home.y) * (14 + (Mathf.Abs(home.y) - 14) * 0.15f); // whoever belongs far out gathers here too and goes to his post once they are under way
             int at = Cart.Instance != null ? Cart.Instance.FirstStop : Cart.VillageStop, index = Mathf.Clamp(at + Mathf.RoundToInt(home.y / 2), 0, path.Count - 1);
             way = path.Direction(index);
             Vector3 slot = WalkOut(path[index], new Vector3(way.z, 0, -way.x) * Mathf.Sign(home.x), Mathf.Abs(home.x), false);

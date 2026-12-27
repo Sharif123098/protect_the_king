@@ -23,6 +23,17 @@ namespace ProtectTheKing
             film.closed = closed;
         }
 
+        /// For tests: as if somebody had watched it to the end and closed it, or had closed it before.
+        internal static bool Finish(bool whole)
+        {
+            var film = FindFirstObjectByType<TestFilm>();
+            if (film == null || film.closed == null) return false;
+            film.over = whole;
+            film.asks = true;
+            film.Close();
+            return true;
+        }
+
         void Start()
         {
             AudioListener.pause = true;

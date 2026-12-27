@@ -15,6 +15,8 @@ namespace ProtectTheKing
         public static float Looseness { get; private set; } = 0.5f;
         static float weighAt, lamplight = 1, climb; // climb: how steep the road is where the king goes, uphill above 0
         static bool narrow;
+        /// Nobody gets past the carriage here.
+        internal static bool Narrow => narrow;
         static Life kingsLife;
 
         static void ForgetMarch()
@@ -85,13 +87,13 @@ namespace ProtectTheKing
         bool crossed; // walks on the other side of the road for a while
 
         /// Too far from the road to keep in step: he goes from place to place around his home.
-        bool Ranges => duty == Duty.Outer || Mathf.Abs(ArmyPlan.Home(number).x) > 4.8f;
+        bool Ranges => Mathf.Abs(ArmyPlan.Home(number).x) > (duty == Duty.Outer ? 3.6f : 4.8f);
 
         /// Where he belongs, right and ahead of the king: his home from the plan, nearer when they huddle, further off when they stroll.
         Vector2 HomeNow(King king)
         {
             if (stands != null && (Time.time > standsUntil || stands.down || stands.stands != this)) stands = null;
-            Vector2 at = ArmyPlan.Home(stands != null ? stands.number : number);
+            Vector2 at = Within(king, ArmyPlan.Home(stands != null ? stands.number : number));
             if (crossed) at.x = -at.x;
             if (!king.Rides) at.y = at.y > 2.2f ? Mathf.Max(2.2f, at.y - 4.1f) : at.y < -1 ? Mathf.Min(-1, at.y + 2) : at.y; // without the carriage they close up
             float side = CartSide(king) + 0.8f, front = CartFront(king) + 0.7f, rear = CartRear(king) + 0.7f, over = Mathf.Abs(at.x) - side;
@@ -104,8 +106,8 @@ namespace ProtectTheKing
             return at;
         }
 
-        /// The share of the way from the carriage to his home. Those near to it hardly change, the outer ones much.
-        float Drawn(float over) => Mathf.Lerp(Mathf.Lerp(0.92f, 0.62f, over / 9), Mathf.Lerp(1.05f, 1.22f, over / 9), free);
+        /// The share of the way from the carriage to his home. It is the player's wish: a step nearer when they are afraid, a step further when they stroll, no more.
+        float Drawn(float over) => 1 + Mathf.Lerp(-1.5f, 1, free) / Mathf.Max(6, over);
 
         Vector2 stray, strayTo;
         float strayRate, strayUntil, slip; // slip: what he always loses to roots and comrades, and makes up for
@@ -116,7 +118,7 @@ namespace ProtectTheKing
             float now = Time.time;
             if (now >= strayUntil || strayUntil > now + 90)
             {
-                reach *= roves * Mathf.Lerp(0.35f, 1.35f, free);
+                reach *= roves * Mathf.Lerp(0.35f, 1.15f, free);
                 float along = Random.Range(-reach, reach);
                 if (Mathf.Abs(along - stray.y) < reach * 0.35f) along = -along;
                 strayTo = new Vector2(Random.Range(-0.45f, 0.45f) * reach, along);
@@ -304,7 +306,7 @@ namespace ProtectTheKing
             {
                 if (g == this || g.duty != duty || g.stands != null || g.crossed || !g.OnDuty || g.errand != Errand.None || g.pastime != Pastime.None || g.opponent != null) continue;
                 Vector2 mine = ArmyPlan.Home(number), his = ArmyPlan.Home(g.number);
-                if ((mine - his).sqrMagnitude > 18 * 18) continue;
+                if ((mine - his).sqrMagnitude > 6 * 6) continue;
                 stands = g;
                 g.stands = this;
                 standsUntil = g.standsUntil = Time.time + Random.Range(35f, 90f);

@@ -166,6 +166,7 @@ namespace ProtectTheKing
             Guard.GivenUp += OnLost;
             Journey.Rested += OnRested;
             Journey.Ended += OnEnded;
+            Journey.Revived += OnRevived;
             Renown.Earned += OnEarned;
             Renown.Rose += OnRose;
             Score.Changed += OnScore;
@@ -191,6 +192,7 @@ namespace ProtectTheKing
             Guard.GivenUp -= OnLost;
             Journey.Rested -= OnRested;
             Journey.Ended -= OnEnded;
+            Journey.Revived -= OnRevived;
             Renown.Earned -= OnEarned;
             Renown.Rose -= OnRose;
             Score.Changed -= OnScore;
@@ -463,7 +465,19 @@ namespace ProtectTheKing
             float left = king != null && RoyalPath.Instance != null ? (RoyalPath.Instance.Count - king.PathIndex) * 0.002f : 0;
             endReason.text = (kings ? "He died " : "The king is left without his commander, ") + (!Campaign.Travels ? "in his own castle." : left.ToString("0.0", CultureInfo.InvariantCulture) + (Game.Homeward ? " km from his throne." : " km from " + Campaign.Now.Place + "."));
             endReason.text += "   " + Renown.Title + ", score " + Score.Points + ".";
-            endKey.text = (Controls.Touch ? "Tap to" : "Enter: ") + (Journey.Resting > 0 ? " try again from the last resting place" : " try again") + (Controls.Touch ? "" : "      Esc:  to the menu");
+            endKey.text = ""; // the buttons of RevivalScreen stand there
+        }
+
+        /// The dead one lives: the dark lifts, and everything is on the screen again.
+        void OnRevived()
+        {
+            endedAt = -1;
+            wokeAt = Time.unscaledTime;
+            end.enabled = false;
+            endFade.alpha = 0;
+            cover.color = new Color(0, 0, 0, 0);
+            if (list != null) list.enabled = true;
+            still.enabled = live.enabled = fight.enabled = hints.enabled = true;
         }
 
         /// The picture darkens slowly, then the words. A new try comes out of the dark the same way.

@@ -118,14 +118,15 @@ namespace ProtectTheKing
         Vector3 Vantage(King king)
         {
             float now = Time.time;
-            bool keeps = now < vantageUntil && (aimedAt - DangerPlace).sqrMagnitude < 80 && (vantage - king.Position).sqrMagnitude < 170;
+            Vector3 post = Post;
+            bool far = Outpost, keeps = now < vantageUntil && (aimedAt - DangerPlace).sqrMagnitude < 80 && Walker.Flat(vantage - post).sqrMagnitude < 100;
             if (keeps) return vantage;
             Vector3 way = ToDanger(king), best = Position;
             float least = float.MaxValue;
             for (int i = 0; i < 6; i++)
             {
-                Vector3 there = Quaternion.Euler(0, Random.Range(-125f, 125f), 0) * way, at = Cart.Outside(WalkOut(AtHull(king, there, 0.8f), there, Random.Range(0.3f, 5.5f), false), 0.8f);
-                float worth = Walker.Flat(at - Position).magnitude * 0.3f + Mathf.Abs(Walker.Flat(at - DangerPlace).magnitude - 12) * 0.25f + (Volley.Clear(at, DangerPlace, this) ? 0 : 3) + (CartBetween(at, DangerPlace) ? 6 : 0);
+                Vector3 there = Quaternion.Euler(0, Random.Range(-125f, 125f), 0) * way, at = Cart.Outside(far ? WalkOut(post, there, Random.Range(0.3f, 4), false) : WalkOut(AtHull(king, there, 0.8f), there, Random.Range(0.3f, 5.5f), false), 0.8f);
+                float worth = Walker.Flat(at - Position).magnitude * 0.3f + Mathf.Abs(Walker.Flat(at - DangerPlace).magnitude - 12) * 0.25f + (Volley.Clear(at, DangerPlace, this) ? 0 : 3) + (CartBetween(at, DangerPlace) ? 6 : 0) + Mathf.Max(0, Walker.Flat(at - post).magnitude - 4) * 1.2f; // not far from his post
                 foreach (var g in All) if (g != this && g.Marksman) worth += Mathf.Max(0, 4.5f - Walker.Flat((now < g.vantageUntil ? g.vantage : g.Position) - at).magnitude) * 1.5f;
                 if (worth < least) { least = worth; best = at; }
             }
@@ -255,7 +256,6 @@ namespace ProtectTheKing
             Vector2 home = HomeNow(king);
             float now = Time.time, gone = Walker.Flat(king.Position - Position).magnitude, speed = king.Velocity.magnitude, front = CartFront(king) + 2.6f, rear = -CartRear(king) - 2.8f;
             Say("Riding");
-            if (gone > 48) { phase = Phase.None; Go(king.Beside(Fit(king, 2.4f, rear), Mathf.Clamp(home.y, rear, front)), Run * 1.2f); return; }
             if (phase == Phase.Looking)
             {
                 if (now < until && (speed < 0.5f || Along(king) > home.y - 5)) return;
@@ -280,7 +280,7 @@ namespace ProtectTheKing
                 Go(to, Mathf.Clamp(speed + away * 0.35f, 1.2f, Mathf.Max(pace, speed * 1.3f)), 1);
                 return;
             }
-            float reach = 6 * roves * Mathf.Lerp(0.4f, 1.3f, free), along = home.y + Random.Range(-reach, reach), side = CartSide(king) + 1.5f, across = home.x + Random.Range(-1.6f, 1.6f);
+            float reach = 4.5f * roves * Mathf.Lerp(0.4f, 1.3f, free), along = home.y + Random.Range(-reach, reach), side = CartSide(king) + 1.5f, across = home.x + Random.Range(-1.6f, 1.6f);
             if (home.y > front - 2) along = Mathf.Max(front, along);
             else if (home.y < rear + 2) along = Mathf.Min(rear, along);
             else if (RoomAt(king, 0, home.x) < side) along = home.y > 0 ? Mathf.Max(front, along) : Mathf.Min(rear, along);

@@ -60,10 +60,13 @@ namespace ProtectTheKing
         {
             float now = Time.time;
             bool travels = king.Velocity.sqrMagnitude > 0.6f;
+            Vector3 post = Post;
+            most = Mathf.Min(most, 4.5f);
+            least = Mathf.Min(least, 1);
             if (sector < 0) phase = Phase.None;
             if (phase == Phase.Looking)
             {
-                if (travels && Walker.Flat(king.Position + watchOff - Position).sqrMagnitude > 16) { phase = Phase.Going; begunAt = now; giveUpAt = now + 9; }
+                if (travels && Walker.Flat(post + watchOff - Position).sqrMagnitude > 16) { phase = Phase.Going; begunAt = now; giveUpAt = now + 9; }
                 else if (now < until)
                 {
                     Say(brisk ? "Watching the dark" : "Looking around");
@@ -85,16 +88,16 @@ namespace ProtectTheKing
             if (phase != Phase.Going)
             {
                 if (sector < 0) sector = ChooseSector(king);
-                Vector3 way = Quaternion.Euler(0, sector * 360f / Sectors + Random.Range(-14f, 14f), 0) * Vector3.forward, from = AtHull(king, way, 0.8f);
+                Vector3 way = Quaternion.Euler(0, sector * 360f / Sectors + Random.Range(-14f, 14f), 0) * Vector3.forward, from = Cart.Outside(post, 0.8f);
                 goal = WalkOut(from, way, Random.Range(least, most));
-                watchOff = goal - king.Position;
+                watchOff = goal - post;
                 phase = Phase.Going;
                 begunAt = now;
                 giveUpAt = now + 9;
                 pace = brisk ? Random.Range(2.6f, 4.2f) : Random.Range(1.4f, 2.2f);
                 crouched = brisk && Random.value < (duty == Duty.Scout ? 0.7f : duty == Duty.Outer ? 0.3f : 0.1f) && !rides;
             }
-            Vector3 to = travels ? king.Position + watchOff : goal;
+            Vector3 to = travels ? post + watchOff : goal;
             float away = Walker.Flat(to - Position).magnitude;
             if (away < 0.9f || (There && now > begunAt + 0.6f && !travels) || now > giveUpAt)
             {
@@ -132,7 +135,7 @@ namespace ProtectTheKing
 
         bool StartSearch(King king)
         {
-            if (rides || Marksman || duty == Duty.Shield || duty == Duty.Banner || king.Velocity.sqrMagnitude > 0.6f) return false;
+            if (rides || Marksman || Stands || duty == Duty.Shield || duty == Duty.Banner || king.Velocity.sqrMagnitude > 0.6f) return false;
             float now = Time.time;
             nextSearch = now + 3;
             Guard mate = null;
@@ -140,7 +143,7 @@ namespace ProtectTheKing
             foreach (var g in All)
             {
                 float d = (g.Position - Position).sqrMagnitude;
-                if (g == this || g.rides || g.Marksman || g.duty == Duty.Shield || g.duty == Duty.Banner || g.errand != Errand.None || g.opponent != null || g.patient != null || g.Order != Order.ProtectKing || d > closest) continue;
+                if (g == this || g.rides || g.Marksman || g.Stands || g.duty == Duty.Shield || g.duty == Duty.Banner || g.errand != Errand.None || g.opponent != null || g.patient != null || g.Order != Order.ProtectKing || d > closest) continue;
                 closest = d;
                 mate = g;
             }
@@ -255,7 +258,7 @@ namespace ProtectTheKing
             bool near = duty == Duty.Shield || duty == Duty.Banner;
             afterUntil = now + (near ? Random.Range(0.5f, 2) : Random.Range(2f, 13f));
             sector = -1;
-            if (near || rides || Marksman || errand != Errand.None || king == null || Walker.Flat(DangerPlace - king.Position).sqrMagnitude > 250) return;
+            if (near || rides || Marksman || Stands || errand != Errand.None || king == null || Walker.Flat(DangerPlace - king.Position).sqrMagnitude > 250) return;
             foreach (var g in All) if (g.errand == Errand.Check) return;
             if (Random.value > 0.35f) return;
             errandAt = DangerPlace;

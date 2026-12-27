@@ -109,7 +109,8 @@ namespace ProtectTheKing
                     break;
                 case Kind.Crawler:
                     if (landsAt > 0 && Random.value < 0.6f) break; // bites all the same
-                    if (!raging && nerve < 0.6f && Threat.Health < full * 0.5f) { raging = true; Cry(attacks, 1.3f); prey = Life.Nearest(from, 4) ?? prey; Begin(Act.Ready, 0.5f); break; } // goes for whoever did that
+                    if (!raging && nerve < 0.6f && Threat.Health < full * 0.5f) { raging = true; Cry(attacks, 1.3f); if (!bound) prey = Life.Nearest(from, 4) ?? prey; Begin(Act.Ready, 0.5f); break; } // goes for whoever did that
+                    if (bound && !hit.mine && Random.value < 0.6f) break; // on through the guards
                     Flinch(0.4f);
                     if (raging) break;
                     if (act == Act.Charge && Random.value < 0.5f) break;
@@ -162,6 +163,7 @@ namespace ProtectTheKing
             {
                 case Act.Strike:
                     if ((raging || --bites > 0) && prey != null && prey.Standing) { Begin(Act.Charge, 2.5f); return; }
+                    if (bound && prey == quarry && Random.value < 0.6f) { Begin(Act.Charge, 2.5f); return; } // at the carriage it does not let go so soon
                     Vector3 from = prey != null ? prey.Position : king.Position;
                     goal = Away(from, Random.Range(6.5f, 9f), 55);
                     Begin(Act.Scatter, Random.Range(1.8f, 3f));
@@ -198,7 +200,7 @@ namespace ProtectTheKing
         {
             // It does not play with them for ever, and is not lured away from him.
             float bold = Mathf.Clamp01((now - metAt - 8) / 18);
-            if (!bound && !raids && bold > 0 && prey != null && prey.Who == Who.Guard && Walker.Flat(king.Position - Position).sqrMagnitude > 24 * 24) { bound = true; prey = null; }
+            if (!bound && !raids && bold > 0 && prey != null && prey.Who == Who.Guard && Walker.Flat(king.Position - Position).sqrMagnitude > 24 * 24) { quarry = king.GetComponent<Life>(); aim = Quarry.King; prey = null; }
             if (act == Act.Scatter)
             {
                 walker.GoTo(goal, Rush * 0.8f, 0.8f);
@@ -215,10 +217,10 @@ namespace ProtectTheKing
             float away = Mathf.Max(0.1f, to.magnitude), gap = Gap(prey, away), breast = Kind == Kind.Stalker ? 1.4f : 1.2f;
             Vector3 back = -to / away;
             body.LookAt(prey.Position + Vector3.up * breast);
-            if (act != Act.Charge && act != Act.Ready && now > struckAt + 1.5f)
+            if (act != Act.Charge && act != Act.Ready && now > struckAt + (bound ? 4.5f : 1.5f))
             {
-                // Whoever comes to it gets what he came for.
-                var close = Life.Nearest(Position, Reach * 1.05f);
+                // Whoever comes to it gets what he came for. One that wants the king only strikes who stands in its way.
+                var close = bound ? InTheWay(prey, Reach * 1.05f) : Life.Nearest(Position, Reach * 1.05f);
                 if (close != null) { var before = prey; prey = close; if (MayStrike()) { Strike(Pick(0)); return; } prey = before; }
             }
             switch (act)
@@ -263,7 +265,7 @@ namespace ProtectTheKing
                     Doubt(now);
                     break;
                 default:
-                    if (gap < ring) { Begin(Act.Prowl, Random.Range(1.2f, 4)); if (Random.value < 0.6f) Cry(calls, 1.2f); break; }
+                    if (gap < ring) { Begin(Act.Prowl, Random.Range(1.2f, 4) * (bound ? 0.25f : 1)); if (Random.value < 0.6f) Cry(calls, 1.2f); break; }
                     bool far = away > Ambushes.Ring * 1.35f;
                     if (!far && now > pauseAt)
                     {
@@ -285,7 +287,7 @@ namespace ProtectTheKing
             int busy = 0;
             foreach (var other in All)
                 if (other != this && other.State == CreatureState.Attacking && (other.Kind == Kind.Crawler || other.Kind == Kind.Stalker) && (other.act == Act.Ready || other.act == Act.Charge || other.act == Act.Strike)) busy++;
-            return busy < (king.Progress > 0.6f ? 3 : 2);
+            return busy < (king.Progress > 0.6f || bound ? 3 : 2);
         }
 
         // ---- Stalker: eyes at the edge of the fog, gone when somebody looks, then it charges
@@ -437,6 +439,7 @@ namespace ProtectTheKing
             float gap = to.magnitude;
             body.LookAt(prey.Position + Vector3.up * 1.4f);
             if (act == Act.Skulk && now < actUntil) { walker.Stop(); walker.Face(to); return; }
+            if (Gap(prey, gap) >= Reach * 0.9f && now > struckAt + 3 && InTheWay(prey, Reach * 0.8f) is Life block) { prey = block; to = Walker.Flat(prey.Position - Position); gap = to.magnitude; }
             if (Gap(prey, gap) < Reach * 0.9f)
             {
                 walker.Stop();
@@ -514,7 +517,7 @@ namespace ProtectTheKing
             if (visit != Visit.Beside) way = Quaternion.Euler(0, Random.Range(-65f, 65f), 0) * -way; // before their eyes, and it comes slowly
             if (!OnGround(from + way * (visit == Visit.Afar ? Random.Range(8f, 11.5f) : visit == Visit.Beside ? Random.Range(3.4f, 4.6f) : Random.Range(5.5f, 8f)), 2.8f, out var place)) return false; // on slopes too
 
-            if (visit == Visit.Beside) prey = Life.Nearest(place, 5) ?? prey; // whoever is right there
+            if (visit == Visit.Beside && !bound) prey = Life.Nearest(place, 5) ?? prey; // whoever is right there
             transform.SetPositionAndRotation(place, Quaternion.LookRotation(Walker.Flat(prey.Position - place) + Vector3.forward * 0.01f));
             floor = place.y;
             drift = wish = Vector3.zero;
@@ -548,7 +551,7 @@ namespace ProtectTheKing
         {
             if (State != CreatureState.Attacking && State != CreatureState.Fleeing) return;
             drift = Vector3.MoveTowards(drift, wish, Self.acceleration * dt);
-            Vector3 place = Position + drift * dt;
+            Vector3 place = Position + (drift + elbow) * dt;
             place.y = Mathf.Lerp(place.y, floor, 1 - Mathf.Exp(-3 * dt));
             transform.position = place;
             if (prey == null) return;

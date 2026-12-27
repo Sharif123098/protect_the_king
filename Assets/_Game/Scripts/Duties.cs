@@ -14,6 +14,8 @@ namespace ProtectTheKing
         public static event Action<Guard> Alarm;
         /// The escort knows of a danger nearby.
         public static bool Alarmed => Time.time < alarmUntil;
+        /// What happens so far away is not his affair.
+        const float Earshot = 40;
         public static Vector3 DangerPlace { get; private set; }
         /// Who saw the danger first.
         public static Guard Spotter { get; private set; }
@@ -44,22 +46,24 @@ namespace ProtectTheKing
         {
             MeasureRoom(king);
             if (Busy(king)) return;
+            if (Return(king)) return;
             bool aware = Aware;
             if (!Alarmed)
             {
-                bool lingers = Time.time < afterUntil && !rides && !Marksman && duty != Duty.Shield && duty != Duty.Banner && king.Velocity.sqrMagnitude < 6 && Walker.Flat(king.Position - Position).sqrMagnitude < 324;
+                bool lingers = Time.time < afterUntil && !rides && !Marksman && !Stands && duty != Duty.Shield && duty != Duty.Banner && king.Velocity.sqrMagnitude < 6 && Walker.Flat(king.Position - Position).sqrMagnitude < 324;
                 if (lingers) { WatchOut(king, 3, 10); return; }
                 if (sector >= 0) BeginDuty();
                 if (Cart.Instance != null && Cart.Instance.Stuck && Pushes) { if (pastime != Pastime.None) EndPastime(); Push(king); return; }
                 if (Amuse(king)) return;
             }
+            if (aware && (Stands || duty == Duty.Outer)) { HoldPost(king, duty == Duty.Torch ? "Lighting" : "At his post"); return; }
             if (!aware && duty != Duty.Scout && Ranges && (king.State != KingState.Afraid || duty == Duty.Outer || rides)) { Roam(king); return; }
             switch (duty)
             {
                 case Duty.Shield: Shield(king); break;
                 case Duty.Banner: CarryBanner(king); break;
                 case Duty.Torch: LightWay(king); break;
-                case Duty.Outer: Roam(king); break;
+                case Duty.Outer: Stay(king, Placed(king, 1.8f), king.Velocity.magnitude, 1.7f, "On watch"); break;
                 case Duty.Scout: GoAhead(king); break;
                 case Duty.Archer:
                 case Duty.Crossbow:
@@ -83,7 +87,7 @@ namespace ProtectTheKing
             if (sees != null)
             {
                 bool news = !Alarmed;
-                if (news || !Standing(danger)) danger = sees;
+                if (news || !Standing(danger) || King.Instance != null && Walker.Flat(sees.Position - King.Instance.Position).magnitude < Walker.Flat(danger.Position - King.Instance.Position).magnitude - 12) danger = sees; // what is nearer to the king counts more
                 alarmUntil = now + 4;
                 if (news)
                 {
@@ -238,8 +242,6 @@ namespace ProtectTheKing
             float now = Time.time, gone = Walker.Flat(king.Position - Position).magnitude, late = home.y - Along(king);
             bool walking = king.State == KingState.Walking;
             Say(late > (Doing == "Catching up" ? 5 : 9) || gone > home.magnitude + 20 ? "Catching up" : duty == Duty.Torch ? "Lighting the forest" : "On watch");
-            if (gone > 48) { phase = Phase.None; Go(king.Beside(home.x < 0 ? -2.2f : 2.2f, Mathf.Clamp(home.y, -CartRear(king) - 3, CartFront(king) + 4)), Run); return; }
-
             if (phase == Phase.Looking)
             {
                 bool left = walking && late > pauseFor + 2.5f || gone > home.magnitude + 12;
@@ -268,13 +270,13 @@ namespace ProtectTheKing
             var path = RoyalPath.Instance;
             pauseFor = 0;
             if (path == null || path.Count < 2) { goal = king.Beside(home.x, home.y); pace = Pace.Walk; return; }
-            float speed = walking ? Mathf.Max(1.2f, king.Velocity.magnitude) : 0, reach = (duty == Duty.Outer || rides ? 5 : 2.4f) * roves * Mathf.Lerp(0.4f, 1.3f, free), most = float.MinValue, time = 4;
+            float speed = walking ? Mathf.Max(1.2f, king.Velocity.magnitude) : 0, reach = (rides ? 5 : duty == Duty.Outer ? 3.6f : 2) * roves * Mathf.Lerp(0.4f, 1.15f, free), most = float.MinValue, time = 4;
             float front = CartFront(king) + 1, rear = -CartRear(king) - 1, side = CartSide(king) + 1.1f;
             pauseFor = !walking ? Random.Range(4f, 10f) : late < 4 && Random.value < 0.4f * curious ? Random.Range(1.5f, 4.2f) : 0;
             Vector3 best = goal;
             for (int attempt = 0; attempt < 2; attempt++) // the one with more room of two
             {
-                Vector2 want = home + new Vector2(Random.Range(-0.6f, 0.6f), Random.Range(-1f, 1)) * reach;
+                Vector2 want = home + new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(-1f, 1)) * reach;
                 want.y += speed * pauseFor * 0.5f; // so far ahead that he is as much before as behind when he has stopped
                 hand = home.x < 0 ? -1 : 1;
                 float aside = Mathf.Max(0.6f, want.x * hand), gains = want.y - home.y + late, legs = walking ? Mathf.Clamp(Mathf.Abs(gains) / (gains > 0 ? press : dawdle * 1.4f), 3, 7.5f) : Random.Range(3f, 8);
@@ -375,8 +377,6 @@ namespace ProtectTheKing
             bool walking = king.State == KingState.Walking, end = postIndex >= path.Count - 6;
             Vector2 home = HomeNow(king);
             int far = Mathf.RoundToInt(home.y / 2), lead = postIndex - king.PathIndex; // in points of the path
-            if (gone > 52) { crouched = false; phase = Phase.None; Go(king.Beside(home.x < 0 ? -1.8f : 1.8f, Mathf.Clamp(home.y, -CartRear(king) - 3, 14)), Run); return; }
-
             if (phase == Phase.Looking)
             {
                 if (walking && lead < far - 3 && !end) phase = Phase.None;
@@ -413,11 +413,11 @@ namespace ProtectTheKing
 
         void ChoosePost(King king, RoyalPath path, Vector2 home, int far, bool walking)
         {
-            hand = Random.value < 0.7f ? home.x < 0 ? -1 : 1 : home.x < 0 ? 1 : -1;
-            int index = king.PathIndex + far + (walking ? Random.Range(4, 10) : Random.Range(-2, 4));
+            hand = Mathf.Abs(home.x) > 3 || Random.value < 0.7f ? home.x < 0 ? -1 : 1 : home.x < 0 ? 1 : -1;
+            int index = king.PathIndex + far + (walking ? Random.Range(2, 5) : Random.Range(-1, 3));
             foreach (var g in All) if (Mate(g) && Mathf.Abs(g.postIndex - index) < 2) { index += 3; hand = -g.hand; }
             postIndex = Mathf.Clamp(index, 0, path.Count - 4);
-            float aside = Random.value < 0.35f ? Random.Range(3.5f, 7.5f) : Mathf.Max(0.8f, Mathf.Abs(home.x) + Random.Range(-1f, 1.2f)), ahead = (postIndex - king.PathIndex) * 2;
+            float aside = Mathf.Max(0.8f, Mathf.Abs(home.x) + Random.Range(-1.2f, Random.value < 0.3f ? 3.5f : 1.2f)), ahead = (postIndex - king.PathIndex) * 2;
             if (ahead < CartFront(king) + 1 && ahead > -CartRear(king) - 1) aside = Mathf.Max(aside, CartSide(king) + 1.1f);
             goal = OffPath(path, postIndex, aside, out _);
 

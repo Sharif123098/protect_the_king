@@ -16,7 +16,7 @@ namespace ProtectTheKing.EditorTools
     public static class MenuBuilder
     {
         const string ScenePath = "Assets/_Game/Scenes/Menu.unity", Looks = EscortGround.Folder + "/Figures", Own = EscortGround.Folder + "/Menu";
-        const float Road = 2.2f;
+        const float Road = 2.2f, Glade = 14, GladeFront = 30, GladeBack = -18; // the wood stands around a glade that is much smaller than the field of the designer, and sinks out of the way there
 
         [MenuItem("Tools/Protect the King/Build Main Menu")]
         static void FromMenu()
@@ -100,7 +100,7 @@ namespace ProtectTheKing.EditorTools
             }
 
             BuildGround();
-            int plants = BuildForest();
+            int plants = BuildForest(out var wood);
 
             // The carriage comes from the same hands as in the world, but nobody drives it here.
             var stage = new GameObject("Escort").transform;
@@ -158,7 +158,7 @@ namespace ProtectTheKing.EditorTools
             lines.name = "Menu Lines";
             lines.renderQueue = 3005;
             AssetDatabase.CreateAsset(lines, Own + "/MenuLines.mat");
-            new GameObject("Menu").AddComponent<MenuScreen>().Assign(eye, men.ToArray(), coachman, moon, fog, lines, MenuFaces.Take(Own, palette));
+            new GameObject("Menu").AddComponent<MenuScreen>().Assign(eye, men.ToArray(), coachman, moon, fog, lines, MenuFaces.Take(Own, palette), wood);
             return "menu: " + men.Count + " men, " + plants + " plants, " + made + " meshes added, " + lamps.Length + " lamp";
         }
 
@@ -209,16 +209,23 @@ namespace ProtectTheKing.EditorTools
         {
             var across = new List<float>();
             for (float x = -46; x <= 46; x += 1.6f) if (Mathf.Abs(Mathf.Abs(x) - Road) > 0.7f) across.Add(x);
-            across.Add(-Road); across.Add(Road);
+            foreach (float x in new[] { Road, 52f, 60, 72, 90 }) { across.Add(x); across.Add(-x); }
             across.Sort();
-            const int rows = 66;
+            // Close rows where the menu shows the road, wide ones further away: there it is flat, and only seen from above.
+            var along = new List<float>();
+            for (float z = -44; z <= 62; z += 1.6f) along.Add(z);
+            for (float z = 66; z <= 116; z += 5) along.Add(z);
+            for (float z = -48; z >= -118; z -= 5) along.Add(z);
+            along.AddRange(new[] { 124f, 136, 156, -126, -138, -156 });
+            along.Sort();
+            int rows = along.Count - 1;
             var spots = new List<Vector3>();
             var uv = new List<Vector2>();
             List<int> grass = new List<int>(), mud = new List<int>();
             for (int k = 0; k <= rows; k++)
                 for (int i = 0; i < across.Count; i++)
                 {
-                    float z = -44 + k * 1.6f, x = across[i];
+                    float z = along[k], x = across[i];
                     if (Mathf.Abs(Mathf.Abs(x) - Road) < 0.01f) x += 1.3f * Noise(x * 9, z, 3.1f, 12); // its edges are ragged
                     spots.Add(new Vector3(x, Height(x, z), z));
                     uv.Add(new Vector2(x, z) / 3.4f);
@@ -256,9 +263,9 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// Trees and undergrowth of the world around the field. What the world has not made yet is left out.
-        static int BuildForest()
+        static int BuildForest(out Transform forest)
         {
-            var forest = new GameObject("Forest").transform;
+            var wood = forest = new GameObject("Forest").transform;
             var random = new Random(4711);
             float Some(float low, float high) => Mathf.Lerp(low, high, (float)random.NextDouble());
             GameObject[] Find(params string[] names) => names.Select(n => AssetDatabase.LoadAssetAtPath<GameObject>(Kit.Generated + "/Prefabs/" + n + ".prefab")).Where(p => p != null).ToArray();
@@ -270,11 +277,11 @@ namespace ProtectTheKing.EditorTools
             {
                 for (int i = 0, tries = 0; kinds.Length > 0 && i < many && tries < many * 30; tries++)
                 {
-                    float x = Some(-40, 40), z = Some(-34, 50), off = Mathf.Max(Mathf.Abs(x) - ArmyPlan.Wide, z - ArmyPlan.Front, ArmyPlan.Back - z);
+                    float x = Some(-40, 40), z = Some(-34, 50), off = Mathf.Max(Mathf.Abs(x) - Glade, z - GladeFront, GladeBack - z);
                     if (off < from || off > to || Mathf.Abs(x) < Road + 0.8f + room) continue;
                     if (taken.Any(t => (new Vector2(t.x, t.y) - new Vector2(x, z)).magnitude < t.z + room)) continue;
                     var prefab = kinds[random.Next(kinds.Length)];
-                    var plant = (GameObject)Object.Instantiate(prefab, new Vector3(x, Height(x, z) - 0.05f, z), Quaternion.Euler(0, Some(0, 360), 0), forest);
+                    var plant = (GameObject)Object.Instantiate(prefab, new Vector3(x, Height(x, z) - 0.05f, z), Quaternion.Euler(0, Some(0, 360), 0), wood);
                     plant.name = prefab.name;
                     plant.transform.localScale *= Some(least, most);
                     foreach (var solid in plant.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(solid);

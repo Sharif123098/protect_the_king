@@ -7,7 +7,7 @@ namespace ProtectTheKing
     /// The figure reads from the way he moves how his legs have to walk.
     public sealed class MenuMan : MonoBehaviour
     {
-        const float Brisk = 6, Outside = 21, Room = 0.7f, Corner = 0.35f; // m/s, metres
+        const float Brisk = 6, Off = 11, Leap = 14, Room = 0.7f, Corner = 0.35f; // m/s, metres: out of the dark he comes from so far off, and nobody walks further than Leap before the eyes of the player
         static readonly List<MenuMan> all = new List<MenuMan>();
 
         [SerializeField] Duty duty;
@@ -56,17 +56,22 @@ namespace ProtectTheKing
         /// Walks there, and hurries when it is far. Who was not there yet comes out of the dark.
         public void Go(Vector2 to, bool quick = false)
         {
-            if (!gameObject.activeSelf) Place(new Vector2(to.x < 0 ? -Outside : Outside, Mathf.Clamp(to.y + Random.Range(-3f, 3f), ArmyPlan.Back, ArmyPlan.Front)));
+            Vector2 way = to - At;
+            float most = quick ? Leap * 0.5f : Leap;
+            if (!gameObject.activeSelf) Place(to + new Vector2(to.x < 0 ? -Off : Off, Random.Range(-3f, 3f)));
+            else if (way.sqrMagnitude > most * most) Set(to - way.normalized * (most * 0.6f)); // the field is long: he has gone the rest already
             leaves = false;
             Head(to, quick ? 1.1f : 2.6f);
         }
+
+        void Set(Vector2 at) => transform.position = new Vector3(at.x, 0, at.y);
 
         /// Is not needed: walks off into the dark.
         public void Leave()
         {
             if (!gameObject.activeSelf || leaves) return;
             leaves = true;
-            Head(new Vector2(At.x < 0 ? -Outside : Outside, At.y + Random.Range(-2f, 2f)), 2.6f);
+            Head(At + new Vector2(At.x < 0 ? -Off : Off, Random.Range(-2f, 2f)), 2.2f);
         }
 
         public void Hide() => gameObject.SetActive(false);

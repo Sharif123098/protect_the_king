@@ -5,12 +5,11 @@ using UnityEngine.UI;
 
 namespace ProtectTheKing
 {
-    /// Where the player draws up his escort. He sees the real men from above, takes one with mouse or finger and puts him where he wants him.
+    /// Where the player draws up his escort. He sees the real men on the ground, takes one with mouse or finger and puts him where he wants him.
     /// It works on a copy of the plan; only "Done" hands it to ArmyPlan. MenuScreen moves the camera to the View it asks for.
     public sealed partial class ArmyDesigner : MonoBehaviour
     {
         const float Room = 0.95f, HorseRoom = 1.6f, TorchReach = 8.5f, LanternReach = 4.5f, LampReach = 6; // metres
-        const float High = 40, Closest = 2.8f; // metres to the camera, and how many times nearer it may come
         const int Steps = 40; // to undo
 
         /// One man of the pool with everything that is drawn for him.
@@ -18,17 +17,20 @@ namespace ProtectTheKing
         {
             public MenuMan Man;
             public GameObject Disc, Light;
-            public RectTransform Tag;
-            public Vector2 At;
+            public RectTransform Tag, Stem;
+            public GameObject Name;
+            public Vector2 At, Spot; // on the ground, and of his badge on the screen
+            public bool Seen;
         }
 
-        sealed class Number { public RectTransform Tag; public Vector3 At; }
+        /// A sign on the field: it is seen from so near to so far.
+        sealed class Number { public RectTransform Tag; public Vector3 At; public Vector2 Spot; public float Wide, From, To; }
 
         Camera eye;
         Material lines;
         Sprite[] faces; // a picture of each kind
         Mark[] pool;
-        readonly int[] first = new int[ArmyPlan.Kinds]; // where a kind begins in the pool
+        readonly int[] first = new int[ArmyPlan.Kinds], there = new int[ArmyPlan.Kinds]; // where a kind begins in the pool, and how many of it there are
         readonly List<ArmyPlan.Place> plan = new List<ArmyPlan.Place>();
         readonly List<Mark> marks = new List<Mark>(); // the man for each place of the plan
         readonly List<ArmyPlan.Place[]> before = new List<ArmyPlan.Place[]>();
@@ -36,21 +38,13 @@ namespace ProtectTheKing
         readonly List<Mesh> meshes = new List<Mesh>();
         Transform ground;
         GameObject ringed, ahead, aside;
+        readonly GameObject[] fields = new GameObject[3]; // the lines of the field, thin ones for near and thick ones for far
+        RectTransform views, needle;
         Action closed;
         int chosen = -1;
         bool open, changed, sure, stale = true;
 
-        // The view: what it looks at, and how much nearer than usual.
-        Vector2 look, lookNow;
-        float zoom = 1, zoomNow = 1;
-        Vector3 eyeWas;
-
         public bool Open => open;
-        internal Vector3 Focus => new Vector3(lookNow.x, 0, lookNow.y);
-        internal float Away => High / zoomNow;
-
-        static Vector2 Middle => new Vector2(0, -0.3f);
-
         internal void Setup(Camera eye, MenuMan[] men, Material lines, Sprite[] faces, Action closed)
         {
             this.faces = faces ?? new Sprite[0];
@@ -59,26 +53,25 @@ namespace ProtectTheKing
             this.closed = closed;
             pool = new Mark[men.Length];
             for (int i = 0; i < men.Length; i++) pool[i] = new Mark { Man = men[i] };
-            for (int kind = 0, at = 0; kind < ArmyPlan.Kinds; at += ArmyPlan.Most[kind++]) first[kind] = at;
-            look = lookNow = Middle;
+            for (int i = men.Length - 1; i >= 0; i--) { int kind = (int)men[i].Duty; first[kind] = i; there[kind]++; }
             Take(ArmyPlan.Now);
             Muster(true);
         }
 
         internal void Begin()
         {
-            if (ground == null) { BuildGround(); BuildScreen(); BuildFilms(); Films.Changed += OnFilms; }
+            if (ground == null) { BuildGround(); BuildScreen(); BuildFilms(); }
             Take(ArmyPlan.Now);
             before.Clear();
             changed = sure = false;
             Pick(-1);
-            look = lookNow = Middle;
-            zoom = zoomNow = 1;
+            Again(true);
+            grips = Grip.Nothing;
             open = stale = true;
             ground.gameObject.SetActive(true);
             Muster(false);
-            Turn(0);
             Tell("");
+            list.verticalNormalizedPosition = 1;
             Films.Prepare(); // so that nobody has to wait for one
         }
 
@@ -102,10 +95,11 @@ namespace ProtectTheKing
 
         void OnDestroy()
         {
-            Films.Changed -= OnFilms;
             foreach (var mesh in meshes) Destroy(mesh);
-            MenuKit.Drop(film);
             MenuKit.Drop(bolt);
+            MenuKit.Drop(round);
+            MenuKit.Drop(needleShape);
+            foreach (var head in heads) if (head != null) Destroy(head); // the picture itself belongs to the scene
             if (joy != null) Destroy(joy);
         }
 
@@ -142,10 +136,14 @@ namespace ProtectTheKing
         void Use(Ready ready)
         {
             Remember();
-            Take(ready.Plan());
+            var wish = ready.Plan();
+            Take(ArmyPlan.Served(wish, ArmyPlan.Slots));
+            bool all = true;
+            for (int i = 0; i < wish.Length && i < ArmyPlan.Slots; i++) all &= Unlocks.Open(wish[i].duty);
             Pick(-1);
             Muster(false);
-            Tell(ready.Words);
+            Again();
+            Tell(ready.Words + (all ? "" : " Whom you have not unlocked yet is replaced."));
         }
 
         /// Gives every place of the plan its man, as the world will do it: the first of a kind gets the first place of his kind.
@@ -153,9 +151,12 @@ namespace ProtectTheKing
         {
             marks.Clear();
             var called = new int[ArmyPlan.Kinds];
-            foreach (var place in plan)
+            for (int i = 0; i < plan.Count; i++)
             {
-                var mark = pool[first[(int)place.duty] + called[(int)place.duty]++];
+                var place = plan[i];
+                int kind = (int)place.duty;
+                if (called[kind] >= there[kind]) { plan.RemoveAt(i--); continue; } // an old scene has fewer of them
+                var mark = pool[first[kind] + called[kind]++];
                 mark.At = place.At;
                 if (atOnce) mark.Man.Place(place.At); else mark.Man.Go(place.At);
                 marks.Add(mark);
@@ -168,6 +169,7 @@ namespace ProtectTheKing
                 mark.Disc.SetActive(serves);
                 if (mark.Light != null) mark.Light.SetActive(serves);
                 mark.Tag.gameObject.SetActive(serves);
+                if (!serves) mark.Stem.gameObject.SetActive(false);
                 if (serves) Lay(mark);
             }
             if (screen != null) Write();
@@ -186,7 +188,7 @@ namespace ProtectTheKing
             if (ArmyPlan.Count(plan, duty) >= ArmyPlan.Most[kind] || !Unlocks.Open(duty)) return;
             if (plan.Count >= ArmyPlan.Slots)
             {
-                Tell("All " + ArmyPlan.Slots + " places are taken. Send somebody away with -" + (Unlocks.MoreSlots ? ", or win one more place with a short film." : "."));
+                Tell("All " + ArmyPlan.Slots + " places are taken. Send somebody away with -" + (Unlocks.SlotHelps ? ", or watch an ad for one more soldier." : "."));
                 Sounds.Play(Noise.ShieldBlock, 0.3f);
                 return;
             }
@@ -286,17 +288,17 @@ namespace ProtectTheKing
             var place = plan[chosen];
             Vector2 at = place.At, knee = new Vector2(0, at.y);
             ringed.transform.localPosition = new Vector3(at.x, 0.07f, at.y);
-            Stretch(ahead, Vector2.zero, knee);
-            Stretch(aside, knee, at);
+            Stretch(ahead, Vector2.zero, knee, Mathf.Max(1, shown));
+            Stretch(aside, knee, at, Mathf.Max(1, shown));
             Tell(ArmyPlan.NameOf(place.duty, marks[chosen].Man.Number) + ", " + ArmyPlan.KindOf(place.duty) + ":  " + Where(at));
         }
 
-        static void Stretch(GameObject line, Vector2 from, Vector2 to)
+        static void Stretch(GameObject line, Vector2 from, Vector2 to, float thick)
         {
             Vector2 way = to - from;
             line.transform.localPosition = new Vector3(from.x, 0.06f, from.y);
             if (way.sqrMagnitude > 0.0001f) line.transform.localRotation = Quaternion.LookRotation(new Vector3(way.x, 0, way.y));
-            line.transform.localScale = new Vector3(1, 1, way.magnitude);
+            line.transform.localScale = new Vector3(thick, 1, way.magnitude);
         }
 
         /// "10.2 m ahead, 1.3 m to the left of the carriage"
@@ -308,132 +310,15 @@ namespace ProtectTheKing
             return along.Length == 0 ? across : along + ", " + across;
         }
 
-        // ---- Mouse, fingers and keys
-
-        bool holds, drags, pans;
-        Vector2 downAt, lastAt, grip;
-        float spread;
-
         void Update()
         {
             if (!open) return;
-            float dt = Time.unscaledDeltaTime, k = 1 - Mathf.Exp(-9 * dt);
-            zoomNow = Mathf.Lerp(zoomNow, zoom, k);
-            lookNow = Vector2.Lerp(lookNow, look, k);
-            Rejoice(dt);
-            if (Busy) { Answer(); holds = drags = pans = false; }
-            else if (fade.interactable) { Hands(); Keys(dt); }
-            if (chosen >= 0) ringed.transform.localScale = Vector3.one * (1.06f + 0.06f * Mathf.Sin(Time.unscaledTime * 4));
-        }
-
-        void Hands()
-        {
-            if (Input.touchCount > 1) { Pinch(); return; }
-            spread = 0;
-            bool touch = Input.touchCount == 1, down = touch || Input.GetMouseButton(0);
-            Vector2 at = touch ? Input.GetTouch(0).position : (Vector2)Input.mousePosition;
-            if (touch && Input.GetTouch(0).phase >= TouchPhase.Ended) down = false;
-            if (!touch && Input.mouseScrollDelta.y != 0 && !OnPanel(at)) Nearer(Mathf.Pow(1.14f, Input.mouseScrollDelta.y), at);
-            if (!down) { Drop(); return; }
-            if (!holds)
-            {
-                if (touch ? Input.GetTouch(0).phase != TouchPhase.Began : !Input.GetMouseButtonDown(0)) return;
-                if (OnPanel(at)) return;
-                holds = true;
-                downAt = lastAt = at;
-                int man = Under(at);
-                Pick(man);
-                pans = man < 0;
-                if (man >= 0) { grip = plan[man].At - Ground(at); marks[man].Man.Play(Gesture.Salute); }
-                return;
-            }
-            if (pans)
-            {
-                if (zoom > 1.01f) { look = Kept(look + Ground(lastAt) - Ground(at)); lookNow = look; }
-            }
-            else if (chosen >= 0)
-            {
-                if (!drags && (at - downAt).magnitude > Screen.height * 0.006f) { drags = true; Remember(); Write(); }
-                if (drags && at != lastAt) Put(chosen, Ground(at) + grip);
-            }
-            lastAt = at;
-        }
-
-        void Drop()
-        {
-            if (drags && chosen >= 0) { marks[chosen].Man.Play(Gesture.Nod); Sounds.Play(Noise.Step, 0.5f); }
-            holds = drags = pans = false;
-        }
-
-        /// Two fingers draw the field nearer.
-        void Pinch()
-        {
-            Drop();
-            Vector2 a = Input.GetTouch(0).position, b = Input.GetTouch(1).position;
-            float now = Mathf.Max(1, (a - b).magnitude);
-            if (spread > 0) Nearer(now / spread, (a + b) / 2);
-            spread = now;
-        }
-
-        /// What lies under the pointer stays there.
-        void Nearer(float times, Vector2 pixel)
-        {
-            float to = Mathf.Clamp(zoom * times, 1, Closest);
-            look += (Ground(pixel) - look) * (1 - zoom / to);
-            zoom = to;
-            look = Kept(look);
-        }
-
-        /// The whole field stays within reach, and comes back to the middle when it is seen from far.
-        Vector2 Kept(Vector2 at)
-        {
-            float free = 1 - 1 / zoom;
-            return new Vector2(Mathf.Clamp(at.x, -ArmyPlan.Wide * free, ArmyPlan.Wide * free), Mathf.Clamp(at.y, Mathf.Lerp(Middle.y, ArmyPlan.Back, free), Mathf.Lerp(Middle.y, ArmyPlan.Front, free)));
-        }
-
-        Vector2 Ground(Vector2 pixel)
-        {
-            var ray = eye.ScreenPointToRay(pixel);
-            if (ray.direction.y > -0.05f) return look;
-            Vector3 at = ray.origin - ray.direction * (ray.origin.y / ray.direction.y);
-            return new Vector2(at.x, at.z);
-        }
-
-        /// The man whose feet or body are nearest to the pointer, or -1.
-        int Under(Vector2 pixel)
-        {
-            int best = -1;
-            float least = Screen.height * (Controls.Touch ? 0.06f : 0.04f);
-            for (int i = 0; i < marks.Count; i++)
-            {
-                Vector2 home = marks[i].At, now = marks[i].Man.At;
-                float d = Mathf.Min(Off(pixel, new Vector3(home.x, 0, home.y)), Off(pixel, new Vector3(now.x, 1, now.y)));
-                if (d < least) { least = d; best = i; }
-            }
-            return best;
-        }
-
-        float Off(Vector2 pixel, Vector3 place) { Vector2 at = eye.WorldToScreenPoint(place); return (at - pixel).magnitude; }
-
-        bool OnPanel(Vector2 pixel) => RectTransformUtility.RectangleContainsScreenPoint(left, pixel) || RectTransformUtility.RectangleContainsScreenPoint(right, pixel);
-
-        Vector2 pushed;
-
-        void Keys(float dt)
-        {
-            if (Input.GetKeyDown(KeyCode.Escape)) { Back(); return; }
-            if (holds) return;
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) { Done(); return; }
-            if (Input.GetKeyDown(KeyCode.Tab)) Pick((chosen + 1) % Mathf.Max(1, plan.Count));
-            if (Input.GetKeyDown(KeyCode.Z)) Undo();
-            if (Input.GetKeyDown(KeyCode.M)) Mirror();
-            if (chosen < 0) return;
-            var way = new Vector2((Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.LeftArrow) ? 1 : 0), (Input.GetKey(KeyCode.UpArrow) ? 1 : 0) - (Input.GetKey(KeyCode.DownArrow) ? 1 : 0));
-            if (way == Vector2.zero) { pushed = Vector2.zero; return; }
-            if (pushed == Vector2.zero) { Remember(); Write(); pushed = plan[chosen].At; }
-            pushed += way * (3 * dt);
-            pushed = new Vector2(Mathf.Clamp(pushed.x, -ArmyPlan.Wide, ArmyPlan.Wide), Mathf.Clamp(pushed.y, ArmyPlan.Back, ArmyPlan.Front));
-            Put(chosen, pushed);
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            Glide(dt);
+            Rejoice();
+            if (Busy) { Answer(); Drop(); grips = Grip.Nothing; }
+            else if (fade.interactable) { Hands(dt); Keys(dt); }
+            if (chosen >= 0) ringed.transform.localScale = Vector3.one * (Mathf.Max(1, shown) * (1.06f + 0.06f * Mathf.Sin(Time.unscaledTime * 4)));
         }
 
         void Done()
@@ -454,23 +339,6 @@ namespace ProtectTheKing
         }
 
         // ---- What stands on the ground
-
-        /// Names and numbers stay under what they belong to. Only when something has moved.
-        void LateUpdate()
-        {
-            if (screen == null || !screen.enabled) return;
-            if (eye.transform.position != eyeWas) { eyeWas = eye.transform.position; stale = true; }
-            if (!stale) return;
-            stale = false;
-            foreach (var mark in marks) Hang(mark.Tag, new Vector3(mark.At.x, 0, mark.At.y - (mark.Man.Duty == Duty.Rider ? 1.45f : 1.05f)));
-            foreach (var number in numbers) Hang(number.Tag, number.At);
-        }
-
-        void Hang(RectTransform tag, Vector3 place)
-        {
-            Vector3 at = eye.WorldToScreenPoint(place);
-            tag.anchoredPosition = at.z > 0 ? new Vector2(at.x, at.y) / screen.scaleFactor : new Vector2(-999, 0);
-        }
 
         GameObject Sign(string name, Mesh mesh, float up, int order)
         {
@@ -494,15 +362,19 @@ namespace ProtectTheKing
             ground = new GameObject("Signs on the Ground").transform;
             ground.SetParent(transform, false);
             var field = new Rect(-ArmyPlan.Wide, ArmyPlan.Back, ArmyPlan.Wide * 2, ArmyPlan.Front - ArmyPlan.Back);
-            Color ring = Thin(MenuKit.Bone, 0.3f), faint = Thin(MenuKit.Bone, 0.13f), edge = Thin(MenuKit.Gold, 0.4f);
-            var signs = new MenuShape();
-            for (int r = 5; r <= 30; r += 5) signs.Circle(r, r % 10 == 0 ? 0.09f : 0.06f, ring, field);
-            signs.Line(new Vector2(0, field.yMin), new Vector2(0, field.yMax), 0.05f, faint).Line(new Vector2(field.xMin, 0), new Vector2(field.xMax, 0), 0.05f, faint);
-            Vector2 a = field.min, c = field.max, b = new Vector2(a.x, c.y), d = new Vector2(c.x, a.y);
-            signs.Line(a, b, 0.07f, edge).Line(b, c, 0.07f, edge).Line(c, d, 0.07f, edge).Line(d, a, 0.07f, edge);
-            float beside = ArmyPlan.Wide + 1.8f;
-            signs.Arrow(new Vector2(beside, 2), new Vector2(beside, 11), 0.5f, Thin(MenuKit.Gold, 0.65f)).Arrow(new Vector2(-beside, 2), new Vector2(-beside, 11), 0.5f, Thin(MenuKit.Gold, 0.65f));
-            Sign("Field", signs.Finish("Field"), 0.03f, 1);
+            for (int i = 0; i < fields.Length; i++)
+            {
+                float thick = i == 0 ? 1 : i == 1 ? 2.2f : 4.4f;
+                Color ring = Thin(MenuKit.Bone, 0.34f), faint = Thin(MenuKit.Bone, 0.16f), edge = Thin(MenuKit.Gold, 0.5f), way = Thin(MenuKit.Gold, 0.5f);
+                var signs = new MenuShape();
+                for (int r = i == 0 ? 5 : 10; r <= 100; r += i == 0 && r < 30 ? 5 : 10) signs.Circle(r, (r % 10 == 0 ? 0.09f : 0.05f) * thick, ring, field);
+                signs.Line(new Vector2(0, field.yMin), new Vector2(0, field.yMax), 0.05f * thick, faint).Line(new Vector2(field.xMin, 0), new Vector2(field.xMax, 0), 0.05f * thick, faint);
+                Vector2 a = field.min, c = field.max, b = new Vector2(a.x, c.y), d = new Vector2(c.x, a.y);
+                signs.Line(a, b, 0.09f * thick, edge).Line(b, c, 0.09f * thick, edge).Line(c, d, 0.09f * thick, edge).Line(d, a, 0.09f * thick, edge);
+                for (int z = -90; z <= 90; z += 20) signs.Arrow(new Vector2(-ArmyPlan.Wide - 2.4f, z - 3), new Vector2(-ArmyPlan.Wide - 2.4f, z + 3), 0.4f * Mathf.Min(thick, 2), way).Arrow(new Vector2(ArmyPlan.Wide + 2.4f, z - 3), new Vector2(ArmyPlan.Wide + 2.4f, z + 3), 0.4f * Mathf.Min(thick, 2), way);
+                fields[i] = Sign("Field", signs.Finish("Field"), 0.03f, 1);
+                fields[i].SetActive(i == 0);
+            }
 
             Color warm = new Color(1, 0.62f, 0.26f);
             Mesh Pool(string name, float reach, float strong) => new MenuShape().Band(0, reach * 0.7f, Thin(warm, strong), Thin(warm, strong * 0.65f), 48).Band(reach * 0.7f, reach, Thin(warm, strong * 0.65f), Thin(warm, 0), 48)

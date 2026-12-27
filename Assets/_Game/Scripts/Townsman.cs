@@ -19,7 +19,7 @@ namespace ProtectTheKing
         [SerializeField] Trade trade;
         [SerializeField] Held tool;
         [SerializeField] int circle = -1; // those who talk or play with each other
-        [SerializeField] bool castle, woman, child;
+        [SerializeField] bool castle, woman, child, planted; // planted: behind a table, where he turns but never walks
         [SerializeField] Vector3 refuge;
         [SerializeField] Vector3[] spots = new Vector3[0], looks = new Vector3[0]; // where he works, and what he looks at there
 
@@ -34,6 +34,8 @@ namespace ProtectTheKing
         /// Where he stood when the night began.
         internal Vector3 Home { get; private set; }
         internal int Circle => circle;
+        /// Where his work may lead him, for checks.
+        internal Vector3[] Places => spots;
         internal float Girth => child ? 0.24f : 0.31f;
 
         Figure figure;
@@ -73,9 +75,14 @@ namespace ProtectTheKing
         /// One more place of his, for the builder.
         public void Also(Vector3 place, Vector3 towards) { System.Array.Resize(ref spots, spots.Length + 1); System.Array.Resize(ref looks, spots.Length); spots[^1] = place; looks[^1] = towards; }
 
+        /// He stays on his place behind the table all night.
+        public void Plant() { planted = true; refuge = Vector3.zero; }
+        internal bool Planted => planted;
+
         /// Walks there over the walkable ground.
         public void GoTo(Vector3 place, float pace = 1.3f)
         {
+            if (planted) { going = false; return; }
             this.pace = pace;
             if (going && (place - goal).sqrMagnitude < 0.04f) return;
             goal = stand = place;
@@ -161,6 +168,7 @@ namespace ProtectTheKing
                 heading = Quaternion.Euler(0, Mathf.Clamp(off, -230 * quick * dt, 230 * quick * dt) * Mathf.Clamp01(0.35f + wide / 50), 0) * heading;
                 wanted *= Mathf.Clamp(1.15f - wide / 100, 0.12f, 1);
             }
+            if (planted) push = Vector3.zero;
             speed = Mathf.MoveTowards(speed, wanted, dt * (speed < wanted ? 1.7f : 3) * quick);
             Vector3 step = (heading * speed + push) * dt;
             if (step.sqrMagnitude > 1e-9f)

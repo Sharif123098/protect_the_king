@@ -24,7 +24,7 @@ public final class RewardFilms {
 
     private RewardFilms() { }
 
-    /** unit: the id of the place for films. listener: the object in Unity that hears "ready", "none ...", "shown", "closed yes", "closed no". */
+    /** unit: the id of the place for films. listener: the object in Unity that hears "ready", "none ...", "failed ...", "shown", "closed yes", "closed no". */
     public static void begin(String unitId, String listenerName) {
         unit = unitId;
         listener = listenerName;
@@ -65,19 +65,20 @@ public final class RewardFilms {
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 loading = false;
                 film = null;
-                tell("none " + error.getCode() + " " + error.getMessage());
+                int code = error.getCode();
+                tell((code == AdRequest.ERROR_CODE_NETWORK_ERROR ? "none offline " : code == AdRequest.ERROR_CODE_NO_FILL ? "none empty " : "none ") + code + " " + error.getMessage());
             }
         });
     }
 
     public static void show() {
         final Activity activity = UnityPlayer.currentActivity;
-        if (activity == null) { tell("none no activity"); return; }
+        if (activity == null) { tell("failed no activity"); return; }
         activity.runOnUiThread(() -> {
             final RewardedAd now = film;
             film = null;
             rewarded = false;
-            if (now == null) { tell("none nothing loaded"); return; }
+            if (now == null) { tell("failed nothing loaded"); load(); return; }
             now.setFullScreenContentCallback(new FullScreenContentCallback() {
                 @Override public void onAdShowedFullScreenContent() { tell("shown"); }
 
@@ -87,7 +88,7 @@ public final class RewardFilms {
                 }
 
                 @Override public void onAdFailedToShowFullScreenContent(AdError error) {
-                    tell("none " + error.getCode() + " " + error.getMessage());
+                    tell("failed " + error.getCode() + " " + error.getMessage());
                     load();
                 }
             });

@@ -19,7 +19,7 @@ namespace ProtectTheKing
                     if (chore != null) DropChore();
                     offers.Clear();
                     var wanted = (Job)System.Enum.Parse(typeof(Job), with);
-                    foreach (string name in Asked(wanted).Item1) { var one = Townsman.Find(name); if (one != null && one.InCastle) { Put(one.Position, one.transform.forward, 2.2f); break; } }
+                    foreach (string name in Asked(wanted).Item1) { var one = Townsman.Find(name); if (one != null && Belongs(one)) { Put(one.Position, one.transform.forward, 2.2f); break; } }
                     bag.Insert(0, wanted);
                     Invent(Time.time);
                     if (offers.Count == 0) return "nobody for " + with;
@@ -27,7 +27,13 @@ namespace ProtectTheKing
                     return offers[0].who.Title + " asks for " + with;
                 case "works": // works,Hen: he does that job by himself, for as long as it takes
                     works = true; workAt = Time.time + 1.2f; workSince = Time.time; return Test("job," + with);
-                case "jobs": return "step '" + step + "', helped " + helped + " (" + (mine != null ? (Time.time - workSince).ToString("0") + " s so far" : lasted.ToString("0") + " s") + "), job " + (mine != null ? mine.job.ToString() : "none") + ", offers " + string.Join(" ", offers.Select(o => o.job + ":" + o.who.Title)) + ", aim";
+                case "load": Burden.Take((Cargo)System.Enum.Parse(typeof(Cargo), with)); if (Burden.Now != null && part.Length > 2) Burden.Now.Lift = part[2] == "up" ? 1 : 0; return "carries " + with;
+                case "join": // the king goes there and the commander beside him, who joins in when `works` is set
+                    if (chore != null) DropChore();
+                    offers.Clear();
+                    works = true; workAt = Time.time + 1; workSince = Time.time;
+                    return King.Instance.TestDeed(with, part.Length > 2 ? part[2] : "") + ", joins";
+                case "jobs": return "step '" + step + "', helped " + helped + " (" + (mine != null ? (Time.time - workSince).ToString("0") + " s so far" : lasted.ToString("0") + " s") + "), job " + (mine != null ? mine.job.ToString() : joined ? "with the king" : "none") + (Lingers ? " at " + (here != null ? here.Goal.ToString() : "no place") : "") + ", king " + King.Instance.Doing + ", skill " + skill.ToString("0.00") + ", offers " + string.Join(" ", offers.Select(o => o.job + ":" + o.who.Title)) + ", aim";
                 case "at": return At(with, part.Length > 2 ? float.Parse(part[2], System.Globalization.CultureInfo.InvariantCulture) : 4);
                 case "say":
                     var words = new StringBuilder("raided " + Raided + (Raided ? " " + sort + " left " + raiders.Count(r => r.Raids) + " gate " + CastleGate.Whole.ToString("0.00") + (CastleGate.Broken ? " broken" : "") : "") + ", cart ready " + Cart.Instance.Ready + ", king " + King.Instance.Doing + " at " + King.Instance.Position.ToString("0") + ", people " + Town.Present.Count + ", sentries " + Sentry.All.Count + ", fighting " + Sentry.All.Count(s => s.Fights) + ", men:");
@@ -45,10 +51,20 @@ namespace ProtectTheKing
         /// Every few seconds to where the job sends him, and the button held.
         void Work(float now)
         {
-            if (mine != null) lasted = now - workSince;
+            if (mine != null || joined) lasted = now - workSince;
             if (now < workAt) return;
             bool quick = mine != null && (mine.job == Job.Wood || mine.job == Job.Recruits);
             workAt = now + (quick ? 1.5f : 3.4f);
+            if (joined) { if (Walker.Flat(player.position - aimed).sqrMagnitude > 4) Seat(King.Instance.AsidePlace, King.Instance.WorksOn); return; }
+            if (chore == null && King.Instance.Busy != Activity.None && offers.Count == 0) { Seat(King.Instance.AsidePlace, King.Instance.WorksOn); return; }
+            if (mine != null && mine.job >= Job.Bell)
+            {
+                Vector3 off = Walker.Flat(player.position - aimed);
+                if (mine.job == Job.Dress) { if (off.sqrMagnitude > 4) Put(aimed, Walker.Flat(player.position - aimed) + Vector3.forward * 0.01f, 1.3f); }
+                else if (off.sqrMagnitude > 1.2f) Seat(aimed, Near_(aimed));
+                workAt = now + 1.1f;
+                return;
+            }
             if (mine != null)
             {
                 if (mine.job == Job.Tale) return; // he stands with the child
@@ -57,6 +73,22 @@ namespace ProtectTheKing
             }
             else if (offers.Count > 0) Put(offers[0].who.Position, offers[0].who.transform.forward, 2);
             Controls.Hold(Act.Use, quick ? 0.5f : 3);
+        }
+
+        /// What one looks at from a place: the thing of that activity.
+        Vector3 Near_(Vector3 at) { Vector3 best = at + player.forward; float least = 1; for (int i = 0; here != null && i < here.Count; i++) { float d = Walker.Flat(here[i].at - at).sqrMagnitude; if (d < least) { least = d; best = here[i].look; } else if (Walker.Flat(here[i].aside - at).sqrMagnitude < 0.2f) return here[i].look; } return best; }
+
+        /// Exactly there, with the eyes on something.
+        void Seat(Vector3 at, Vector3 look)
+        {
+            if (!Creature.OnGround(at, 1.2f, out var stand)) stand = at;
+            Vector3 way = Walker.Flat(look - stand);
+            if (way.sqrMagnitude < 0.01f) way = player.forward;
+            var body = player.GetComponent<CharacterController>();
+            body.enabled = false;
+            player.SetPositionAndRotation(stand + Vector3.up * 1.1f, Quaternion.LookRotation(way));
+            body.enabled = true;
+            typeof(PlayerMovement).GetField("look", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(player.GetComponent<PlayerMovement>(), Mathf.Clamp(Mathf.Atan2(stand.y + 1.7f - look.y, way.magnitude) * Mathf.Rad2Deg * 0.7f, -30, 40)); // he looks at it
         }
 
         string At(string who, float far)

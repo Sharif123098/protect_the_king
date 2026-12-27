@@ -67,6 +67,7 @@ namespace ProtectTheKing
             gameObject.AddComponent<Story>();
             gameObject.AddComponent<CastleLife>();
             gameObject.AddComponent<Summons>();
+            gameObject.AddComponent<RevivalScreen>();
         }
 
         /// The world holds more men ready than march. Those whom the plan names get their numbers, the others stay at home.
@@ -127,7 +128,7 @@ namespace ProtectTheKing
             if (Outcome != Outcome.Walking)
             {
                 float now = Time.unscaledTime;
-                if (Leaving) return;
+                if (Leaving || Outcome == Outcome.Lost) return; // RevivalScreen asks him how it goes on
                 if (now >= endedAt + Pause && Controls.Down(Act.Cancel)) { Leaving = true; Game.ToMenu(); }
                 else if (now >= endedAt + Pause && Controls.Down(Act.Confirm)) TryAgain();
                 return;
@@ -275,7 +276,8 @@ namespace ProtectTheKing
             foreach (var guard in Guard.All)
             {
                 Vector2 home = ArmyPlan.Home(guard.Number);
-                int index = Mathf.Clamp(at + Mathf.RoundToInt(home.y / 2), 0, path.Count - 1);
+                int index = at + Mathf.RoundToInt(home.y / 2), crowd = guard.Number % 9;
+                if (index < 0) index = Mathf.Min(crowd, at - 4); else if (index > path.Count - 1) index = path.Count - 1 - crowd; // the road does not go on so far: one behind the other
                 Vector3 way = path.Direction(index), aside = new Vector3(way.z, 0, -way.x) * Mathf.Sign(home.x);
                 guard.transform.SetPositionAndRotation(Guard.WalkOut(path[index], aside, Mathf.Abs(home.x), false), Quaternion.LookRotation(way));
             }

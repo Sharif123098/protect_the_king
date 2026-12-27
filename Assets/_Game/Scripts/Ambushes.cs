@@ -43,9 +43,9 @@ namespace ProtectTheKing
         enum Omen { Twig, Astray, Flutter, Eyes, Whisper, Groan, Figure }
         const int Omens = 7;
 
-        /// Who comes together. Pack: beasts. Behind: beasts, from behind. Graves, Bodies, Horde, Siege, Stragglers: the dead. Runner: one alone, very fast. Shield: the dead in front, a stalker behind their backs. Mourner: a wraith and the dead.
-        public enum Sort { Pack, Behind, Stalker, Trees, Wraith, StalkerPack, TreePack, Graves, Bodies, Horde, Siege, Stragglers, Runner, Shield, Mourner }
-        const int Sorts = 15;
+        /// Who comes together. Pack: beasts. Behind: beasts, from behind. Graves, Bodies, Horde, Siege, Stragglers: the dead. Runner: one alone, very fast. Shield: the dead in front, a stalker behind their backs. Mourner: a wraith and the dead. Branch: one on a bough over the road. Burrow: one that runs through the earth. Falselight: one that carries a torch like a soldier.
+        public enum Sort { Pack, Behind, Stalker, Trees, Wraith, StalkerPack, TreePack, Graves, Bodies, Horde, Siege, Stragglers, Runner, Shield, Mourner, Branch, Burrow, Falselight }
+        const int Sorts = 18;
 
         /// Strike: sets out when the king comes near. Watch: lets him pass, if nobody disturbs it. Follow: comes after him when he has passed. Roam: wanders along the road.
         public enum Temper { Strike, Watch, Follow, Roam }
@@ -84,7 +84,8 @@ namespace ProtectTheKing
             internal bool peopled, last;
             internal float reach, goes, peopledAt, rousedAt, waveAt; // reach: so near the king may come before they set out; goes: where a wandering one is on the path
             internal readonly List<Creature> dwellers = new List<Creature>();
-            internal GameObject remains;
+            internal GameObject remains, bow; // bow: the bough on which one lurks
+            internal Bough bough;
             internal Band Band = new Band();
         }
 
@@ -156,7 +157,7 @@ namespace ProtectTheKing
             float least = reach * reach;
             foreach (var one in Instance.lairs)
             {
-                if (one.Found || one.Cleared || one.Passed || one.Roused) continue;
+                if (one.Found || one.Cleared || one.Passed || one.Roused || one.Sort > Sort.Branch) continue; // nobody reports what he takes for a friend, or what lies under the earth
                 float away = Walker.Flat(one.Place - place).sqrMagnitude;
                 if (away < least) { least = away; best = one; }
             }
@@ -179,6 +180,8 @@ namespace ProtectTheKing
         {
             sight = 40;
             Regalia.Prepare();
+            Disguise.Prepare();
+            TrickProps.Prepare();
             Fury = Toughness = Thickness = 1;
             RoyalPath.Changed += Replan;
             Replan();
@@ -231,6 +234,8 @@ namespace ProtectTheKing
                 float dice = Random.value;
                 at += Spacing * (0.35f + 1.95f * dice * dice);
             }
+            lairs.Sort((a, b) => a.At.CompareTo(b.At));
+            SetTraps(used, count);
             var end = new Lair { last = true, Temper = Temper.Strike, reach = 34 };
             Worst(end);
             if (Settle(end, last, 8, 24)) lairs.Add(end);
@@ -246,7 +251,7 @@ namespace ProtectTheKing
                 float most = -1;
                 for (int sort = 0; sort < Sorts; sort++)
                 {
-                    float worth = Likely((Sort)sort, power) * fancy[sort] / (1 + 1.6f * used[sort]) * (sort == before ? 0.05f : before >= 0 && Family(sort) == Family(before) ? 0.45f : 1) * Random.value;
+                    float worth = Likely((Sort)sort, power) * fancy[sort] / (1 + 1.6f * used[sort]) * (sort == before ? Tricky((Sort)sort) ? 0 : 0.05f : before >= 0 && Family(sort) == Family(before) ? 0.45f : 1) * Random.value;
                     if (worth > most) { most = worth; best = sort; }
                 }
                 used[best]++;
@@ -254,6 +259,7 @@ namespace ProtectTheKing
                 var it = new Lair();
                 float size = Random.value;
                 Fill(it, (Sort)best, power);
+                if (Tricky(it.Sort)) { if (SetTrap(it, at)) lairs.Add(it); else used[best]--; continue; }
                 Trim(it, size < 0.35f ? Random.Range(1, 3) : size < 0.85f ? Random.Range(2, 5) : 10);
                 float dice = Random.value;
                 it.Temper = (Sort)best == Sort.Behind || (Sort)best == Sort.Stragglers ? Temper.Follow : dice < 0.5f ? Temper.Strike : dice < 0.7f ? Temper.Watch : dice < 0.8f || it.fiends > 0 ? Temper.Follow : Temper.Roam;
@@ -307,6 +313,7 @@ namespace ProtectTheKing
                 case Sort.Stalker: case Sort.StalkerPack: return 1;
                 case Sort.Trees: case Sort.TreePack: return 2;
                 case Sort.Wraith: case Sort.Mourner: return 3;
+                case Sort.Branch: case Sort.Burrow: case Sort.Falselight: return 5;
                 default: return 4;
             }
         }
@@ -328,6 +335,9 @@ namespace ProtectTheKing
                 case Sort.Shield: return power > 0.35f ? 1.7f : 0;
                 case Sort.Mourner: return power > 0.4f ? 1.6f : 0;
                 case Sort.Siege: return Mathf.Max(0, power - 0.42f) * 4.5f;
+                case Sort.Branch: return power > 0.04f ? 2.3f : 0.8f;
+                case Sort.Burrow: return power > 0.06f ? 1.9f : 0;
+                case Sort.Falselight: return power > 0.1f ? 1.7f : 0;
                 default: return Mathf.Max(0, power - 0.4f) * 3.5f;
             }
         }
@@ -353,6 +363,9 @@ namespace ProtectTheKing
                 case Sort.Stragglers: it.zombies = Mathf.Clamp(dead / 2, 2, 4); break;
                 case Sort.Runner: it.zombies = power > 0.6f ? 2 : 1; break;
                 case Sort.Shield: it.zombies = Mathf.Clamp(dead - 2, 3, 6); it.stalkers = 1; break;
+                case Sort.Branch: it.crawlers = 1 + (power > 0.3f ? Random.Range(0, 3) : 0); break;
+                case Sort.Burrow: it.zombies = power > 0.55f && Random.value < 0.5f ? 2 : 1; it.hiding = Hiding.Grave; break;
+                case Sort.Falselight: it.zombies = Random.Range(2, power > 0.5f ? 5 : 4); it.hiding = Hiding.Grave; break;
                 default: it.wraiths = 1; it.zombies = Mathf.Min(dead, 6); it.hiding = Random.value < 0.5f ? Hiding.Grave : Hiding.Camp; break;
             }
         }
@@ -426,6 +439,7 @@ namespace ProtectTheKing
             if (Fighting || King.Instance == null || RoyalPath.Instance == null) return false;
             var it = new Lair();
             Fill(it, sort, power);
+            if (Tricky(sort)) return Trap(King.Instance, it);
             return Come(King.Instance, it, sort == Sort.Behind || sort == Sort.Stragglers);
         }
 
@@ -481,6 +495,7 @@ namespace ProtectTheKing
             it.peopled = true;
             it.peopledAt = Time.time;
             it.Band = new Band { patience = Random.Range(14f, 40f), later = Random.Range(3f, 9f), runners = it.Sort == Sort.Runner ? 1 : Random.Range(0, 0.15f + 0.3f * king.Progress) };
+            if (Tricky(it.Sort)) { Bait(king, it); return; }
             float around = Random.Range(0f, 360f);
             int n = 0;
             for (int i = 0; i < it.wraiths; i++) At(Kind.Wraith, Hiding.Camp);
@@ -514,6 +529,7 @@ namespace ProtectTheKing
             it.dwellers.Clear();
             it.peopled = false;
             LairRemains.Take(it);
+            PutAway(it);
         }
 
         /// A sleeping one. Bodies that nobody looks at are used again.
@@ -600,6 +616,7 @@ namespace ProtectTheKing
             {
                 if (!it.Cleared) Clear(king, it, ahead);
                 if (it.remains != null && away > 50 && ahead < -20) LairRemains.Take(it);
+                if (it.bow != null && away > 50 && ahead < -20) PutAway(it);
                 return;
             }
 
@@ -608,9 +625,10 @@ namespace ProtectTheKing
             {
                 it.Roused = it.Band.sprung;
                 if (it.Moving) Wander(path, it);
-                if (!it.Found && away < 24)
+                if (it.Sort == Sort.Branch && !it.Found) Glimpse(it);
+                if (!it.Found && away < 24 && !Tricky(it.Sort))
                     foreach (var c in it.dwellers) if (c.Lives && Walker.Flat(c.Position - friend).sqrMagnitude < 484 && InView(c.Position, 0.7f)) { Spot(it, c); break; }
-                bool sets = it.Temper == Temper.Strike || it.Temper == Temper.Roam ? gap < it.reach || ahead < 2 && gap < Mathf.Abs(it.Off) + 8 : it.Temper == Temper.Follow && ahead < -9;
+                bool sets = !Tricky(it.Sort) && it.Temper == Temper.Strike || it.Temper == Temper.Roam ? gap < it.reach || ahead < 2 && gap < Mathf.Abs(it.Off) + 8 : it.Temper == Temper.Follow && ahead < -9;
                 if (sets && !Pressed(it)) { it.Band.sprung = it.Roused = true; foreach (var c in it.dwellers) c.Swear(); }
                 if (it.Roused) { it.rousedAt = now; it.waveAt = now + Random.Range(12f, 22f); }
                 else if (it.Passed && gap > 55 && away > 45) Empty(it);
@@ -663,7 +681,7 @@ namespace ProtectTheKing
         static void Clear(King king, Lair it, int ahead)
         {
             it.Cleared = true;
-            if (it.ByCommander == 0 || it.Passed) return;
+            if (it.ByCommander == 0 || it.Passed || Tricky(it.Sort)) return;
             Cleared?.Invoke(it);
             if (ahead < 4 || it.Band.lost == 0) return;
             Renown.Earn(8 + 4 * it.Size, "Lair cleared before the king came");
@@ -727,7 +745,7 @@ namespace ProtectTheKing
             movedAt = overAt = now;
             // Those who live nearest have heard them for long enough.
             Lair next = null;
-            foreach (var it in lairs) if (it.peopled && !it.Roused && !it.Cleared && !it.Passed && (next == null || Mathf.Abs(it.At - king.PathIndex) < Mathf.Abs(next.At - king.PathIndex))) next = it;
+            foreach (var it in lairs) if (it.peopled && !it.Roused && !it.Cleared && !it.Passed && !Tricky(it.Sort) && (next == null || Mathf.Abs(it.At - king.PathIndex) < Mathf.Abs(next.At - king.PathIndex))) next = it;
             if (next != null && next.Temper != Temper.Watch) next.reach = 100;
             else Launch(Random.value < 0.4f ? Sort.Behind : Random.value < 0.5f ? Sort.Runner : Sort.Horde, king.Progress * 0.6f);
         }
@@ -750,7 +768,7 @@ namespace ProtectTheKing
         {
             to = null;
             foreach (var it in lairs)
-                if (it != from && !it.Cleared && !it.Passed && !it.Roused && it.fiends == 0 && Walker.Flat(it.Place - place).magnitude is var away && away < reach && away > 12) { reach = away; to = it; }
+                if (it != from && !it.Cleared && !it.Passed && !it.Roused && it.fiends == 0 && !Tricky(it.Sort) && Walker.Flat(it.Place - place).magnitude is var away && away < reach && away > 12) { reach = away; to = it; }
             if (to != null && !to.peopled && King.Instance != null) People(King.Instance, to);
             return to != null && to.peopled;
         }
@@ -759,7 +777,7 @@ namespace ProtectTheKing
         internal void Call(Lair from, Vector3 place)
         {
             from.Band.sprung = true;
-            foreach (var it in lairs) if (it != from && it.peopled && !it.Cleared && Walker.Flat(it.Place - place).sqrMagnitude < 40 * 40) { it.Band.sprung = true; break; }
+            foreach (var it in lairs) if (it != from && it.peopled && !it.Cleared && !Tricky(it.Sort) && Walker.Flat(it.Place - place).sqrMagnitude < 40 * 40) { it.Band.sprung = true; break; }
         }
 
         internal void Move(Creature who, Lair from, Lair to)

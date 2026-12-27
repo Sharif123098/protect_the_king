@@ -51,6 +51,7 @@ namespace ProtectTheKing
             HitMark.Show(part == BodyPart.Head || caught || counter ? HitMark.Of.Head : HitMark.Of.Body, hard);
             Feel.Stop(part == BodyPart.Head || caught || counter ? 0.055f : 0.022f + 0.015f * hard);
             Feel.Shake(0.07f + 0.07f * hard);
+            if (stage != Stage.None) return; // up there, or under the earth, other things happen to it
             if (walker != null && State != CreatureState.Hidden) walker.Shove(Walker.Flat(hit.way) * (hard * (Kind == Kind.Rootfiend ? 0.3f : Kind == Kind.Stalker ? 1 : 2.2f)));
             if (IsChampion) return; // it stays on its feet
             if (Kind == Kind.Zombie && State == CreatureState.Attacking && share > 0.2f) Break(hard);

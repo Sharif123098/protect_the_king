@@ -127,11 +127,12 @@ namespace ProtectTheKing
             if (forward.sqrMagnitude > 0.01f) heading = forward.normalized;
         }
 
-        void OnEnable() { Instance = this; Life.Hurt += OnHurt; Life.Fell += OnFell; }
+        void OnEnable() { Instance = this; Life.Hurt += OnHurt; Life.Fell += OnFell; Life.Rose += OnRose; }
         void OnDisable()
         {
             Life.Hurt -= OnHurt;
             Life.Fell -= OnFell;
+            Life.Rose -= OnRose;
             if (Instance == this) Instance = null;
         }
 
@@ -206,7 +207,7 @@ namespace ProtectTheKing
                 if (!Game.Homeward) { Driven = false; Stand(KingState.Waiting, "Arrived at " + Campaign.Now.Place); return; } // the story goes on from here
                 GetOut();
             }
-            if (!Rides && !Game.Homeward) { Stand(KingState.Waiting, "Among his people"); return; }
+            if (!Rides && !Game.Homeward) { ThinkAtPlace(); return; }
             float company = Company();
             bool afraid = Afraid();
             Glance(afraid);
@@ -341,6 +342,7 @@ namespace ProtectTheKing
             if (who != life) return;
             State = KingState.Afraid;
             Doing = "Dead";
+            rode = Rides;
             if (Rides) cart.Carry(false);
             walker.Lie(true);
             if (figure != null) figure.Play(Gesture.Die);
@@ -394,22 +396,34 @@ namespace ProtectTheKing
             return now < calmAt;
         }
 
-        float strung = 1;
+        float strung = 1, lateSince;
 
         /// Where the men have fallen back, at a gate or on a bad stretch, the coachman holds the horses until the foremost are in front again.
         float Strung()
         {
-            float behind = 0;
+            float behind = 0, now = Time.time, horses = CartBody.HorseAhead + 1.6f;
+            bool close = false, late = false;
+            if (Rides)
+                foreach (var g in Guard.All)
+                {
+                    Vector3 off = Walker.Flat(g.Position - Position);
+                    if (off.sqrMagnitude > 400 || g.Outpost || g.Rides || ArmyPlan.Home(g.Number).y < horses) continue;
+                    float ahead = Vector3.Dot(off, Heading), aside = Vector3.Dot(off, new Vector3(Heading.z, 0, -Heading.x));
+                    if (ahead < horses - 1) late = true; else if (ahead < horses + 1.3f && Mathf.Abs(aside) < 1.4f) close = true; // the horses would push him off the road
+                }
+            if (!late) lateSince = now; else if (now > lateSince + 50 || lateSince > now) lateSince = now;
+            bool waits = close || late && now < lateSince + 14 && !Guard.Narrow; // whoever belongs before the horses gets time to come past them
             int men = 0;
             foreach (var g in Guard.All)
             {
                 Vector3 off = Walker.Flat(g.Position - Position);
-                if (off.sqrMagnitude > 2500) continue; // sent away
+                if (off.sqrMagnitude > 2500 || g.Outpost) continue; // sent away, or on a post of his own
                 behind += Mathf.Clamp(ArmyPlan.Home(g.Number).y - Vector3.Dot(off, Heading), -4, 14);
                 men++;
             }
             float goal = men < 4 ? 1 : Mathf.Lerp(1, 0.5f, Mathf.InverseLerp(3, 8, behind / men));
-            return strung = Mathf.MoveTowards(strung, goal, 0.03f);
+            if (waits) goal = Mathf.Min(goal, 0.6f);
+            return strung = Mathf.MoveTowards(strung, goal, waits ? 0.07f : 0.03f);
         }
 
         /// How well he is accompanied, from 0 (almost alone) to 1. Also notices the player for the first time.

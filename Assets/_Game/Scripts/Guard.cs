@@ -244,11 +244,12 @@ namespace ProtectTheKing
             Vector3 centre = Stead(king, out float near);
             if (Alarmed && !Aware && (sees == null || (sees.Position - Position).sqrMagnitude > 49)) fights = false; // has not grasped it yet
             else if (centre != king.Position) fights = Engage(centre, near, true, Position);
+            else if (Outpost) fights = Engage(Post, 10, true, Post);
             else switch (duty)
             {
                 case Duty.Shield: fights = Ward(king); break;
                 case Duty.Banner: fights = Defend(king.Position, 5.5f, true, 3); break;
-                case Duty.Torch: fights = Defend(king.Position, 7, true, 3.5f); break;
+                case Duty.Torch: fights = Defend(Post, 4.5f, true, 3.5f); break;
                 case Duty.Archer:
                 case Duty.Crossbow:
                 case Duty.Alchemist:
@@ -257,7 +258,7 @@ namespace ProtectTheKing
                 case Duty.Halberd: fights = HoldLine(king); break;
                 case Duty.Monk:
                 case Duty.Drummer: fights = Defend(Position, 0, true, 2.8f); break;
-                default: fights = Engage(king.Position, Venture, true, king.Position); break;
+                default: fights = Engage(Post, Venture, true, Post); break;
             }
             if (fights && !ForCommander) EndErrand();
             if (fights) BeginDuty(); else DoDuty(king);
@@ -495,12 +496,14 @@ namespace ProtectTheKing
 
         static bool Standing(Threat t) => t != null && t.Alive && !t.Hidden && t.isActiveAndEnabled;
 
-        /// How far from the king the scattered guards look for a fight. The longer something lurks out there, the further they go for it.
-        static float Venture => 14 + Mathf.Clamp((Time.time - alarmBegan - 3) * 2, 0, 9);
+        /// How far from their posts the scattered guards look for a fight. The longer something lurks out there, the further they go for it.
+        static float Venture => 10 + Mathf.Clamp((Time.time - alarmBegan - 3) * 1.5f, 0, 5);
+        /// Whoever stands near the king comes when it is at the carriage, wherever his own post is.
+        bool Helps(Threat t) => Order == Order.ProtectKing && !Stands && !ForCommander && Pressing(t);
 
         /// Not even on an order does anyone run out into the dark alone.
-        static bool TooFar(Threat t, King king) =>
-            king != null && (t.Position - king.Position).sqrMagnitude > FarEnough * FarEnough && (player == null || (t.Position - player.position).sqrMagnitude > FarEnough * FarEnough);
+        bool TooFar(Threat t, King king) =>
+            king != null && (t.Position - Position).sqrMagnitude > 30 * 30 && (t.Position - king.Position).sqrMagnitude > FarEnough * FarEnough && (player == null || (t.Position - player.position).sqrMagnitude > FarEnough * FarEnough);
 
         /// Whoever is sent to attack, one shield always remains with the king.
         bool Stays(King king)
@@ -519,7 +522,7 @@ namespace ProtectTheKing
         bool Defend(Vector3 centre, float reach, bool onlyScary, float own = SelfDefence)
         {
             float now = Time.time, leash = reach > 0 ? reach + 3 : 0;
-            bool stands = Standing(opponent), left = stands && (opponent.Position - centre).sqrMagnitude > leash * leash && (opponent.Position - foughtFrom).sqrMagnitude > 64;
+            bool stands = Standing(opponent), left = stands && (opponent.Position - centre).sqrMagnitude > leash * leash && (opponent.Position - foughtFrom).sqrMagnitude > 64 && !Helps(opponent);
             if (left) { outOfReach = opponent; reachAgainAt = now + 3; }
             if (!stands || left || (!striking && now >= chooseAt))
             {
@@ -548,7 +551,7 @@ namespace ProtectTheKing
             foreach (var t in Threat.All)
             {
                 float far = (t.Position - centre).sqrMagnitude;
-                if (far > reach * reach || !Standing(t) || (onlyScary && !t.ScaresKing) || (t == outOfReach && Time.time < reachAgainAt)) continue;
+                if (far > reach * reach && !Helps(t) || !Standing(t) || (onlyScary && !t.ScaresKing) || (t == outOfReach && Time.time < reachAgainAt)) continue;
                 int busy = 0;
                 foreach (var g in All) if (g != this && g.opponent == t && g.side >= 0) busy++;
                 bool upon = (t.Position - Position).sqrMagnitude < 5.8f; // it is upon him: no time to count

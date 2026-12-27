@@ -76,6 +76,7 @@ namespace ProtectTheKing
             Ambushes.Sprung += OnSprung;
             Ambushes.Over += OnOver;
             Journey.Ended += OnEnded;
+            Journey.Revived += OnRevived;
         }
 
         void OnDisable()
@@ -83,6 +84,7 @@ namespace ProtectTheKing
             Ambushes.Sprung -= OnSprung;
             Ambushes.Over -= OnOver;
             Journey.Ended -= OnEnded;
+            Journey.Revived -= OnRevived;
         }
 
         void OnSprung(Vector3 place)
@@ -102,6 +104,8 @@ namespace ProtectTheKing
             if (!over && now > 3 && now - fightBegan > 6) Sounds.Play(Noise.Release, 0.9f);
             nextOwl = Mathf.Max(nextOwl, now + Random.Range(20, 40));
         }
+
+        void OnRevived() { over = false; Sounds.Play(Noise.Horn, 0.7f); }
 
         void OnEnded(Outcome how)
         {

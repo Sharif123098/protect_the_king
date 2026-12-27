@@ -75,11 +75,55 @@ namespace ProtectTheKing
             return true;
         }
 
+        bool gripped;
+        /// The body that sways: whoever sits on the roof goes with it.
+        internal Transform Hull => body;
+        /// Metres per second, forwards.
+        internal float Speed => speed;
+
+        /// Something holds a wheel. It does not come free until Ungrab.
+        internal bool Grab()
+        {
+            if (Stuck || !Carries || king.PathIndex > lastStop - 10) return false;
+            Stuck = gripped = true;
+            Freed = 0;
+            jolt = 4;
+            gear = 0;
+            king.Hinder("Something holds the wheel");
+            Scare(2);
+            Sounds.Play(Noise.WoodHit, transform.position, 1.5f);
+            Sounds.Play(Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, 1);
+            if (Seated) Feel.Shake(0.5f);
+            return true;
+        }
+        internal void Ungrab() { if (!gripped) return; gripped = false; Freed = 1; }
+
+        /// Something heavy comes down on its roof, at a place of the Hull.
+        internal void Stamped(Vector3 at, float strength)
+        {
+            joltSpeed += (at.x > 0 ? 20 : -20) * strength;
+            body.localPosition += Vector3.down * (0.05f * strength);
+            Sounds.Play(Noise.WoodHit, body.TransformPoint(at), 1.3f * strength);
+            if (Seated) Feel.Shake(0.4f * strength);
+        }
+
+        /// Beside a rear wheel, and beside the horses. side: 1 right, -1 left.
+        internal Vector3 Wheel(int side) => transform.TransformPoint(new Vector3(side * (CartBody.Side + 0.55f), 0, CartBody.Rear));
+        internal Vector3 Flank(int side) { Vector3 at = shafts.TransformPoint(new Vector3(side * 1.6f, 0, CartBody.HorseAhead - CartBody.Hitch)); at.y = transform.position.y; return at; }
+        /// Claws among the horses.
+        internal void Torment() { Scare(2); Sounds.Play(Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, 1.2f); }
+
         string push;
         float lean;
 
         void Loosen(float dt)
         {
+            if (gripped)
+            {
+                if (!Carries) { Ungrab(); return; }
+                if (Random.value < dt * 2) joltSpeed += Random.Range(-14f, 14f);
+                return;
+            }
             bool helps = CanPush && Prompts.Offer(push ??= Controls.TellHold(Act.Use, "push the carriage free"), Mathf.Clamp01(Freed), 3) && Controls.Held(Act.Use);
             if (!Guard.Alarmed) Freed += dt / 17;
             if (helps) Freed += dt / 4.5f;
@@ -427,7 +471,7 @@ namespace ProtectTheKing
             Vector3 there = player.position + Vector3.down;
             bool near = !Seated && Carries && !Journey.Over && !Story.Plays && Time.time > leftAt + 0.6f && Mathf.Abs(there.y - transform.position.y) < 1.6f && Off(transform, there, CartBody.Side, CartBody.Tail, CartBody.Nose) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
             CanSit = near && !Stuck;
-            CanPush = near && Stuck;
+            CanPush = near && Stuck && !gripped;
             wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / Tired : dt / 22));
             if (Time.timeScale == 0) return;
             bool pressed = Controls.Down(Act.Use);

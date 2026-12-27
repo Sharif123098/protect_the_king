@@ -12,7 +12,7 @@ namespace ProtectTheKing
     /// The places of the castle where men, king and creatures find something to do. TownBuilder looks for them; everybody asks here and claims what he uses, so that no two stand in one spot.
     public sealed class CastleSpots : MonoBehaviour
     {
-        [Serializable] public struct Spot { public Nook nook; public Vector3 at, look, turn; }
+        [Serializable] public struct Spot { public Nook nook; public Vector3 at, look, turn; public Activity deed; public Vector3 aside; } // deed: what the king does there, aside: for whoever joins him
 
         [SerializeField] Spot[] spots = new Spot[0];
         Object[] owners;

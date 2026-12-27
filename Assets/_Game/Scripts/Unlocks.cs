@@ -26,10 +26,12 @@ namespace ProtectTheKing
             kinds = PlayerPrefs.GetInt(KindKey, 0);
         }
 
-        /// So many men may march.
+        /// So many men may march. Torchbearers and outer guards serve from the beginning, everybody else has to be won.
         public static int Slots { get { Remember(); return FreeSlots + slots; } }
         public static bool MoreSlots => Slots < MostSlots;
-        public static bool Open(Duty duty) { Remember(); return (int)duty < ArmyPlan.FreeKinds || (kinds & 1 << (int)duty) != 0; }
+        /// One more place would be of use: there are men who could fill it.
+        public static bool SlotHelps => MoreSlots && ArmyPlan.Could > Slots;
+        public static bool Open(Duty duty) { Remember(); return duty == Duty.Torch || duty == Duty.Outer || (kinds & 1 << (int)duty) != 0; }
 
         internal static void OpenSlot()
         {

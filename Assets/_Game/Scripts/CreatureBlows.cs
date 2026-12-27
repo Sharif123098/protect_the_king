@@ -77,7 +77,9 @@ namespace ProtectTheKing
             float slow = Random.value < 0.25f ? 0 : Random.Range(0.05f, swing.heavy ? 0.5f : 0.32f), lands = body.ImpactTime(move) + slow;
             blow = move;
             struckAt = now;
+            stuck = 0;
             blows++;
+            if (prey != null) { Aims.Blows[(int)Counted(prey)]++; if (bound && prey.Who != Who.King) Aims.Strayed++; }
             landsAt = now + lands;
             commitAt = landsAt - swing.late;
             committed = false;
@@ -168,9 +170,14 @@ namespace ProtectTheKing
                 if (blow == CreatureMove.Hold && life.Who == Who.Commander && Seize(life)) continue;
                 float damage = (swing.heavy ? Self.heavy : Self.damage) * (blow == CreatureMove.Hold && life.Who != Who.Commander ? 1.1f : swing.harm) * Ambushes.Fury * (IsChampion ? 1.15f : 1);
                 if (life.Who == Who.Commander && !Company(life)) damage *= Ambushes.Mercy;
-                if (walled) Cart.Instance.Struck(Position, swing.heavy ? 1 : 0.65f);
+                bool horses = Harries(life);
+                if (walled) Cart.Instance.Struck(Position, horses ? 0.4f : swing.heavy ? 1 : 0.65f);
+                if (horses) Cart.Instance.Torment();
                 Crushing = swing.heavy;
-                life.TakeHit(damage * (walled ? 0.6f : 1), Position);
+                damage *= horses ? 0.25f : walled ? 0.6f : 1;
+                Aims.Hits[(int)Counted(life)]++;
+                Aims.Harm[(int)Counted(life)] += damage;
+                life.TakeHit(damage, Position);
                 Crushing = false;
                 if (!walled && life.Standing && life.TryGetComponent<Walker>(out var victim)) victim.Shove(to.normalized * (Self.shove * (swing.heavy ? 1.3f : 0.8f)));
             }

@@ -39,7 +39,7 @@ namespace ProtectTheKing
         /// A circle, but only the part of it inside a field.
         internal MenuShape Circle(float radius, float wide, Color colour, Rect field)
         {
-            int sides = Mathf.CeilToInt(radius * 10);
+            int sides = Mathf.Min(Mathf.CeilToInt(radius * 10), 240);
             for (int i = 0; i < sides; i++)
             {
                 Vector2 a = Round(i, sides) * radius, b = Round(i + 1, sides) * radius;

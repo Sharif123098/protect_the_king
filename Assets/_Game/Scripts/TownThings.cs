@@ -136,6 +136,12 @@ namespace ProtectTheKing
                     s.Ball(V(0, 0, 0.46f), V(0.045f, 0.03f, 0.055f), Ink.Wood, -90, 8, 4, 0.05f);
                     break;
 
+                case Held.Rod:
+                    s.Rod(V(0, 0, -0.28f), V(0, 0, 0.12f), 0.013f, 0.011f, Ink.Leather, 7);
+                    s.Rod(V(0, 0, 0.12f), V(0, 0.01f, 0.9f), 0.0095f, 0.006f, Ink.Wood, 6, 0.06f);
+                    s.Rod(V(0, 0.01f, 0.9f), V(0, 0, 1.6f), 0.006f, 0.003f, Ink.Wood, 5, 0.06f);
+                    break;
+
                 case Held.Staff:
                     s.Rod(V(0, 0, -1.04f), V(0.008f, 0, -0.3f), 0.014f, 0.016f, Ink.Wood, 6);
                     s.Rod(V(0.008f, 0, -0.3f), V(0, 0, 0.36f), 0.016f, 0.02f, Ink.Wood, 6);

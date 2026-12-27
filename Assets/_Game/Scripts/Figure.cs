@@ -12,7 +12,7 @@ namespace ProtectTheKing
     public enum Stance { Easy, Wary, Crouched }
     public enum Role { King, Guard, Enemy, Dummy, Coachman, Queen, Lady, Worker, Villager, Peasant, Healer, Elder, Child, Patient }
     /// What somebody carries in his right hand.
-    public enum Held { None, Bottle, Basket, Broom, Hammer, Bucket, Sack, Bread, Lantern, Pitchfork, Axe, Ladle, Crate, Staff }
+    public enum Held { None, Bottle, Basket, Broom, Hammer, Bucket, Sack, Bread, Lantern, Pitchfork, Axe, Ladle, Crate, Staff, Rod }
 
     /// The visible body of a character. FigureBody draws it, FigureMotion moves it; others only talk to this class.
     [DefaultExecutionOrder(70)] // after everybody has walked, and after cart and horses

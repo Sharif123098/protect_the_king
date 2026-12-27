@@ -21,6 +21,7 @@ namespace ProtectTheKing
             onPath = false; // the road begins only when he sets out
             if (player == null) { var found = GameObject.FindWithTag("Player"); if (found != null) player = found.transform; }
             bool afraid = Afraid();
+            if (deed != Activity.None && (afraid || Campaign.Preparing || CastleLife.Raided || Halted)) StopDeed();
             if (afraid)
             {
                 stays = false;
@@ -40,7 +41,8 @@ namespace ProtectTheKing
             if (CastleLife.Raided) { Shelter(spots, now); return; }
             if (Halted) { Doing = "Waiting on your word"; walker.Stop(); return; }
             // Whoever comes to him has his ear.
-            if (player != null && (player.position - Position).sqrMagnitude < 7 && stays) { walker.Stop(); walker.Face(player.position - Position); stayUntil = Mathf.Max(stayUntil, now + 3); return; }
+            if (stays && deed != Activity.None && now < stayUntil) { if (Spoken()) { walker.Stop(); walker.Face(player.position - Position); turnsAt = Mathf.Max(turnsAt, now + 0.5f); } else Perform(now); return; }
+            if (player != null && (player.position - Position).sqrMagnitude < 7 && stays && now < manners + 40) { walker.Stop(); walker.Face(player.position - Position); stayUntil = Mathf.Max(stayUntil, now + 3); return; }
             if (visits < 0 || now > stayUntil) { Next(spots, now); if (visits < 0) return; }
             var spot = spots[visits];
             float away = Walker.Flat(spot.at - Position).magnitude;
@@ -54,6 +56,7 @@ namespace ProtectTheKing
                     walker.Stop();
                     inspects = spots.Way(visits);
                     walker.Face(inspects);
+                    if (spot.deed != Activity.None) BeginDeed(spot.deed, spot.look, spot.aside, null);
                     return;
                 }
                 if (now > stayUntil) { visits = -1; return; }
@@ -80,7 +83,7 @@ namespace ProtectTheKing
         /// Another place, and not the one from which he comes.
         void Next(CastleSpots spots, float now)
         {
-            figure.Rest();
+            StopDeed();
             stays = false;
             int next = spots.Find(Nook.King, Position, 120);
             for (int i = 0; i < 4 && (next == visits || next == visited); i++) next = spots.Find(Nook.King, Position, 120);
@@ -111,7 +114,7 @@ namespace ProtectTheKing
             Doing = "Getting ready";
             Vector3 place = CastleLife.KingPlace(out Vector3 way);
             float away = Walker.Flat(place - Position).magnitude;
-            if (!atCart) { figure.Rest(); atCart = true; stays = false; }
+            if (!atCart) { StopDeed(); atCart = true; stays = false; }
             if (away > 3 || walker.Velocity.sqrMagnitude > 0.05f) heldUpAt = now;
             if (stays || away < 0.7f || walker.Arrived && away < 2 || now > heldUpAt + 2.5f) { stays = true; walker.Stop(); walker.Face(way); return; }
             walker.Face(Vector3.zero);
@@ -121,7 +124,9 @@ namespace ProtectTheKing
         /// It is evening again: he is somewhere in the castle, or at that place.
         internal void ComeHome()
         {
+            StopDeed();
             atCart = stays = started = false;
+            errand = lastErrand = -1;
             onPath = false;
             visits = visited = -1;
             stayUntil = 0;
@@ -136,6 +141,6 @@ namespace ProtectTheKing
         }
 
         /// He stands beside the carriage at once.
-        internal void ToCartNow() { if (Acting || Rides) return; figure.Rest(); atCart = stays = true; Put(CastleLife.KingPlace(out Vector3 way), way); }
+        internal void ToCartNow() { if (Acting || Rides) return; StopDeed(); atCart = stays = true; Put(CastleLife.KingPlace(out Vector3 way), way); }
     }
 }

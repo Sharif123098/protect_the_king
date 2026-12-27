@@ -23,6 +23,7 @@ namespace ProtectTheKing
         Pastime pastime;
         Guard friend;
         float pastimeUntil, nextPastime, nextWord;
+        float chatHand;
         bool begun, squeezed; // squeezed: no room for him beside the carriage
 
         /// A new way to march, one that suits road and danger. As long as it does they keep it for a minute or so.
@@ -46,7 +47,9 @@ namespace ProtectTheKing
         }
 
         /// What the present formation makes of his place. Only a little, for his home is the player's wish.
-        Vector2 Formed(Vector2 at, King king)
+        Vector2 Formed(Vector2 at, King king) => at + Vector2.ClampMagnitude(Shaped(at, king) - at, 2);
+
+        Vector2 Shaped(Vector2 at, King king)
         {
             float front = CartFront(king), rear = CartRear(king), hand = at.x < 0 ? -1 : 1;
             bool beside = at.y < front && at.y > -rear;
@@ -96,7 +99,7 @@ namespace ProtectTheKing
                 Choose(king);
                 if (pastime == Pastime.None) return false;
             }
-            if (now > pastimeUntil || Walker.Flat(king.Position - Position).sqrMagnitude > 28 * 28) { bool turned = pastime == Pastime.Cross; EndPastime(); if (turned) crossed = false; return false; }
+            if (now > pastimeUntil || Walker.Flat(Post - Position).sqrMagnitude > 11 * 11) { bool turned = pastime == Pastime.Cross; EndPastime(); if (turned) crossed = false; return false; }
             switch (pastime)
             {
                 case Pastime.Chat: return Chat();
@@ -146,7 +149,7 @@ namespace ProtectTheKing
             if (r < 0.26f) // to a comrade, or to the fire of a torch
             {
                 friend = null;
-                float closest = 81;
+                float closest = 30;
                 foreach (var g in All)
                 {
                     float d = (g.Position - Position).sqrMagnitude * (g.duty == Duty.Torch ? 0.5f : 1);
@@ -170,21 +173,21 @@ namespace ProtectTheKing
                 pastime = Pastime.RunAhead;
                 pastimeUntil = now + 14;
                 hand = home.x < 0 ? -1 : 1;
-                float at = Along(king), v = king.Velocity.magnitude, ahead = Mathf.Min(28, at + Mathf.Max(4, CartFront(king) + Random.Range(4f, 9f) - at) * 3.2f / Mathf.Max(0.9f, 3.2f - v)); // the others come on meanwhile
+                float at = Along(king), v = king.Velocity.magnitude, ahead = Mathf.Min(home.y + 7, at + Random.Range(3f, 6f) * 3.2f / Mathf.Max(0.9f, 3.2f - v)); // the others come on meanwhile
                 goal = OnRoad(king, Fit(king, hand * 2, ahead), ahead, out _);
             }
             else if (r < 0.8f) { if (PlanProbe(king, walking)) { pastime = Pastime.Probe; pastimeUntil = now + 12; } }
-            else if (r < 0.87f) { if (walking && !crossed && stands == null && duty != Duty.Torch && Mathf.Abs(home.x) > 1.2f && Along(king) > 0 == home.y > -2) { pastime = Pastime.Cross; pastimeUntil = now + 14; } }
+            else if (r < 0.87f) { if (walking && !crossed && stands == null && !Stands && Mathf.Abs(home.x) > 1.2f && Mathf.Abs(home.x) < 3.2f && Along(king) > 0 == home.y > -2) { pastime = Pastime.Cross; pastimeUntil = now + 14; } }
             else if (r < 0.94f)
             {
-                if (duty == Duty.Torch || !NightLights.Nearest(Position + king.Heading * (walking ? 5 : 0), 9, out whimWay)) return;
+                if (Stands || !NightLights.Nearest(Position + king.Heading * (walking ? 4 : 0), 6, out whimWay)) return;
                 pastime = Pastime.Warm;
                 pastimeUntil = now + 14;
                 Vector3 off = Walker.Flat(Position - whimWay);
                 goal = whimWay + (off.sqrMagnitude > 0.1f ? off.normalized : -king.Heading) * 1.3f;
                 goal.y = Position.y;
             }
-            else if (walking && home.y > -2)
+            else if (walking && !Stands && home.y > -2 && home.y < 7)
             {
                 pastime = Pastime.LetPass;
                 pastimeUntil = now + 16;
@@ -201,9 +204,10 @@ namespace ProtectTheKing
         {
             if (friend == null || friend.down || friend.opponent != null || friend.pastime != Pastime.None) { EndPastime(); return false; }
             Vector3 way = friend.walker.Velocity.sqrMagnitude > 0.5f ? friend.walker.Velocity.normalized : friend.transform.forward, right = new Vector3(way.z, 0, -way.x);
-            float hand = Vector3.Dot(Position - friend.Position, right) < 0 ? -1 : 1;
+            if (!begun) { begun = true; chatHand = Vector3.Dot(Position - friend.Position, right) < 0 ? -1 : 1; } // he stays on that side
+            float hand = chatHand;
             Vector3 beside = friend.Position + right * (hand * 1.2f);
-            if (Cart.Outside(beside, 0.6f) != beside) beside = friend.Position - right * (hand * 1.2f); // not between him and the carriage
+            if (Cart.Outside(beside, 0.6f) != beside) { chatHand = -hand; beside = friend.Position - right * (hand * 1.2f); } // not between him and the carriage
             beside += friend.walker.Velocity * 0.9f;
             float away = Walker.Flat(beside - Position).magnitude;
             Go(beside, Mathf.Clamp(friend.walker.Velocity.magnitude + (away - friend.walker.Velocity.magnitude * 0.9f) * 0.6f, 0.8f, Pace.Hurry), 0.35f);

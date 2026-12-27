@@ -24,19 +24,19 @@ namespace ProtectTheKing
         /// So many men may march now: fifteen, and one more for each place he has opened.
         public static int Slots => Unlocks.Slots;
         /// How far from the carriage a home may lie.
-        public const float Wide = 14, Front = 30, Back = -18;
+        public const float Wide = 30, Front = 100, Back = -100;
         /// The carriage with its horses fills this much ground around its middle: nobody can stand there.
         public const float CartSide = 1.75f, CartNose = 6.8f, CartTail = -3.7f;
 
         /// The most and the fewest of each kind, in the order of Duty. The world holds Most of each ready.
-        public static readonly int[] Most = { 4, 6, 4, 3, 1, 4, 4, 4, 3, 3, 4, 2, 2, 1, 2 }, Least = { 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        public static readonly int[] Most = { 4, 13, 5, 3, 1, 4, 4, 4, 3, 3, 4, 2, 2, 1, 2 }, Least = { 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
         public const int Kinds = 15;
-        /// The first so many kinds serve the king from the beginning, the others have to be won for him.
-        public const int FreeKinds = 9;
+        /// From this one on they came later: their bodies are made in FigureBodyMore. Who serves the king already: see Unlocks.
+        public const int FirstMore = 9;
 
         static readonly string[][] names =
         {
-            new[] { "Aldric", "Bram", "Tancred", "Ulric" }, new[] { "Edmund", "Falk", "Garrick", "Hale", "Wystan", "Yorick" }, new[] { "Cedric", "Doran", "Lambert", "Piers" },
+            new[] { "Aldric", "Bram", "Tancred", "Ulric" }, new[] { "Edmund", "Falk", "Garrick", "Hale", "Wystan", "Yorick", "Osbert", "Wat", "Rowan", "Hamo", "Diccon", "Alard", "Sweyn" }, new[] { "Cedric", "Doran", "Lambert", "Piers", "Noll" },
             new[] { "Ivo", "Jarek", "Kester" }, new[] { "Osric" }, new[] { "Konrad", "Leofric", "Rafe", "Sewal" }, new[] { "Merek", "Norbert", "Gervase", "Hugo" },
             new[] { "Oswin", "Penn", "Torben", "Wulf" }, new[] { "Quentin", "Roland", "Baldwin" },
             new[] { "Anselm", "Corbin", "Drogo" }, new[] { "Eckhart", "Gunther", "Ortwin", "Volker" }, new[] { "Hob", "Tam" }, new[] { "Brother Luke", "Brother Simon" }, new[] { "Perkin" }, new[] { "Zacharias", "Balthasar" }
@@ -105,7 +105,16 @@ namespace ProtectTheKing
             return at;
         }
 
-        /// As the marshal draws them up when nobody tells him otherwise. The first fifteen are a whole escort, the others make it stronger one by one.
+        /// The first escort, of those who serve the king from the beginning: some close to him, the others scattered around, and never two in a line. The last three come when there is room.
+        static readonly Place[] firsts =
+        {
+            new Place(Duty.Torch, -1.4f, 11.2f), new Place(Duty.Torch, 1.9f, -6.8f), new Place(Duty.Outer, -2.7f, 1.6f), new Place(Duty.Outer, 2.9f, -0.6f), new Place(Duty.Outer, -8.6f, 8.4f),
+            new Place(Duty.Outer, 9.4f, 5.2f), new Place(Duty.Outer, -10.8f, -3.6f), new Place(Duty.Outer, 7.6f, -9.4f), new Place(Duty.Outer, 2.8f, 21.4f), new Place(Duty.Torch, -6.4f, 3.4f),
+            new Place(Duty.Outer, -5.2f, -13.8f), new Place(Duty.Torch, 6.2f, 13.6f), new Place(Duty.Outer, -13.6f, 16.2f), new Place(Duty.Outer, 14.8f, -2.2f), new Place(Duty.Outer, -4.4f, 28.6f),
+            new Place(Duty.Outer, 13.2f, 18.4f), new Place(Duty.Outer, 2.4f, -18.2f), new Place(Duty.Torch, -9.4f, -10.2f)
+        };
+
+        /// As the marshal draws them up when everybody serves. The first fifteen are a whole escort, the others make it stronger one by one.
         static readonly Place[] marshals =
         {
             new Place(Duty.Shield, -2, 1.1f), new Place(Duty.Shield, 2, 0.6f), new Place(Duty.Banner, 0.4f, 8.2f), new Place(Duty.Torch, -1.3f, 10.2f), new Place(Duty.Torch, 1.4f, -5),
@@ -114,17 +123,54 @@ namespace ProtectTheKing
             new Place(Duty.Outer, 8, -8), new Place(Duty.Gunner, -2.3f, 4.6f), new Place(Duty.Axeman, 2.5f, -2.6f), new Place(Duty.Rider, 1.6f, -12), new Place(Duty.Torch, 5.4f, 9.4f),
             new Place(Duty.Shield, 0.2f, -4.6f), new Place(Duty.Outer, -10.5f, 0.6f), new Place(Duty.Archer, -3.4f, 7.4f), new Place(Duty.Axeman, 2.2f, 12.6f), new Place(Duty.Scout, -5.2f, 20)
         };
-        public static Place[] Usual() => Usual(Unlocks.FreeSlots);
-        public static Place[] Usual(int men) => Best(marshals, men);
-        /// The first so many of a plan.
-        public static Place[] Best(Place[] plan, int men) { var some = new Place[Mathf.Clamp(men, 1, plan.Length)]; Array.Copy(plan, some, some.Length); return some; }
 
-        /// Cuts a plan to what is allowed: who does not serve the king yet, and whoever is one too many. Those furthest from the carriage go first.
+        /// The fifteen who march when nobody has chosen anything.
+        public static Place[] Usual() { var some = new Place[Unlocks.FreeSlots]; Array.Copy(firsts, some, some.Length); return some; }
+        /// So many men, or as many as there are, of those who serve now.
+        public static Place[] Usual(int men)
+        {
+            for (int i = 0; i < Kinds; i++) if ((Duty)i != Duty.Outer && (Duty)i != Duty.Torch && Unlocks.Open((Duty)i)) return Served(marshals, men);
+            return Served(firsts, men);
+        }
+
+        /// So many men may serve at the same time, of the kinds that are open.
+        public static int Could { get { int n = 0; for (int i = 0; i < Kinds; i++) if (Unlocks.Open((Duty)i)) n += Most[i]; return n; } }
+
+        /// The first so many of a wished plan. In the place of whoever does not serve the king yet stands an outer guard, or a torchbearer where a light is of use.
+        public static Place[] Served(IList<Place> wish, int men)
+        {
+            var plan = new List<Place>();
+            int[] has = new int[Kinds], comes = new int[Kinds]; // comes: who is still to be named, and needs his place in his own kind
+            for (int i = 0; i < wish.Count && i < men; i++) comes[(int)wish[i].duty]++;
+            foreach (var one in wish)
+            {
+                if (plan.Count >= men) break;
+                int kind = (int)one.duty;
+                comes[kind]--;
+                if (!Unlocks.Open(one.duty) || has[kind] >= Most[kind])
+                {
+                    int guard = (int)Duty.Outer, torch = (int)Duty.Torch;
+                    bool mayGuard = has[guard] + Mathf.Max(0, comes[guard]) < Most[guard], mayTorch = has[torch] + Mathf.Max(0, comes[torch]) < Most[torch], lights = one.duty == Duty.Scout || one.duty == Duty.Banner || one.duty == Duty.Monk;
+                    if (!mayGuard && !mayTorch) continue;
+                    kind = mayTorch && (lights || !mayGuard) ? torch : guard;
+                }
+                has[kind]++;
+                plan.Add(new Place((Duty)kind, one.right, one.ahead));
+            }
+            // Never without a light, and never fewer than the king asks for.
+            if (has[(int)Duty.Torch] == 0 && plan.Count > 0) { int i = plan.FindIndex(p => p.duty == Duty.Outer); if (i < 0) i = plan.Count - 1; plan[i] = new Place(Duty.Torch, plan[i].right, plan[i].ahead); }
+            foreach (var one in firsts)
+            {
+                if (plan.Count >= Fewest) break;
+                if (Count(plan, one.duty) < Most[(int)one.duty] && !plan.Exists(p => (p.At - one.At).sqrMagnitude < 2)) plan.Add(one);
+            }
+            return plan.ToArray();
+        }
+
+        /// Cuts a plan to what is allowed. Of those who are too many the furthest from the carriage go first.
         static Place[] Cut(Place[] plan)
         {
-            var men = new List<Place>(plan);
-            men.RemoveAll(p => !Unlocks.Open(p.duty));
-            for (int i = 0; i < Kinds; i++) while (Count(men, (Duty)i) > Most[i]) Drop(men, (Duty)i);
+            var men = new List<Place>(Served(plan, plan.Length));
             while (men.Count > Slots && Drop(men, null)) { }
             return men.ToArray();
         }
@@ -152,10 +198,11 @@ namespace ProtectTheKing
             return words.ToString();
         }
 
-        /// Null if the words are no plan. One with too many men, from the time when nineteen marched, is cut to what is allowed.
+        /// Null if the words are no plan. An older one with too many men, or with some who do not serve now, is brought to what is allowed.
         public static Place[] Read(string words)
         {
             var men = words.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            if (men.Length == 0) return null;
             var plan = new Place[men.Length];
             for (int i = 0; i < men.Length; i++)
             {

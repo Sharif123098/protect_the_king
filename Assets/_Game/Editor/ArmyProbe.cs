@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -55,11 +56,12 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// A picture with everything written on it, also in a Unity without a window: what lies over the screen is hung before the camera for a moment.
-        static string Written(string name)
+        static string Written(string name, int w, int h)
         {
-            const int w = 1280, h = 720;
             var eye = Camera.main;
-            var target = new RenderTexture(w, h, 24);
+            bool shaped = eye.targetTexture != null; // see "shape"
+            var target = shaped ? eye.targetTexture : new RenderTexture(w, h, 24);
+            if (shaped) { w = target.width; h = target.height; }
             var hung = new System.Collections.Generic.List<Canvas>();
             var before = eye.targetTexture;
             int mask = eye.cullingMask;
@@ -74,6 +76,10 @@ namespace ProtectTheKing.EditorTools
                 hung.Add(canvas);
                 if (canvas.TryGetComponent<UnityEngine.UI.CanvasScaler>(out var scaler)) { scaler.enabled = false; scaler.enabled = true; }
             }
+            var menu = Object.FindFirstObjectByType<MenuScreen>();
+            if (menu != null) { menu.Again(); if (menu.Designer.Open) menu.Designer.Hang(); }
+            Canvas.ForceUpdateCanvases();
+            foreach (var text in Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude)) { text.cachedTextGenerator.Invalidate(); text.SetAllDirty(); } // sharp for this size
             Canvas.ForceUpdateCanvases();
             eye.Render();
             RenderTexture.active = target;
@@ -84,15 +90,37 @@ namespace ProtectTheKing.EditorTools
             foreach (var canvas in hung) { canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.worldCamera = null; }
             eye.targetTexture = before;
             eye.cullingMask = mask;
+            if (menu != null) menu.Again();
             Object.Destroy(picture);
-            Object.Destroy(target);
+            if (!shaped) Object.Destroy(target);
             return hung.Count + " layers";
         }
 
         internal static string Do(string what)
         {
-            if (what.StartsWith("ui,")) return Written(what.Substring(3));
-            if (what == "offline" || what == "online") { Films.Missing = what == "offline"; return what; }
+            var word = what.Split(',');
+            float F(int i) => float.Parse(word[i], System.Globalization.CultureInfo.InvariantCulture);
+            if (word[0] == "ui") return Written(word[1], word.Length > 2 ? int.Parse(word[2]) : 2400, word.Length > 3 ? int.Parse(word[3]) : 1080); // the shape of a phone
+            if (word[0] == "shape") { Camera.main.targetTexture = new RenderTexture(int.Parse(word[1]), int.Parse(word[2]), 24); return "seen as on a screen of that shape"; }
+            if (what == "offline" || what == "empty" || what == "failed" || what == "slow" || what == "online") { Films.Fake = what == "online" ? "" : what; return what + ", the film is " + Films.State; }
+            if (what == "films") return Films.State + ", " + Films.Trouble + ", asking " + Films.Asking;
+            if (what == "closefilm" || what == "breakfilm") return TestFilm.Finish(what == "closefilm") ? (what == "closefilm" ? "film watched and closed: reward" : "film closed too early: no reward") : "no film is running, the state is " + Films.State; // closefilm: with the reward
+            if (what == "men") return Guard.All.Count + " men: " + string.Join(", ", Guard.All.GroupBy(g => g.Duty).Select(g => g.Key + " " + g.Count()));
+            if (word[0] == "ask") { Films.Ask("Bring the king back to life", earned => Debug.Log("PTK asked for a film: " + earned)); return "asked"; } // as the end of a journey does
+            var designer = Object.FindFirstObjectByType<ArmyDesigner>();
+            if (designer != null && word[0] == "hand") // hand man,Outer   hand at,0.5,0.5   hand two,0.4,0.5,0.6,0.5   hand by,0.1,0   hand up   hand off
+            {
+                var tips = ArmyDesigner.Tips ??= new System.Collections.Generic.List<Vector2>();
+                var size = new Vector2(Camera.main.pixelWidth, Camera.main.pixelHeight);
+                if (word[1] == "off") { ArmyDesigner.Tips = null; return "hands off"; }
+                if (word[1] == "by") { for (int i = 0; i < tips.Count; i++) tips[i] += new Vector2(F(2), F(3)) * size; return designer.Told; }
+                tips.Clear();
+                if (word[1] == "man") tips.Add(designer.Badge((Duty)System.Enum.Parse(typeof(Duty), word[2])));
+                if (word[1] == "at" || word[1] == "two") tips.Add(new Vector2(F(2), F(3)) * size);
+                if (word[1] == "two") tips.Add(new Vector2(F(4), F(5)) * size);
+                return designer.Told;
+            }
+            if (designer != null && word[0] == "roll") { designer.Roll(F(1)); return "rolled"; }
             if (what == "hurt") // half of them, and the commander
             {
                 int n = 0;
@@ -111,6 +139,33 @@ namespace ProtectTheKing.EditorTools
             return Guard.Deeds + "; " + Wonders.Told + "; hurt:" + lives;
         }
 
+        /// Old, broken and strange plans have to become good ones, with little and with everything unlocked.
+        [BridgeCommand("armyplans")]
+        public static string Plans()
+        {
+            PutAside();
+            var told = new System.Text.StringBuilder();
+            string old19 = "0,-2.0,1.1;0,2.0,0.6;0,0.2,-4.6;4,0.4,8.2;2,-1.3,10.2;2,1.4,-5.0;1,-8.5,7.0;1,9.0,4.0;1,-7.5,-6.0;1,8.0,-8.0;3,-2.0,26.0;3,2.6,21.0;5,-1.6,-7.0;5,2.4,-8.0;6,2.3,4.0;6,-2.3,4.6;7,-2.4,-2.2;7,2.5,-2.6;8,-1.8,16.0;",
+                noTorch = "0,-2,1;0,2,1;0,2,3;0,-2,3;5,1,-7;5,3,-7;5,-3,-7;6,3,9;6,-3,9;7,5,5;7,-5,5;", few = "9,3,3;10,1,9;";
+            string far = "";
+            for (int i = 0; i < 25; i++) far += "1," + (i * 9 - 100) + "," + (i * 31 - 300) + ";";
+            foreach (bool all in new[] { false, true })
+            {
+                PlayerPrefs.SetInt(keys[0], all ? 10 : 0);
+                PlayerPrefs.SetInt(keys[1], all ? ~0 : 0);
+                Unlocks.Again();
+                foreach (var (name, words) in new[] { ("nineteen", old19), ("no torch", noTorch), ("few", few), ("far", far), ("nothing", ""), ("rubbish", "a,b;c") })
+                {
+                    var plan = ArmyPlan.Read(words);
+                    told.Append(all ? "all " : "first ").Append(name).Append(": ").Append(plan == null ? "none, so the usual one" : plan.Length + " men, " + (ArmyPlan.Fault(plan) ?? "good") + ", torches " + ArmyPlan.Count(plan, Duty.Torch) + ", outer " + ArmyPlan.Count(plan, Duty.Outer)).Append('\n');
+                }
+                foreach (int men in new[] { 10, 15, 18, 25 }) { var plan = ArmyPlan.Usual(men); told.Append("usual ").Append(men).Append(": ").Append(plan.Length).Append(", ").Append(ArmyPlan.Fault(plan) ?? "good").Append('\n'); }
+                told.Append("could ").Append(ArmyPlan.Could).Append(", one more place helps: ").Append(Unlocks.SlotHelps).Append('\n');
+            }
+            Back();
+            return told.ToString();
+        }
+
         /// Twenty-five men with all six new kinds.
         [BridgeCommand("armyall")]
         public static string All()
@@ -127,7 +182,7 @@ namespace ProtectTheKing.EditorTools
             for (int i = plan.Length - 1; i >= 0 && next < wish.Length; i--)
             {
                 var duty = plan[i].duty;
-                if ((int)duty >= ArmyPlan.FreeKinds || count[(int)duty] <= Mathf.Max(1, ArmyPlan.Least[(int)duty]) || duty == Duty.Rider) continue;
+                if ((int)duty >= ArmyPlan.FirstMore || count[(int)duty] <= Mathf.Max(1, ArmyPlan.Least[(int)duty]) || duty == Duty.Rider) continue;
                 count[(int)duty]--;
                 plan[i].duty = wish[next++];
             }

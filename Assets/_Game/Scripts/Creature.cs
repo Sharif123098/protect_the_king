@@ -95,6 +95,7 @@ namespace ProtectTheKing
             body = GetComponent<CreatureBody>();
             Threat = GetComponent<Threat>();
             walker = GetComponent<Walker>();
+            nest = transform.parent;
             Threat.Struck += OnStruck;
             Threat.Staggered += OnStaggered;
             Threat.Fell += OnFell;
@@ -111,6 +112,7 @@ namespace ProtectTheKing
         public void Lurk(Vector3 place, Vector3 way, Band with, Hiding where = Hiding.Usual, Ambushes.Lair at = null)
         {
             Meet();
+            Unstage();
             if (Volley.Instance != null) Volley.Instance.Drop(transform);
             gameObject.SetActive(false);
             Threat.Hidden = true;
@@ -118,7 +120,8 @@ namespace ProtectTheKing
             home = at;
             refuge = null;
             grudge = null;
-            bound = raids = false;
+            raids = false;
+            Forget();
             wary = downUntil = 0;
             slide = Vector3.zero;
             way = Walker.Flat(way);
@@ -165,6 +168,7 @@ namespace ProtectTheKing
         public void Sleep()
         {
             State = CreatureState.Asleep;
+            Unstage();
             gameObject.SetActive(false);
         }
 
@@ -172,6 +176,8 @@ namespace ProtectTheKing
         public void Flee()
         {
             if (!Lives || State == CreatureState.Fleeing) return;
+            if (stage != Stage.None) { Halt(); return; }
+            LetWheel();
             if (IsChampion && !Journey.Over) { throne = Position; Await(false); return; } // it does not run, it waits for the next chance
             Threat.Open = Kind != Kind.Wraith;
             if (Kind == Kind.Zombie) { Crumble(); return; }
@@ -191,9 +197,11 @@ namespace ProtectTheKing
             pain += loss;
             wary = 1;
             if (hit.mine && grudge == null && Commander.Instance != null) grudge = Commander.Instance.GetComponent<Life>();
-            Reveal();
+            Resent(from);
+            if (stage == Stage.None) Reveal();
             React(loss);
             Cry(wounds);
+            if (stage != Stage.None) { if (Shaken(loss)) return; Reveal(); }
             if (State == CreatureState.Attacking && Time.time >= downUntil) Suffer(from);
         }
 
@@ -220,6 +228,7 @@ namespace ProtectTheKing
             Letgo();
             State = CreatureState.Dead;
             Threat.Hidden = false;
+            Cease();
             Death(silent);
             riseAt = !maimed && Rises() ? Time.time + body.Length(CreatureMove.Die) + Random.Range(1.5f, 5f) : 0;
             if (band != null && riseAt == 0) { band.lost++; band.sprung |= !silent; }
@@ -236,10 +245,12 @@ namespace ProtectTheKing
         void Update()
         {
             float now = Time.time;
-            if (State == CreatureState.Dead) { if (slide != Vector3.zero || spun != 0) Slide(Time.deltaTime); Perish(now); return; }
+            if (State == CreatureState.Dead) { if (stage != Stage.None) Stunt(now, Time.deltaTime); else if (slide != Vector3.zero || spun != 0) Slide(Time.deltaTime); Perish(now); return; }
             if (landsAt > 0) Swinging(now);
             if (Holder == this) Holding(now);
+            if (stage != Stage.None) Stunt(now, Time.deltaTime);
             if (walker == null) Glide(Time.deltaTime);
+            if (State == CreatureState.Attacking || stage == Stage.March) KeepOff(Time.deltaTime);
             if (now < nextThink) return;
             nextThink = now + Beat;
             Think(now);
@@ -259,6 +270,7 @@ namespace ProtectTheKing
         {
             var king = King.Instance;
             if (king == null) { Sleep(); return; }
+            Spread();
             float away = Walker.Flat(king.Position - Position).magnitude;
             bool dwells = home != null && State == CreatureState.Hidden;
             if (IsChampion && State != CreatureState.Fleeing)
@@ -274,6 +286,8 @@ namespace ProtectTheKing
             }
             if (Journey.Over) Flee();
             if (State == CreatureState.Fleeing) { Run(king, away, now); return; }
+            if (stage != Stage.None) { if (!Journey.Over) Perform(king, now); return; }
+            if (gripsWheel && Cart.Gap(Position) > 2.6f) LetWheel();
             if (act == Act.Peek)
             {
                 if (now < actUntil && Life.Nearest(Position, 4.5f) == null) return;
@@ -357,12 +371,13 @@ namespace ProtectTheKing
 
         // ---- Whom it hunts
 
-        /// The king when he is open, otherwise who is near, alone, weak or has his back turned.
+        /// Whom it came for. When it cannot get at him: the king when he is open, otherwise who is near, alone, weak or has his back turned.
         Life Choose(King king)
         {
             Life best = null;
             float most = float.MinValue;
-            if (bound && king.GetComponent<Life>() is Life crowned && crowned.Standing && (crowned != shunned || Time.time > shunUntil)) return crowned;
+            var wanted = Wanted(king);
+            if (wanted != null) return wanted;
             foreach (var life in Life.All)
             {
                 if (!life.Standing || (life == shunned && Time.time < shunUntil)) continue;
@@ -406,12 +421,13 @@ namespace ProtectTheKing
         static bool Aboard(Life who) => who.Who == Who.Commander && Cart.Instance != null && Cart.Instance.Seated;
 
         /// How far it still is to somebody. Who sits in the carriage is as near as its wall.
-        float Gap(Life who, float away) => Walled(who) ? Cart.Gap(Position) + 0.9f : Aboard(who) ? Mathf.Max(Cart.Gap(Position) + 0.6f, away - 1.7f) : away;
+        float Gap(Life who, float away) => Harries(who) ? Walker.Flat(Cart.Instance.Flank(seed % 1 < 0.5f ? 1 : -1) - Position).magnitude + 0.9f : Walled(who) ? Cart.Gap(Position) + 0.9f : Aboard(who) ? Mathf.Max(Cart.Gap(Position) + 0.6f, away - 1.7f) : away;
 
         /// Where to stand to strike him: before him, or at the wall of the carriage.
         Vector3 Before(Life who, Vector3 to, float away, float keep)
         {
             Vector3 way = to / Mathf.Max(away, 0.1f);
+            if (Harries(who)) return Cart.Instance.Flank(seed % 1 < 0.5f ? 1 : -1);
             return Walled(who) || Aboard(who) ? Cart.Outside(who.Position - way * 1.3f, 0.75f) : who.Position - way * keep;
         }
 
@@ -434,7 +450,7 @@ namespace ProtectTheKing
             return false;
         }
 
-        /// They take turns: never more than two at once on one victim, and never in the same moment.
+        /// They take turns: never more than two at once on one victim, three round the carriage, and never in the same moment.
         bool MayStrike()
         {
             int busy = 0;
@@ -444,7 +460,7 @@ namespace ProtectTheKing
                 if (Time.time - other.struckAt < 0.45f) return false;
                 if (other.landsAt > 0) busy++;
             }
-            return busy < 2;
+            return busy < (Walled(prey) ? 3 : 2);
         }
 
         // ---- The ground
@@ -463,7 +479,7 @@ namespace ProtectTheKing
         /// Never gets to its victim: leaves him alone for a while, and gives up altogether after some tries.
         void Doubt(float now)
         {
-            if (!Blocked(now)) return;
+            if (!Blocked(now) || bound && prey == quarry && stuck < 3) return; // who came for the king does not give up at the first shield
             shunned = prey;
             shunUntil = now + 8;
             prey = null;

@@ -14,7 +14,10 @@ namespace ProtectTheKing
         Vector3 goal, spot, rest, facing; // asked for, its place on the walkable ground, where he came to stand
         float pace = 3, near = 0.4f, still, retryAt, landAt;
         bool going, sent, cut; // cut: the way ended before the goal
-        Vector3 drift, drifting;
+        Vector3 drift, drifting, seen;
+
+        /// How he is being pushed aside just now, for tests.
+        internal Vector3 Pushed => drifting;
 
         bool Ready => agent.enabled && agent.isOnNavMesh;
         bool AtEnd => sent && !agent.pathPending && agent.remainingDistance <= near + 0.1f;
@@ -125,6 +128,8 @@ namespace ProtectTheKing
 
             Vector3 velocity = agent.velocity;
             float speed = velocity.magnitude;
+            // What one sees of him: his real way with every little push, but smoothed as a body of some weight does it.
+            seen = Vector3.Lerp(seen, Flat(velocity + drifting), 1 - Mathf.Exp(-Mathf.Clamp(acceleration * 0.9f, 4, 11) * Time.deltaTime));
             if (going && !agent.pathPending)
             {
                 still = speed < 0.2f ? still + Time.deltaTime : 0;
@@ -133,11 +138,11 @@ namespace ProtectTheKing
                 else if (still > 3) Send();
             }
 
-            Vector3 look = Flat(velocity);
+            Vector3 look = seen;
             if (look.sqrMagnitude < 0.12f || (Strafes && speed < 3.4f && facing != Vector3.zero)) look = facing;
             if (look.sqrMagnitude > 0.0001f)
-                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 1 - Mathf.Exp(-turning * Time.deltaTime));
-            if (figure != null) figure.SetSpeed(speed);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 1 - Mathf.Exp(-turning * Time.deltaTime)), turning * turning * 10 * Time.deltaTime); // nobody whirls round
+            if (figure != null) figure.SetSpeed(seen.magnitude);
         }
 
         void Send()

@@ -7,7 +7,8 @@ namespace ProtectTheKing
     /// Small things with which the commander can lend a hand in the evening. Somebody waves and asks when he comes near; nobody is offended when he walks on. Each evening others, in another order.
     public sealed partial class CastleLife
     {
-        enum Job { Sack, Hen, Iron, Recruits, Lamps, Child, Wood, Horse, Noise, Letter, Soup, Water, Watch, Stone, Tale }
+        enum Job { Sack, Hen, Iron, Recruits, Lamps, Child, Wood, Horse, Noise, Letter, Soup, Water, Watch, Stone, Tale,
+            Bell, Candles, Grave, Dress, Vein, Rails, Wrestle, Dice, Shoot, Wall, Fish, Net, Boat, Catch, Dance, Flour, Broth } // from Bell on: at the ends of the roads, see PlaceChores
         const int Jobs = 15, OpenAtOnce = 3;
 
         sealed class Offer { public Job job; public Townsman who; public string asks; public float callAt; public bool greeted; }
@@ -17,7 +18,6 @@ namespace ProtectTheKing
         IEnumerator<bool> chore; // what he does now; ends with true when it is done
         Offer mine;
         float offerAt, aimAt, choreUntil, held;
-        GameObject load;
         Animal caught;
         int helped;
 
@@ -25,25 +25,32 @@ namespace ProtectTheKing
         {
             DropChore();
             offers.Clear();
-            if (bag.Count < 5) for (int i = 0; i < Jobs; i++) if (!bag.Contains((Job)i)) bag.Insert(Random.Range(0, bag.Count + 1), (Job)i);
-            offerAt = Time.time + Random.Range(6f, 14f);
+            if (away) { if (here != null) BagFor(here.Goal); }
+            else
+            {
+                bag.RemoveAll(job => job >= Job.Bell);
+                if (bag.Count < 5) for (int i = 0; i < Jobs; i++) if (!bag.Contains((Job)i)) bag.Insert(Random.Range(0, bag.Count + 1), (Job)i);
+            }
+            offerAt = Time.time + (away ? 2 : Random.Range(6f, 14f));
+            shared.Clear();
             helped = 0;
         }
 
         void Chores(float now)
         {
             if (works) Work(now);
-            if (Campaign.Phase != Phase.Castle) { if (chore != null) DropChore(); return; }
+            if (Campaign.Phase != Phase.Castle && !away) { if (chore != null) DropChore(); return; }
             if (chore != null)
             {
-                Load();
-                if (now > choreUntil) { AdventureScreen.Aim(""); Speech.Say(mine.who.Title, mine.who.Position + Vector3.up * 1.6f, "Never mind, Captain. I have asked somebody else.", 0.4f); DropChore(); return; }
+                Dangle();
+                if (now > choreUntil) { AdventureScreen.Aim(""); if (mine != null) Say("Never mind, Captain. I have asked somebody else.", 0.4f); DropChore(); return; }
+                if (Guard.Alarmed && (away || joined)) { if (Burden.Now == null && caught == null && Sword.Instance != null && !Sword.Instance.Drawn && Arsenal.Instance?.Weapon == Weapon.Sword) Sword.Instance.Drawn = true; choreUntil += Time.deltaTime; return; } // first the sword
                 bool goes = chore.MoveNext();
                 if (chore != null && (!goes || chore.Current)) Thank(goes);
                 return;
             }
             if (Raided || Story.Plays) return;
-            if (now > offerAt && offers.Count < OpenAtOnce) { offerAt = now + Random.Range(10f, 35f); Invent(now); }
+            if (now > offerAt && offers.Count < OpenAtOnce) { offerAt = now + (away ? Random.Range(2f, 6f) : Random.Range(10f, 35f)); Invent(now); }
             for (int i = offers.Count - 1; i >= 0; i--) Call(offers[i], now);
         }
 
@@ -57,12 +64,15 @@ namespace ProtectTheKing
             Townsman who = null;
             foreach (string name in names)
             {
-                foreach (var one in Townsman.All) if (one.InCastle && one.Title == name && !one.Acting && !offers.Exists(o => o.who == one)) who = one;
+                foreach (var one in Townsman.All) if (Belongs(one) && one.Title == name && (!one.Acting || ring.Exists(d => d.who == one)) && !offers.Exists(o => o.who == one)) who = one;
                 if (who != null) break;
             }
-            if (who == null || !Possible(job)) { bag.Add(job); offerAt = now + 2; return; }
+            if (who == null || !away && !Possible(job)) { bag.Add(job); offerAt = now + 2; return; }
             offers.Add(new Offer { job = job, who = who, asks = asks });
         }
+
+        /// One of those who live here: in the castle, or where the king has done his errand.
+        bool Belongs(Townsman one) => away ? !one.InCastle && (one.Position - King.Instance.Position).sqrMagnitude < 90 * 90 : one.InCastle;
 
         static bool Possible(Job job)
         {
@@ -87,6 +97,7 @@ namespace ProtectTheKing
         /// Who asks, and how.
         static (string[], string) Asked(Job job)
         {
+            if (job >= Job.Bell) return (Instance.AskersAbroad(job), AsksAbroad(job));
             switch (job)
             {
                 case Job.Sack: return (new[] { "Baker", "Cook" }, Any("The flour stands beside the baggage, and my back does not. Would you, Captain?", "No flour, no bread, no soldiers. It is over there with the chests."));
@@ -113,7 +124,8 @@ namespace ProtectTheKing
         void Call(Offer offer, float now)
         {
             var who = offer.who;
-            if (who == null || who.Acting) { offers.Remove(offer); return; }
+            if (who == null) { offers.Remove(offer); return; }
+            if (who.Acting) return;
             if (!who.isActiveAndEnabled) return;
             Vector3 to = Walker.Flat(player.position - who.Position);
             float away = to.magnitude;
@@ -131,16 +143,18 @@ namespace ProtectTheKing
             if (!Prompts.Offer(Tell(Words(offer.job)), -1, 1.5f) || !Controls.Down(Act.Use)) return;
             offers.Remove(offer);
             mine = offer;
+            joined = false;
             held = 0;
             aimAt = 0;
-            choreUntil = now + 170;
+            choreUntil = now + (this.away ? 130 : 170);
+            skill = 0.7f;
             who.Acting = true;
             who.Face(to);
             who.Play(Gesture.Nod);
             chore = Do(offer);
         }
 
-        static readonly string[] asked = { "fetch the flour", "catch the hen", "hold the iron", "show the recruits a blow", "light the lamps again", "look for the child", "chop the wood", "calm the horse", "see what is there", "take the letter", "taste the soup", "fetch water", "take over the watch", "fetch a stone", "tell them a story" };
+        static readonly string[] asked = { "fetch the flour", "catch the hen", "hold the iron", "show the recruits a blow", "light the lamps again", "look for the child", "chop the wood", "calm the horse", "see what is there", "take the letter", "taste the soup", "fetch water", "take over the watch", "fetch a stone", "tell them a story", "ring the bell", "light the candles", "fill the grave", "bind the wound", "swing the pick", "push the ore cart", "try his arm", "play dice", "shoot at the straw men", "carry the stones", "take the rod", "haul the net", "nail the boat", "carry the fish", "dance", "carry the flour", "fetch the water" };
         static string Words(Job job) => asked[(int)job];
 
         static readonly Dictionary<string, string> told = new Dictionary<string, string>();
@@ -158,10 +172,28 @@ namespace ProtectTheKing
             var one = mine;
             float now = Time.time;
             bool good = chore != null && chore.Current;
+            bool his = joined;
+            var deed = King.Instance != null ? King.Instance.Busy : Activity.None;
             DropChore();
             AdventureScreen.Aim("");
-            if (!good || one == null) return;
+            if (!good) return;
+            if (his)
+            {
+                if (!shared.Add((int)deed)) return; // once a night
+                Score.Win(10 + Mathf.RoundToInt(10 * skill), "At the king's side");
+                Renown.Earn(4, "At the king's side");
+                return;
+            }
+            if (one == null) return;
             helped++;
+            if (one.job >= Job.Bell)
+            {
+                Score.Win(8 + Mathf.RoundToInt(16 * skill), skill > 0.9f ? "A master hand" : "A helping hand");
+                Renown.Earn(skill > 0.9f ? 5 : 3, skill > 0.9f ? "A master hand" : "A helping hand");
+                offerAt = now + Random.Range(3f, 8f);
+                remindAt = now + 6;
+                return;
+            }
             Score.Win(6 + Random.Range(0, 5) + Mathf.Min(6, helped * 2), "A helping hand");
             Renown.Earn(3, "A helping hand");
             offerAt = now + Random.Range(15f, 40f);
@@ -176,38 +208,23 @@ namespace ProtectTheKing
             if (mine != null && mine.who != null) mine.who.Acting = false;
             if (lost != null) { lost.Acting = false; lost = null; }
             if (caught != null) { caught.Carried = false; caught = null; }
-            if (load != null) Destroy(load);
-            load = null;
-            if (chore != null && Sword.Instance != null) Sword.Instance.Drawn = true;
+            ClearToys();
+            if (Burden.Now != null) Burden.Take(Cargo.None);
+            else if (chore != null && Sword.Instance != null) Sword.Instance.Drawn = true;
             chore = null;
             mine = null;
+            joined = false;
         }
 
         // ---- Tools for the jobs
 
-        /// Something in his arms, before the eye.
-        void Carry(Held what)
-        {
-            if (load != null) Destroy(load);
-            load = null;
-            if (Sword.Instance != null) Sword.Instance.Drawn = what == Held.None;
-            if (what == Held.None || Ambushes.Eye == null) return;
-            load = new GameObject("Load");
-            load.AddComponent<MeshFilter>().sharedMesh = TownThings.Of(what);
-            var surface = load.AddComponent<MeshRenderer>();
-            surface.sharedMaterial = mine.who.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
-            surface.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Sounds.Play(Noise.Rustle, 0.5f);
-        }
-
-        void Load()
+        /// The hen he has caught hangs before his eye. Everything else is held by Burden.
+        void Dangle()
         {
             var eye = Ambushes.Eye;
-            if (eye == null) return;
-            float t = Time.time, sway = Mathf.Sin(t * 5.5f) * 0.012f;
-            Vector3 at = eye.position + eye.forward * 0.62f - eye.up * (0.42f + sway) + eye.right * 0.06f;
-            if (load != null) load.transform.SetPositionAndRotation(at, Quaternion.Euler(0, eye.eulerAngles.y, 0) * Quaternion.Euler(8, 0, sway * 200));
-            if (caught != null) caught.transform.SetPositionAndRotation(at - eye.up * 0.05f, Quaternion.Euler(0, eye.eulerAngles.y + 70, 0));
+            if (eye == null || caught == null) return;
+            Vector3 at = eye.position + eye.forward * 0.62f - eye.up * (0.46f + Mathf.Sin(Time.time * 5.5f) * 0.012f) + eye.right * 0.06f;
+            caught.transform.SetPositionAndRotation(at, Quaternion.Euler(0, eye.eulerAngles.y + 70, 0));
         }
 
         /// Where he should go now. True when he is there.
@@ -220,18 +237,20 @@ namespace ProtectTheKing
             return there;
         }
 
-        static bool Press(string words) => Prompts.Offer(Tell(words), -1, 2) && Controls.Down(Act.Use);
+        static bool Press(string words) => Prompts.Offer(Tell(words), -1, 2) && (Controls.Down(Act.Use) || Instance.Alone && Time.time > Instance.strikeAt);
+        /// In a test play he does the jobs at the ends of the roads without anybody at the keys.
+        bool Alone => works && (joined || mine != null && mine.job >= Job.Bell);
         /// Holds the button. True when it has been held long enough.
         bool Hold(string words, float seconds)
         {
-            bool on = Prompts.Offer(Tell(words, true), Mathf.Clamp01(held / seconds), 2) && Controls.Held(Act.Use);
+            bool on = Prompts.Offer(Tell(words, true), Mathf.Clamp01(held / seconds), 2) && (Controls.Held(Act.Use) || Alone);
             held = Mathf.Max(0, held + (on ? Time.deltaTime : -Time.deltaTime * 0.5f));
             if (held < seconds) return false;
             held = 0;
             return true;
         }
 
-        void Say(string words, float urgency = 0.7f) => Speech.Say(mine.who.Title, mine.who.Position + Vector3.up * 1.6f, words, urgency);
+        void Say(string words, float urgency = 0.7f) { if (mine == null) KingSays(words); else Speech.Say(mine.who.Title, mine.who.Position + Vector3.up * 1.6f, words, urgency); }
         static Vector3 Spot(Nook nook) => CastleSpots.Instance[CastleSpots.Instance.Nearest(nook, Instance.player.position)].at;
         static Vector3 SpotLook(Nook nook) => CastleSpots.Instance[CastleSpots.Instance.Nearest(nook, Instance.player.position)].look;
         static Threat Straw() { Threat best = null; float least = 150; foreach (var t in Threat.All) if (t.TryGetComponent<TrainingDummy>(out _)) { float d = (t.Position - Instance.player.position).magnitude; if (d < least) { least = d; best = t; } } return best; }
@@ -244,12 +263,12 @@ namespace ProtectTheKing
         IEnumerator<bool> Do(Offer offer)
         {
             var who = offer.who;
-            var spots = CastleSpots.Instance;
+            if (offer.job >= Job.Bell) return DoAbroad(who, offer.job);
             switch (offer.job)
             {
-                case Job.Sack: return Bring(Held.Sack, Spot(Nook.Load), "pick up the flour", "The flour stands beside the baggage", Spot(Nook.Kitchen), "put it down", "Bring it to the kitchen", Any("Flour! Real flour. Tomorrow there is bread with a crust.", "You carry like a baker, Captain. That is praise."));
-                case Job.Water: return Bring(Held.Bucket, Spot(Nook.Well), "fill the bucket", "To the well", Spot(Nook.Forge), "empty the bucket", "Bring the water to the smithy", Any("Hear it hiss! That is a good sound.", "Half of it is on your boots, but half is enough."));
-                case Job.Stone: return Bring(Held.Crate, Spot(Nook.Load), "take the stones", "The stones lie beside the baggage", Spot(Nook.Mend), "set them down", "To the gap in the wall", Any("That one fits as if it had been waiting for it.", "Another hand's breadth higher. They will have to jump now."));
+                case Job.Sack: return Bring(Cargo.Sack, Spot(Nook.Load), "pick up the flour", "The flour stands beside the baggage", Spot(Nook.Kitchen), "put it down", "Bring it to the kitchen", Any("Flour! Real flour. Tomorrow there is bread with a crust.", "You carry like a baker, Captain. That is praise."));
+                case Job.Water: return Bring(Cargo.Bucket, Spot(Nook.Well), "fill the bucket", "To the well", Spot(Nook.Forge), "empty the bucket", "Bring the water to the smithy", Any("Hear it hiss! That is a good sound.", "Half of it is on your boots, but half is enough."));
+                case Job.Stone: return Bring(Cargo.Stones, Spot(Nook.Load), "take the stones", "The stones lie beside the baggage", Spot(Nook.Mend), "set them down", "To the gap in the wall", Any("That one fits as if it had been waiting for it.", "Another hand's breadth higher. They will have to jump now."));
                 case Job.Letter: return Letter(who);
                 case Job.Hen: return Hen(who);
                 case Job.Iron: return Iron(who);
@@ -265,18 +284,18 @@ namespace ProtectTheKing
             }
         }
 
-        IEnumerator<bool> Bring(Held what, Vector3 from, string take, string first, Vector3 to, string give, string second, string thanks)
+        IEnumerator<bool> Bring(Cargo what, Vector3 from, string take, string first, Vector3 to, string give, string second, string thanks)
         {
             Vector3 place = mine.who.Position;
             while (!There(from, first) || !Press(take)) yield return false;
-            Carry(what);
+            Burden.Take(what);
             aimAt = 0;
             mine.who.GoTo(to + Walker.Flat(place - to).normalized * 1.6f, 1.6f); // he comes along and waits there
             while (!There(to, second) || !Press(give)) yield return false;
-            Carry(Held.None);
-            Sounds.Play(what == Held.Bucket ? Noise.Release : Noise.WoodHit, to, 0.7f);
+            Burden.Take(Cargo.None);
+            Sounds.Play(what == Cargo.Bucket ? Noise.Release : Noise.WoodHit, to, 0.7f);
             mine.who.Face(player.position - mine.who.Position);
-            mine.who.Play(what == Held.Sack ? Gesture.Clap : Gesture.Nod);
+            mine.who.Play(what == Cargo.Sack ? Gesture.Clap : Gesture.Nod);
             Say(thanks);
             yield return true;
         }
@@ -288,11 +307,13 @@ namespace ProtectTheKing
             foreach (var one in Townsman.All) if (one.InCastle && one != from && !one.Child && !one.Acting && one.Title != "Rider" && (one.Position - from.Position).sqrMagnitude > 400 && Random.Range(0, ++many) == 0) to = one;
             if (to == null) yield break;
             from.Play(Gesture.Give);
+            Burden.Take(Cargo.Letter);
             Say("It is for the " + to.Title.ToLower() + ".");
             string name = "Bring the letter to the " + to.Title.ToLower();
             while (!There(to.Position, name, 3) || !Press("hand over the letter")) yield return false;
             to.Face(player.position - to.Position);
             to.Play(Gesture.Take);
+            Burden.Take(Cargo.None);
             Sounds.Play(Noise.Rustle, to.Position + Vector3.up, 0.5f);
             Speech.Say(to.Title, to.Position + Vector3.up * 1.6f, Any("From him? After all these years... Thank you, Captain.", "Ah. So it is true. No, no answer. Not yet.", "He writes that I should buy candles. For this he sends the captain!", "It is a poem. A bad one. Do not tell anybody.", "My sister is alive! She is alive, Captain!"), 0.8f);
             float until = Time.time + 2;
@@ -344,6 +365,7 @@ namespace ProtectTheKing
             while (!There(place, "Hold the iron on the anvil", 2)) yield return false;
             smith.Face(anvil - smith.Position);
             smith.Hold(Held.Hammer);
+            Burden.Take(Cargo.Tongs);
             int blows = 0;
             float next = 0;
             bool told = false;
@@ -467,26 +489,7 @@ namespace ProtectTheKing
         {
             Vector3 place = Spot(Nook.Wood), block = SpotLook(Nook.Wood);
             who.GoTo(place + Vector3.Cross(Vector3.up, Walker.Flat(place - block).normalized) * 1.6f, 1.4f);
-            int logs = 6;
-            float next = 0;
-            while (logs > 0)
-            {
-                bool there = There(place, "Split the wood, {0} logs", 2.4f, logs);
-                if (there && Time.time > next && Press("strike")) 
-                {
-                    next = Time.time + 0.85f;
-                    if (Sword.Instance != null) Sword.Instance.Kick(new Vector3(3, 0, 0));
-                    bool clean = Random.value < 0.75f;
-                    Sounds.Play(Noise.WoodHit, block + Vector3.up * 0.6f, clean ? 1.2f : 0.7f);
-                    if (clean) { logs--; aimAt = 0; Sounds.Play(Noise.TwigSnap, block + Vector3.up * 0.5f, 0.8f); }
-                    else Say(Any("It is stuck. Again!", "That one has a knot. Hit it harder!"), 0.5f);
-                    if (who.Arrived) who.Face(block - who.Position);
-                }
-                yield return false;
-            }
-            who.Play(Gesture.Clap);
-            Say(Any("Clean as cheese! I believe the stories now.", "Six logs. And your thumbs are all there. Well done."));
-            yield return true;
+            return Blows(who, new PlaceSpots.Spot { at = place, look = block + Vector3.up * 0.6f }, Cargo.Axe, 6, 1.3f, "Split the wood, {0} logs", "strike when the axe is up", Noise.WoodHit, new[] { "It is stuck. Again!", "That one has a knot. Wait until the axe is up!" }, Any("Clean as cheese! I believe the stories now.", "Six logs. And your thumbs are all there. Well done."));
         }
 
         IEnumerator<bool> Calm(Townsman who)

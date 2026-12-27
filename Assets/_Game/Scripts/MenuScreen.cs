@@ -8,16 +8,16 @@ namespace ProtectTheKing
     [DefaultExecutionOrder(40)] // after the designer has said what he wants to see, before figures and horses move
     public sealed class MenuScreen : MonoBehaviour
     {
-        const float Glide = 2.1f, Aside = 2.5f, Fog = 0.044f, HighFog = 0.004f; // seconds, metres, and how thick the fog is around the carriage and from above
+        const float Glide = 1.7f, Aside = 2.5f, Fog = 0.044f, HighFog = 0.0035f, Sunk = 26; // seconds, metres, how thick the fog is around the carriage and in the designer, and how deep the wood sinks there
 
         /// Where the camera is: turned around a point, so high and so far away.
         struct View
         {
-            public float Turn, Lift, Far, Aside, Wide;
+            public float Turn, Lift, Far, Aside, Down, Wide;
             public Vector3 At;
             public static View Between(in View a, in View b, float k) => new View
             {
-                Turn = Mathf.Lerp(a.Turn, b.Turn, k), Lift = Mathf.Lerp(a.Lift, b.Lift, k), Far = Mathf.Lerp(a.Far, b.Far, k), Aside = Mathf.Lerp(a.Aside, b.Aside, k), Wide = Mathf.Lerp(a.Wide, b.Wide, k), At = Vector3.Lerp(a.At, b.At, k)
+                Turn = Mathf.Lerp(a.Turn, b.Turn, k), Lift = Mathf.Lerp(a.Lift, b.Lift, k), Far = Mathf.Lerp(a.Far, b.Far, k), Aside = Mathf.Lerp(a.Aside, b.Aside, k), Down = Mathf.Lerp(a.Down, b.Down, k), Wide = Mathf.Lerp(a.Wide, b.Wide, k), At = Vector3.Lerp(a.At, b.At, k)
             };
         }
 
@@ -28,6 +28,7 @@ namespace ProtectTheKing
         [SerializeField] MenuMist mist;
         [SerializeField] Material lines;
         [SerializeField] Sprite[] faces;
+        [SerializeField] Transform wood;
 
         ArmyDesigner designer;
         EventSystem events;
@@ -36,14 +37,15 @@ namespace ProtectTheKing
         Sprite shade;
         MenuButton goOn, begin, design, night, sound;
         Text nightWords, speed;
-        float glide, lift, lit = -1, seed;
+        float glide, lift, lit = -1, litFar = -1, seed;
         bool sure;
         int rateBefore;
         Color sky, side, low;
         float moonlight;
+        Quaternion moonStands;
 
-        /// For the builder of the scene. men: the whole pool, kind after kind. faces: a picture of each kind.
-        public void Assign(Camera eye, MenuMan[] men, Figure coachman, Light moon, MenuMist mist, Material lines, Sprite[] faces) { this.faces = faces; this.eye = eye; this.men = men; this.coachman = coachman; this.moon = moon; this.mist = mist; this.lines = lines; }
+        /// For the builder of the scene. men: the whole pool, kind after kind. faces: a picture of each kind. wood: all that stands around the men and would hide them in the designer.
+        public void Assign(Camera eye, MenuMan[] men, Figure coachman, Light moon, MenuMist mist, Material lines, Sprite[] faces, Transform wood) { this.wood = wood; this.faces = faces; this.eye = eye; this.men = men; this.coachman = coachman; this.moon = moon; this.mist = mist; this.lines = lines; }
 
         void Start()
         {
@@ -57,9 +59,11 @@ namespace ProtectTheKing
             seed = Random.value * 40;
             sky = RenderSettings.ambientSkyColor; side = RenderSettings.ambientEquatorColor; low = RenderSettings.ambientGroundColor;
             moonlight = moon.intensity;
+            moonStands = moon.transform.rotation;
             RenderSettings.fogColor = eye.backgroundColor;
             SoundPlayer.Create(eye.transform); // wind and crickets, and the sounds of the world are ready earlier
             events = MenuKit.Events(transform);
+            events.pixelDragThreshold = Mathf.Max(10, Screen.height / 60); // a finger is not still
             designer = gameObject.AddComponent<ArmyDesigner>();
             designer.Setup(eye, men, lines, faces, () => { events.sendNavigationEvents = true; Write(); if (!Controls.Touch) design.Select(); });
             Build();
@@ -93,14 +97,22 @@ namespace ProtectTheKing
 
         // ---- The camera
 
+        /// For pictures of another shape.
+        internal void Again() { lit = -1; Look(0); }
+        internal ArmyDesigner Designer => designer;
+
         void Look(float dt)
         {
             float now = Time.unscaledTime * 0.06f + seed, k = glide * glide * glide * (glide * (glide * 6 - 15) + 10);
             var near = new View { Turn = 44 + 25 * Mathf.Sin(now), Lift = 8.5f + 3 * Mathf.Sin(now * 1.7f + 1), Far = 10.6f + 1.3f * Mathf.Sin(now * 1.3f + 2), Aside = Aside, Wide = 44, At = new Vector3(0, 1.25f, 1.8f) };
             var view = near;
-            if (k > 0) view = View.Between(near, new View { Turn = 180, Lift = 64, Far = designer.Away, Aside = 0, Wide = 58, At = designer.Focus }, k);
+            if (k > 0)
+            {
+                Vector2 aside = designer.Aside;
+                view = View.Between(near, new View { Turn = near.Turn + Mathf.DeltaAngle(near.Turn, designer.Turned + 180), Lift = designer.Tilted, Far = designer.Away, Aside = aside.x, Down = aside.y, Wide = ArmyDesigner.Angle, At = designer.Focus }, k);
+            }
             var turned = Quaternion.Euler(view.Lift, view.Turn + 180, 0);
-            Vector3 at = view.At - turned * new Vector3(view.Aside, 0, view.Far);
+            Vector3 at = view.At - turned * new Vector3(view.Aside, view.Down, view.Far);
             // Whoever stands before the camera is looked over, not through.
             float wants = 0;
             if (k < 0.5f)
@@ -114,16 +126,25 @@ namespace ProtectTheKing
             lift = Mathf.Lerp(lift, wants, dt > 0 ? 1 - Mathf.Exp(-1.6f * dt) : 1);
             at.y += lift;
             eye.transform.SetPositionAndRotation(at, turned);
-            if (lit == k) return;
+            if (at.y < 0.6f) eye.transform.position = new Vector3(at.x, 0.6f, at.z);
+            // In the designer the moon looks over the player's shoulder, so that everybody shows his colours.
+            if (k > 0) moon.transform.rotation = Quaternion.Slerp(moonStands, Quaternion.Euler(42, view.Turn + 180 + 28, 0), k);
+            if (lit == k && Mathf.Abs(litFar - view.Far) < 0.5f) return;
             lit = k;
+            litFar = view.Far;
             eye.fieldOfView = view.Wide;
-            eye.farClipPlane = Mathf.Lerp(70, 110, k);
+            eye.farClipPlane = Mathf.Lerp(70, view.Far + 190, k);
+            eye.nearClipPlane = Mathf.Lerp(0.2f, 1, k);
             // From above the night is a little lighter, so that one sees whom one moves.
-            RenderSettings.fogDensity = Mathf.Lerp(Fog, HighFog, Mathf.Sqrt(k));
-            float bright = 1 + 1.4f * k;
+            RenderSettings.fogDensity = Mathf.Lerp(Fog, Mathf.Min(HighFog, 0.32f / view.Far), Mathf.Sqrt(k));
+            float bright = 1 + 2.4f * k;
             RenderSettings.ambientSkyColor = sky * bright; RenderSettings.ambientEquatorColor = side * bright; RenderSettings.ambientGroundColor = low * bright;
-            moon.intensity = moonlight * (1 + k);
+            moon.intensity = moonlight * (1 + 3.4f * k);
             mist.Strength = 1 - Mathf.Clamp01(k * 1.6f);
+            if (wood == null) return;
+            wood.localPosition = Vector3.down * (Sunk * Mathf.SmoothStep(0, 1, k * 1.5f));
+            bool stands = k < 0.66f;
+            if (wood.gameObject.activeSelf != stands) wood.gameObject.SetActive(stands);
         }
 
         // ---- The entries

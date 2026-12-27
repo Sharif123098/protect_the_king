@@ -19,7 +19,7 @@ namespace ProtectTheKing
         /// He has come to the place he was sent to, not only to a corner of the cart.
         bool There => round == 0 && walker.Arrived;
         /// He has understood that there is danger. Some need longer than others.
-        bool Aware => Alarmed && Time.time >= noticeAt;
+        bool Aware => Alarmed && Time.time >= noticeAt && (sees != null || Walker.Flat(DangerPlace - Position).sqrMagnitude < Earshot * Earshot);
 
         // ---- Where the cart stands, in metres from the king
 
@@ -64,12 +64,15 @@ namespace ProtectTheKing
         void Go(Vector3 place, float speed, float near = 0.4f)
         {
             bool urgent = brisk;
-            speed *= ground;
-            if (!urgent) speed = Mathf.Min(speed * stride, Doing == "Catching up" ? 99 : infront + 0.35f);
-            float from = Mathf.Clamp(gait, 0.4f, Walker.Flat(walker.Velocity).magnitude + 0.8f); // whoever stands begins slowly
-            gait = Mathf.MoveTowards(from, speed, urgent ? 1.6f : speed > from ? 0.3f : 0.45f);
             place = Cart.Outside(place, rides ? 1.1f : 0.65f);
             Vector3 corner = AroundCart(place);
+            bool passes = round != 0 && King.Instance != null && King.Instance.Velocity.sqrMagnitude > 0.2f;
+            if (passes) speed = Mathf.Max(speed, King.Instance.Velocity.magnitude + 1.5f); // whoever wants to get past a rolling carriage steps out, or he never does
+            if (passes != unyielding && insideSince == 0) { unyielding = passes; walker.Yield(!passes); } // the avoidance of the ground would hold him back behind it
+            speed *= ground;
+            if (!urgent) speed = Mathf.Min(speed * stride, passes ? Mathf.Max(infront + 0.35f, King.Instance.Velocity.magnitude + 0.6f) : Doing == "Catching up" ? 99 : infront + 0.35f);
+            float from = Mathf.Clamp(gait, 0.4f, Walker.Flat(walker.Velocity).magnitude + 0.8f); // whoever stands begins slowly
+            gait = Mathf.MoveTowards(from, speed, urgent ? 1.6f : speed > from ? 0.3f : 0.45f);
             walker.GoTo(corner, Mathf.Max(0.5f, gait), round == 0 ? near : 0.3f);
         }
 
@@ -81,7 +84,15 @@ namespace ProtectTheKing
             if (cart == null || king == null || !king.Rides || (Position - cart.transform.position).sqrMagnitude > 1600) { round = 0; return place; }
             float fast = Vector3.Dot(king.Velocity, cart.transform.forward), room = rides ? 1.3f : 0.75f, half = CartBody.Side + room, rear = CartBody.Tail - room, front = CartBody.HorseAhead + 1.6f + room + Mathf.Clamp(fast, 0, 5) * 0.9f, length = front - rear, wide = half * 2, all = (length + wide) * 2;
             Vector3 a = cart.transform.InverseTransformPoint(Position), b = cart.transform.InverseTransformPoint(place);
-            if (!Crosses(a, b, half - 0.2f, rear + 0.2f, front - 0.2f)) { round = 0; return place; }
+            if (b.z > CartBody.HorseAhead && b.z < front + 0.4f && Mathf.Abs(b.x) < half) // a place right under the noses of the trotting horses is meant a few steps before them
+            {
+                b.z = front + 0.4f;
+                float level = place.y;
+                place = cart.transform.TransformPoint(b);
+                place.y = level;
+            }
+            if (a.z > CartBody.HorseAhead + 1.6f + room * 0.5f && b.z > a.z || !Crosses(a, b, half - 0.2f, rear + 0.2f, front - 0.2f)) { round = 0; return place; }
+            if (Overtake(king, a, b, rear, CartBody.HorseAhead + 1.6f + room, half, Mathf.Max(0, fast), out Vector3 past)) return past;
 
             // Measured along the edge of the box: up its left side, across the front, down the right side, across the rear.
             float mine = Along(a), goal = Along(b), up = Mathf.Repeat(goal - mine, all);
@@ -89,10 +100,10 @@ namespace ProtectTheKing
             float under = fast > 0.5f && a.z < front - 1.5f ? 7 : 0, down = all - up;
             if (Mathf.Repeat(length - mine, all) < up) up += under; else down += under;
             int shorter = up < down ? 1 : -1;
-            if (round == 0 || Time.time > roundUntil && Mathf.Abs(up - down) > 5) { round = shorter; roundFrom = mine; roundAt = Time.time; }
-            else if (Time.time > roundAt + 2.2f) // does he get on? If a rock or trunk bars this side, then around the other way
+            if (round == 0 || Time.time > roundUntil && Mathf.Abs(up - down) > 5) { round = shorter; roundFrom = mine; roundAt = Time.time; turned = 0; }
+            else if (Time.time > roundAt + 3.5f) // does he get on? If a rock or trunk bars this side, then around the other way, once. If that is barred too he waits behind.
             {
-                if (Mathf.Abs(Mathf.DeltaAngle(mine / all * 360, roundFrom / all * 360)) / 360 * all < 0.7f) round = -round;
+                if (Mathf.Abs(Mathf.DeltaAngle(mine / all * 360, roundFrom / all * 360)) / 360 * all < 0.7f) { round = -round; if (++turned > 1) { turned = 0; queueUntil = Time.time + 9; } }
                 roundFrom = mine;
                 roundAt = Time.time;
             }
@@ -171,22 +182,27 @@ namespace ProtectTheKing
         }
 
         float insideSince, roundFrom, roundAt;
+        int turned;
+        bool unyielding;
 
         void Outdoors()
         {
             if (insideSince == 0) return;
             insideSince = 0;
+            unyielding = false;
             walker.Yield(true);
         }
 
         // ---- Room for everybody
 
         Vector3 crowd;
+        float squash; // 0: nobody touches him, 1: somebody stands in him
 
         /// Every beat: a gentle push away from whoever is too near. A horse is as long as three men.
         void KeepClear(King king)
         {
             crowd = Vector3.zero;
+            squash = 0;
             infront = 99;
             float past = 0;
             Vector3 here = Position, going = Walker.Flat(walker.Velocity);
@@ -221,12 +237,12 @@ namespace ProtectTheKing
             foreach (var t in Threat.All) if (t.Alive && !t.Hidden) Away(here, t.Position, t.Girth + 0.55f, 1);
             if (player != null && !aboard && Mathf.Abs(player.position.y - 1 - here.y) < 1.6f) Away(here, player.position, rides ? 1.4f : 0.95f, 1.2f);
             if (king != null && !king.Rides) Away(here, king.Position, 1, 1.3f);
-            crowd = Vector3.ClampMagnitude(crowd * 3, brisk ? 2.4f : 1.8f);
+            crowd = Vector3.ClampMagnitude(crowd * (2.4f + squash * 3), (brisk ? 2.2f : 1.1f) + squash * 2.2f); // in peace nobody jumps aside, but nobody stands in another either
             if (king != null && king.Rides && (here - king.Position).sqrMagnitude < 200)
                 for (int i = rides ? -1 : 0; i <= (rides ? 1 : 0); i++)
                 {
                     Vector3 at = here + transform.forward * (i * 1.05f);
-                    crowd += Vector3.ClampMagnitude(Walker.Flat(Cart.Outside(at, rides ? 0.75f : 0.5f) - at) * 5, 3);
+                    crowd += Vector3.ClampMagnitude(Walker.Flat(Cart.Outside(at, rides ? 0.75f : 0.5f) - at) * 4, 2);
                 }
             // The horses come up behind him: out of their track.
             if (king != null && king.Rides && king.Velocity.sqrMagnitude > 0.2f && Cart.Instance != null)
@@ -249,6 +265,7 @@ namespace ProtectTheKing
             float x = mine.x - other.x, z = mine.z - other.z, d = x * x + z * z;
             if (d >= need * need) return;
             d = Mathf.Sqrt(d);
+            squash = Mathf.Max(squash, 1 - d / 0.72f);
             crowd += (d > 0.05f ? new Vector3(x / d, 0, z / d) : transform.right * (number % 2 * 2 - 1)) * ((need - d) / need * weight);
         }
 

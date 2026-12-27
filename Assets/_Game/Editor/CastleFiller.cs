@@ -123,19 +123,30 @@ namespace ProtectTheKing.EditorTools
             for (int i = stop + 4; i > gate + 8; i -= 7) if (Free(Beside(i, -5 - i % 4), 2.5f, 0.2f, out var down)) nooks.Add(new CastleSpots.Spot { nook = Nook.Walk, at = down, look = down + Toward(road[i], road[i - 1]) * 3 - Beside(i, 1) + road[i] });
 
             // Where the king looks after things.
-            void King(Vector3? wish, Vector3? look, float away) { if (wish == null) return; Vector3 from = Nearest(wish.Value), way = Toward(wish.Value, from); if (Free(wish.Value + way * away, 2.5f, 0.9f, out var at)) Nook_(Nook.King, at, look ?? wish.Value); }
-            King(road[last - 6] + Vector3.zero, road[last - 14], 0);
+            void King(Vector3? wish, Vector3? look, float away, Activity deed = Activity.Talk, float reach = 2.5f)
+            {
+                if (wish == null) return;
+                Vector3 way = Toward(wish.Value, Nearest(wish.Value)), aside = Vector3.zero, eyes = look ?? wish.Value;
+                if (!Free(wish.Value + way * away, reach, 0.9f, out var at)) return;
+                Vector3 to = Toward(at, eyes), right = new Vector3(to.z, 0, -to.x);
+                taken.Add((at, 0.8f));
+                if (!Free(at + right * 1.15f, 0.3f, 0.75f, out aside) && !Free(at - right * 1.15f, 0.3f, 0.75f, out aside) && !Free(at - to * 1.1f, 0.4f, 0.75f, out aside)) deed = Activity.Talk;
+                else taken.Add((aside, 0.6f));
+                nooks.Add(new CastleSpots.Spot { nook = Nook.King, at = at, look = eyes, deed = deed, aside = aside });
+            }
+            King(road[last - 6] + Vector3.zero, road[last - 14], 0, Activity.None);
             nooks.Add(new CastleSpots.Spot { nook = Nook.King, at = On(road[last - 7]), look = road[last - 14] });
             var queen = people.FirstOrDefault(p => p.Title == "Queen");
             if (queen != null) nooks.Add(new CastleSpots.Spot { nook = Nook.King, at = On(queen.transform.position - beside * 1.45f), look = queen.transform.position });
-            King(Module("Castle_Well")?.position, null, 2.4f);
-            King(Module("Castle_Smithy")?.position, null, 5);
-            King(stable?.position, null, 8.5f);
-            King(Module("Castle_Chapel")?.position, null, 8);
+            King(Module("Castle_Well")?.position, Module("Castle_Well")?.TransformPoint(0, 0.9f, 0), 2.2f, Activity.Inspect);
+            King(Module("Castle_Smithy")?.TransformPoint(-1.5f, 0, -0.6f), Module("Castle_Smithy")?.TransformPoint(-1.5f, 0.85f, -0.6f), 1, Activity.Hammer, 0.7f);
+            int rail = nooks.FindIndex(n => n.nook == Nook.Rail);
+            if (rail >= 0) { Vector3 head = nooks[rail].look + nooks[rail].turn * 1.5f; King(head + nooks[rail].turn * 0.9f, head + Vector3.up * 1.4f, 0, Activity.Horses, 1.1f); }
+            King(Module("Castle_Chapel")?.position, null, 8, Activity.Pray);
             King(Module("Castle_Garden")?.position, null, 6);
             King(training?.position, null, 9);
-            King(Module("Castle_WallDamaged")?.position, null, 6);
-            King(Modules("Castle_FirePillar").Skip(1).FirstOrDefault()?.position, null, 2.2f);
+            King(Module("Castle_WallDamaged")?.position, null, 3.4f, Activity.Inspect, 3.5f);
+            King(Modules("Castle_FirePillar").Skip(1).FirstOrDefault()?.position, null, 1.7f, Activity.Warm);
 
             // Where the gate is held, and where they come from.
             Vector3 mouth = On(road[Mathf.Min(last, gate + 7)]);
@@ -210,7 +221,7 @@ namespace ProtectTheKing.EditorTools
             int n = 0;
             foreach (var (index, side, look) in new[] { (gate + 6, 3.6f, gate - 8), (gate + 6, -3.6f, gate - 8), (inner - 5, -4.4f, inner - 22), (inner - 4, 4.6f, inner - 22), (stop + 10, -4.4f, stop - 14), (stop + 11, 4.4f, stop - 14), (gate + 13, 6.5f, gate) })
             {
-                if (!Free(Beside(index, side), 2.2f, 1, out var at)) { missing.Add("a guard"); continue; }
+                if (!Free(Beside(index, side), 2.2f, 1, out var at) && !Free(Beside(index, side * 1.5f), 5, 1, out at)) { missing.Add("a guard"); continue; }
                 taken.Add((at, 0.9f));
                 Sentry_(names[n], Duty.Outer, n++, false, new[] { at }, new[] { road[Mathf.Clamp(look, 0, last)] });
             }

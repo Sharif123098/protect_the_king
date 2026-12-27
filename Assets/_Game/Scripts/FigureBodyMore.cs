@@ -6,7 +6,7 @@ namespace ProtectTheKing
     /// Each has a shape of his own that is known from afar: a great shield on the back, a long pole axe, a coil of rope and a fur, a gown with a lantern on a crook, a drum, a chest full of flasks.
     sealed partial class FigureBody
     {
-        bool More => guard && (int)duty >= ArmyPlan.FreeKinds;
+        bool More => guard && (int)duty >= ArmyPlan.FirstMore;
 
         (Ink tunic, Ink trousers, Ink sleeve, float stout) MoreInks()
         {
