@@ -6,12 +6,15 @@ namespace ProtectTheKing
     public sealed partial class Guard
     {
         float heavedAt = -9;
+        float calledAt, barredUntil; // when he was called to the carriage; until when somebody else is taken, because he found no way
         bool atWood; // he stands at his place and has hold of it
 
         /// His hands are on the carriage: nobody pushes him about.
         bool AtWork => atWood && Time.time < heavedAt + 0.6f || jobHeld && Time.time < jobUntil;
         /// Torches, banners and bows stay where they are needed: those men have one hand at most.
         bool TwoHands => duty != Duty.Torch && duty != Duty.Banner && duty != Duty.Monk && duty != Duty.Archer && duty != Duty.Scout && duty != Duty.Alchemist && duty != Duty.Drummer;
+        /// He has been on his way for too long: another one shall come.
+        internal bool Lost { get { if (atWood || Time.time < calledAt + 5.5f) return false; barredUntil = Time.time + 12; return true; } }
         internal bool CanHeave => !down && !rides && opponent == null && Life.Standing && gameObject.activeInHierarchy && patient == null && Order == Order.ProtectKing;
 
         /// The one who is best placed to help at the carriage, strong men first; null: nobody.
@@ -21,10 +24,11 @@ namespace ProtectTheKing
             float least = 45;
             foreach (var g in All)
             {
-                if (!g.CanHeave || cart.PlaceOf(g) >= 0) continue;
+                if (!g.CanHeave || Time.time < g.barredUntil || cart.PlaceOf(g) >= 0) continue;
                 float d = (g.Position - stand).magnitude + (g.duty == Duty.Axeman ? -14 : g.TwoHands ? 0 : g.duty == Duty.Torch || g.duty == Duty.Banner ? 60 : 24);
                 if (d < least) { least = d; best = g; }
             }
+            if (best != null) best.calledAt = Time.time;
             return best;
         }
 
@@ -41,8 +45,13 @@ namespace ProtectTheKing
             if (away > 0.55f && !(There && away < 1.1f)) { Go(stand, Mathf.Clamp(1.3f + away * 0.7f, 1.6f, Jog), 0.2f); return; }
             walker.Stop();
             walker.Face(way);
-            atWood = Vector3.Dot(transform.forward, way) > 0.75f;
+            if (Vector3.Dot(transform.forward, way) < 0.9f) return;
+            atWood = true;
+            Firm(true);
         }
+
+        /// Nobody pushes him from his place, and small steps do not turn him.
+        void Firm(bool on) { walker.Strafes = on; walker.Yield(!on); }
 
         /// Every frame from the carriage. True while he pushes.
         internal bool Heaves(Cart cart, int place, float dt)
@@ -52,16 +61,17 @@ namespace ProtectTheKing
             Vector3 stand = cart.StandAt(place, out var way), off = Walker.Flat(stand - Position);
             if (off.sqrMagnitude > 2.5f) { LetGo(); return false; }
             walker.Drift(Vector3.zero);
+            walker.Strafes = true; // Think takes it back
             if (off.sqrMagnitude > 0.0004f) walker.Nudge(Vector3.ClampMagnitude(off * 5, 0.9f) * dt);
             walker.Face(way);
-            if (figure == null || off.sqrMagnitude > 0.09f) return false;
+            if (figure == null || off.sqrMagnitude > 0.03f || Vector3.Dot(transform.forward, way) < 0.85f) return false;
             var kind = cart.WorkAt(place, out var left, out var right);
             figure.Work(kind, cart.Hull, left, right, 0.75f + 0.25f * Mathf.Clamp01(cart.Freed) + (number % 3 - 1) * 0.08f, cart.HeaveBeat + (number * 7 % 5 - 2) * 0.012f); // nobody is quite in time
             return figure.Gripped > 0.5f;
         }
 
         /// For test plays.
-        internal string TellWork(Vector3 stand) => number + (atWood ? " holds" : " comes") + " " + Walker.Flat(stand - Position).magnitude.ToString("0.00") + " m off, grip " + (figure != null ? figure.Gripped.ToString("0.00") : "-");
+        internal string TellWork(Vector3 stand) => number + (atWood ? " holds" : " comes") + " " + Walker.Flat(stand - Position).magnitude.ToString("0.00") + " m off, turned " + Vector3.Angle(transform.forward, Cart.Instance.WayAt(this)).ToString("0") + ", grip " + (figure != null ? figure.Gripped.ToString("0.00") : "-");
 
         internal void LetGo()
         {
@@ -70,6 +80,7 @@ namespace ProtectTheKing
             jobHeld = false;
             jobUntil = 0;
             if (!atWood && (figure == null || figure.Labour == Labour.None)) return;
+            if (atWood) Firm(false);
             atWood = false;
             if (figure != null) figure.Rest();
             resting = false;
@@ -116,6 +127,7 @@ namespace ProtectTheKing
             if (away > (jobHeld ? 0.7f : 0.3f) && !(There && away < 0.9f)) { if (jobHeld) figure.Rest(); jobHeld = false; Go(jobStand, Mathf.Clamp(0.9f + away * 0.6f, 1, Jog), 0.15f); return true; }
             walker.Stop();
             walker.Drift(Vector3.zero);
+            walker.Strafes = true;
             walker.Face(jobWay);
             if (jobHeld || figure == null || Vector3.Dot(transform.forward, jobWay) < 0.85f) return true;
             jobHeld = true;

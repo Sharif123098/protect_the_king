@@ -40,6 +40,7 @@ namespace ProtectTheKing
             Vector3 eye = Ambushes.Eye != null ? Ambushes.Eye.position : Vector3.zero;
             bool was = one.gameObject.activeSelf;
             float reach = Home ? was ? 74 : 66 : was ? 50 : 42;
+            if (Tower.Up && one.Outside) reach += 60; // from up there one sees them walk
             bool wanted = (one.Position - eye).sqrMagnitude < reach * reach || Raided && Home;
             if (was && !wanted && !one.Calm) return;
             if (was != wanted) one.gameObject.SetActive(wanted);
@@ -247,7 +248,7 @@ namespace ProtectTheKing
         void Brace(float now)
         {
             Vector3 to = Walker.Flat(CastleGate.Place - player.position);
-            if (to.sqrMagnitude > 3.4f * 3.4f || Vector3.Dot(player.forward, CastleGate.Inward) > 0.3f) return;
+            if (Tower.Up || to.sqrMagnitude > 3.4f * 3.4f || Vector3.Dot(player.forward, CastleGate.Inward) > 0.3f) return;
             if (!Prompts.Offer(Tell("brace the gate", true), CastleGate.Whole, 3) || !Controls.Held(Act.Use)) return;
             CastleGate.Brace(Time.deltaTime);
         }

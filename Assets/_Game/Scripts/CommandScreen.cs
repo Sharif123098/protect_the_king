@@ -768,7 +768,7 @@ namespace ProtectTheKing
             Label("Name", mine.transform, Top, new Vector2(0, -3), new Vector2(OwnBar, 16), 12, TextAnchor.MiddleCenter, Dim).text = "Commander";
             ownLife = Track(mine.transform, new Vector2(0, -23), OwnBar, Blood);
 
-            var lift = Box("Help", fight.transform, Middle, new Vector2(0, -112), new Vector2(470, 46), new Color(Night.r, Night.g, Night.b, 0.78f));
+            var lift = Box("Help", fight.transform, Bottom, new Vector2(0, 202), new Vector2(470, 46), new Color(Night.r, Night.g, Night.b, 0.78f));
             helpFade = lift.gameObject.AddComponent<CanvasGroup>();
             helpText = Label("Words", lift.transform, Top, new Vector2(0, -6), new Vector2(460, 24), 17, TextAnchor.MiddleCenter, Gold);
             helpBar = new GameObject("Bar", typeof(RectTransform));
@@ -823,7 +823,7 @@ namespace ProtectTheKing
             dot = Box("Dot", live.transform, Middle, Vector2.zero, new Vector2(5, 5), new Color(Bone.r, Bone.g, Bone.b, 0.6f), dotShape);
             ring = Box("Ring", live.transform, Middle, Vector2.zero, new Vector2(26, 26), Danger, ringShape);
             ring.enabled = false;
-            said = Label("Said", live.transform, Middle, new Vector2(0, -150), new Vector2(600, 28), 17, TextAnchor.MiddleCenter, Bone);
+            said = Label("Said", live.transform, Bottom, new Vector2(0, 168), new Vector2(600, 28), 17, TextAnchor.MiddleCenter, Bone);
             said.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
             saidFade = said.gameObject.AddComponent<CanvasGroup>();
             saidFade.alpha = 0;

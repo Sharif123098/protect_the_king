@@ -58,7 +58,7 @@ namespace ProtectTheKing
             {
                 Vector3 stand = StandAt(i, out _);
                 bool taken = !Seated && Walker.Flat(mine - stand).sqrMagnitude < 0.22f; // the commander's own place
-                if (heavers[i] != null && (taken || !heavers[i].CanHeave)) { heavers[i].LetGo(); heavers[i] = null; }
+                if (heavers[i] != null && (taken || !heavers[i].CanHeave || heavers[i].Lost)) { heavers[i].LetGo(); heavers[i] = null; }
                 if (heavers[i] == null && !taken && !Guard.Alarmed) heavers[i] = Guard.ForHeaving(this, stand);
             }
         }
@@ -166,10 +166,12 @@ namespace ProtectTheKing
             if (walks != null) walks.enabled = true;
         }
 
+        internal Vector3 WayAt(Guard man) { int i = PlaceOf(man); if (i < 0) return Vector3.forward; StandAt(i, out var way); return way; }
+
         /// For test plays.
         internal string TellWork()
         {
-            var words = new System.Text.StringBuilder("stuck " + Stuck + ", freed " + Freed.ToString("0.00") + ", at work " + atWork + ", hands " + WorkHands.Busy);
+            var words = new System.Text.StringBuilder("stuck " + Stuck + ", freed " + Freed.ToString("0.00") + ", beat " + heaveAt.ToString("0.00") + ", forward " + (surge * 100).ToString("0.0") + " cm, at work " + atWork + ", hands " + WorkHands.Busy);
             for (int i = 0; i < heavers.Length; i++) if (heavers[i] != null) words.Append(" | " + i + " " + heavers[i].Duty + " " + heavers[i].TellWork(StandAt(i, out _)));
             return words.ToString();
         }

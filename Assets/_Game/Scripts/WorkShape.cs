@@ -11,9 +11,9 @@ namespace ProtectTheKing
         {
             switch (what)
             {
-                case Held.Spade: // the other hand is 0.4 m behind, at the cross piece
-                    s.Rod(V(0, 0, -0.41f), V(0, 0, 0.42f), 0.0155f, 0.0165f, Ink.Wood, 6);
-                    s.Rod(V(-0.065f, 0, -0.42f), V(0.065f, 0, -0.42f), 0.0165f, 0.0165f, Ink.Wood, 6, 0.05f);
+                case Held.Spade: // the other hand is 0.33 m behind, at the cross piece
+                    s.Rod(V(0, 0, -0.33f), V(0, 0, 0.42f), 0.0155f, 0.0165f, Ink.Wood, 6);
+                    s.Rod(V(-0.065f, 0, -0.34f), V(0.065f, 0, -0.34f), 0.0165f, 0.0165f, Ink.Wood, 6, 0.05f);
                     s.Rod(V(0, 0, 0.34f), V(0, 0, 0.47f), 0.023f, 0.021f, Ink.Iron, 6);
                     s.Plate(new[] { new Vector2(-0.095f, 0), new Vector2(0.095f, 0), new Vector2(0.092f, 0.17f), new Vector2(0.055f, 0.25f), new Vector2(0, 0.275f), new Vector2(-0.055f, 0.25f), new Vector2(-0.092f, 0.17f) }, V(0, 0, 0.445f), Quaternion.LookRotation(Vector3.up, Vector3.forward), 0.012f, Ink.Iron, 0.08f);
                     break;

@@ -220,19 +220,21 @@ namespace ProtectTheKing
         void DrawUp(int count, int from)
         {
             lairs.Clear();
-            first = Mathf.Max(from > 0 ? from + 22 : 0, Quiet, Mathf.RoundToInt(count * Mathf.Max(wild.x, 0.035f)));
-            int last = Mathf.RoundToInt(count * (wild.y - Random.Range(0.012f, 0.035f)));
+            first = Mathf.Max(from > 0 ? from + 22 : 0, Quiet, Mathf.RoundToInt(Mathf.Max(count * wild.x, Mathf.Min(count * 0.035f, 90))));
+            int last = Mathf.RoundToInt(count * wild.y - Mathf.Min(count, 2500) * Random.Range(0.012f, 0.035f)); // the empty ends do not grow with the road
             if (last <= first) return;
             var used = new int[Sorts];
             for (int i = 0; i < Sorts; i++) fancy[i] = Random.Range(0.4f, 1.6f);
             int before = -1;
-            float at = first + Random.Range(0, Spacing * 0.7f);
+            float at = first + Random.Range(0, Spacing * 0.7f), rest = Mathf.InverseLerp(1200, 5000, count); // a long road has whole stretches where nothing lives
+            int few = Random.Range(3, 6);
             while (at < last - 18)
             {
                 float power = Mathf.Clamp01(Trouble(at / count) + Random.Range(-0.13f, 0.13f));
                 before = Compose(Random.value < 0.86f ? 1 : 2, Mathf.RoundToInt(at), power, used, before);
                 float dice = Random.value;
                 at += Spacing * (0.35f + 1.95f * dice * dice);
+                if (--few <= 0) { few = Random.Range(2, 6); at += rest * Random.Range(60f, 230f); }
             }
             lairs.Sort((a, b) => a.At.CompareTo(b.At));
             SetTraps(used, count);

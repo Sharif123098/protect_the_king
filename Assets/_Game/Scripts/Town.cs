@@ -135,7 +135,7 @@ namespace ProtectTheKing
                     bool was = go.activeSelf, near = one.Acting || Near(one.Position, at, was);
                     if (near == was && Present.Contains(one) == was) continue;
                     if (near) { if (!was) { if (!first) one.Wake(); go.SetActive(true); } if (!Present.Contains(one)) Present.Add(one); }
-                    else { one.Leave(); go.SetActive(false); Present.Remove(one); }
+                    else { one.Vanish(); go.SetActive(false); Present.Remove(one); }
                 }
                 else
                 {

@@ -12,7 +12,7 @@ namespace ProtectTheKing
         static readonly string[] watchwords = { "All quiet here!", "Nothing moves on this side.", "My side is clear.", "Post held. All is well!" };
         static readonly string[] rallying = { "To the banner!", "For the king! Stand fast!", "Look to the colours, men!", "The banner still flies!" };
 
-        internal static bool Plain; // TEMPORARY, for comparing
+
 
         // ---- Something is heard
 
@@ -268,13 +268,6 @@ namespace ProtectTheKing
 
         float burnFrom, flareUntil, darkSince;
 
-        /// Some see to it that he is not needed with the sword.
-        bool Guarded()
-        {
-            foreach (var g in All) if (g != this && !g.down && !g.Serves && g.duty != Duty.Torch && g.duty != Duty.Banner && (g.Position - Position).sqrMagnitude < 15 * 15) return true;
-            return false;
-        }
-
         /// Every 0.6 s, once for all: is there a bad piece of road before the horses?
         static void WatchRoad(King king, RoyalPath path)
         {
@@ -461,7 +454,7 @@ namespace ProtectTheKing
         /// How long the men near the colours need for a blow, as a share of the usual.
         static float Colours(Vector3 at)
         {
-            if (Plain || many[(int)Duty.Banner] == 0) return 1;
+            if (many[(int)Duty.Banner] == 0) return 1;
             foreach (var g in All) if (g.duty == Duty.Banner && !g.down && (g.Position - at).sqrMagnitude < 81) return Time.time < rallyUntil ? 0.8f : 0.9f;
             return 1;
         }

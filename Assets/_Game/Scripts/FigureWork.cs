@@ -272,7 +272,7 @@ namespace ProtectTheKing
             switch (doing)
             {
                 case Labour.Hammer: return at - Level(at).normalized * 0.255f + Vector3.up * 0.065f;
-                case Labour.Pick: return at - way * 0.42f + up * 0.2f;
+                case Labour.Pick: return at - way * 0.42f + up * 0.14f;
                 default: return at - way * (holding == 0 && axeman ? 0.53f : 0.38f) + up * (holding == 0 && axeman ? 0.24f : 0.13f);
             }
         }

@@ -15,6 +15,7 @@ namespace ProtectTheKing.EditorTools
         static float began, pairs, within, inCart, nextLine;
         static readonly Dictionary<string, int> why = new Dictionary<string, int>();
         static int frames;
+        static readonly Dictionary<string, float> inside = new Dictionary<string, float>();
 
         static readonly ArmyPlan.Place[] oneOfEach =
         {
@@ -23,7 +24,7 @@ namespace ProtectTheKing.EditorTools
             new ArmyPlan.Place(Duty.Halberd, 0.8f, -5), new ArmyPlan.Place(Duty.Hound, 5, 8), new ArmyPlan.Place(Duty.Monk, 2.2f, 0.6f), new ArmyPlan.Place(Duty.Drummer, -2.2f, 4.6f), new ArmyPlan.Place(Duty.Alchemist, 3, -9)
         };
 
-        public static void Begin() { tracks.Clear(); began = Time.time; pairs = within = inCart = 0; frames = 0; why.Clear(); nextLine = 0; }
+        public static void Begin() { tracks.Clear(); began = Time.time; pairs = within = inCart = 0; frames = 0; why.Clear(); inside.Clear(); nextLine = 0; }
 
         /// Puts the men of tonight to other places, only in memory: far (up to 90 m), or near.
         public static string Place(string how)
@@ -35,7 +36,7 @@ namespace ProtectTheKing.EditorTools
                 return "one of each of " + Mathf.Min(men.Length, oneOfEach.Length);
             }
             if (how == "halt" || how == "go") { King.Instance.Halt(how == "halt"); return "the king: " + how; }
-            if (how == "plain" || how == "new") { Guard.Plain = how == "plain"; return how; }
+
             if (how == "habits") return "HABITS " + Guard.Habits;
             if (how == "noise") { Guard.Suspect(King.Instance.Position + Quaternion.Euler(0, 60, 0) * King.Instance.Heading * 17); return "a noise ahead on the right"; }
             for (int i = 0; i < men.Length; i++)
@@ -76,7 +77,7 @@ namespace ProtectTheKing.EditorTools
                 if (t.flow.magnitude > 0.7f) { t.run += dt; if (Vector3.Angle(t.flow, g.transform.forward) > 60 && !Guard.Alarmed) t.slide += dt; }
                 if (!g.SentAway) { float off = Walker.Flat(g.Post - g.Position).magnitude; t.off += off * dt; t.busy += dt; t.most = Mathf.Max(t.most, off); }
                 if (Cart.Instance != null && king.Rides) { Vector3 at = Cart.Instance.transform.InverseTransformPoint(g.Position); if (Mathf.Abs(at.x) < CartBody.Side - 0.1f && at.z > CartBody.Tail + 0.1f && at.z < CartBody.Nose) inCart += dt; }
-                foreach (var o in Guard.All) if (o.Number > g.Number) { float d = Walker.Flat(o.Position - g.Position).sqrMagnitude; if (d < 0.36f) within += dt; }
+                foreach (var o in Guard.All) if (o.Number > g.Number) { float d = Walker.Flat(o.Position - g.Position).sqrMagnitude; if (d < 0.36f) { within += dt; string two = g.Title + "+" + o.Title + " " + g.Doing + "/" + o.Doing + " " + g.TestWay + "/" + o.TestWay; inside[two] = (inside.TryGetValue(two, out float was) ? was : 0) + dt; } }
             }
         }
 
@@ -94,7 +95,7 @@ namespace ProtectTheKing.EditorTools
                 words.Append("  ").Append(g.Title).Append(' ').Append(g.Duty).Append(" home ").Append(N(place.x)).Append(',').Append(N(place.y)).Append(": ").Append(t.flips).Append(" darts, ").Append(t.spins).Append(" spins, slides ").Append(N(100 * t.slide / Mathf.Max(0.1f, t.run), "0")).Append("%, off post mean ").Append(N(t.off / Mathf.Max(0.1f, t.busy))).Append(" most ").Append(N(t.most)).Append(" m, not behind it ").Append(N(100 * t.before / Mathf.Max(0.1f, t.seconds), "0")).Append("%, ").Append(string.Join(", ", t.does.OrderByDescending(d => d.Value).Take(9).Select(d => d.Key + " " + N(d.Value, "0")))).Append('\n');
             }
             float minutes = Mathf.Max(0.01f, seconds / 60);
-            return words.Append("  ALL: ").Append(N(flips / minutes)).Append(" darts a man and minute, slides ").Append(N(100 * slide / Mathf.Max(0.1f, run))).Append("%, off post ").Append(N(off / Mathf.Max(0.1f, home))).Append(" m, men within men ").Append(N(within)).Append(" s, in the carriage ").Append(N(inCart)).Append(" s\n  WHY ").Append(string.Join("; ", why.OrderByDescending(w => w.Value).Take(14).Select(w => w.Value + "x " + w.Key))).Append(string.Concat(tracks.Where(p => p.Key != null).OrderByDescending(p => p.Value.flips).Take(2).Select(p => "\n  WORST " + p.Key.Title + p.Value.told))).ToString();
+            return words.Append("  ALL: ").Append(N(flips / minutes)).Append(" darts a man and minute, slides ").Append(N(100 * slide / Mathf.Max(0.1f, run))).Append("%, off post ").Append(N(off / Mathf.Max(0.1f, home))).Append(" m, men within men ").Append(N(within)).Append(" s, in the carriage ").Append(N(inCart)).Append(" s\n  INSIDE ").Append(string.Join("; ", inside.OrderByDescending(p => p.Value).Take(8).Select(p => N(p.Value) + " s " + p.Key))).Append("\n  WHY ").Append(string.Join("; ", why.OrderByDescending(w => w.Value).Take(14).Select(w => w.Value + "x " + w.Key))).Append(string.Concat(tracks.Where(p => p.Key != null).OrderByDescending(p => p.Value.flips).Take(2).Select(p => "\n  WORST " + p.Key.Title + p.Value.told))).ToString();
         }
     }
 }

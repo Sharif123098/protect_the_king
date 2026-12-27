@@ -569,6 +569,7 @@ namespace ProtectTheKing
             EndFight();
             opponent = threat;
             foughtFrom = Position;
+            foeAt = threat.Position;
             wasAway = 0;
             // The first one holds it where he meets it, the others take it from the flanks.
             float bearing = Bearing(Position - threat.Position), front = 0, wish = bearing;
@@ -579,6 +580,18 @@ namespace ProtectTheKing
             nextBlow = Mathf.Max(nextBlow, Time.time + Random.Range(0.5f, 2)); // nobody is ready in the first moment
             shiftAt = Time.time + Random.Range(2.5f, 6);
         }
+
+        Vector3 foeAt; // where he takes the opponent to be on his way to him: not every hop of it moves his goal
+        float barredAt;
+
+        /// A sixth of the circle that lies in the carriage cannot be stood on.
+        bool Barred(int s)
+        {
+            if (King.Instance == null || !King.Instance.Rides) return false;
+            Vector3 spot = SpotAt(s);
+            return Walker.Flat(Cart.Outside(spot, 0.35f) - spot).sqrMagnitude > 0.09f;
+        }
+        Vector3 SpotAt(int s) => opponent.Position + Quaternion.Euler(0, s * 60, 0) * new Vector3(0, 0, opponent.Girth + 1.1f);
 
         void EndFight()
         {
@@ -607,11 +620,13 @@ namespace ProtectTheKing
             }
             Say(distance < 4.5f ? "Fighting" : side >= 0 && Mathf.Abs(Mathf.DeltaAngle(bearing, side * 60)) > 40 ? "Flanking" : "Attacking");
 
+            foeAt = distance < Arm + 1 ? opponent.Position : Vector3.Lerp(foeAt, opponent.Position, 0.4f);
+            if (side >= 0 && !striking && now >= barredAt && Barred(side)) { side = -1; barredAt = now + 1.5f; } // it has gone to the wall of the carriage
             if (side < 0) side = FreeSide(bearing, -1);
-            if (side < 0) // six are at him already: stands ready behind them
+            if (side < 0) // no room at him: stands ready behind the others, on the side where he is
             {
-                float around = (number * 360f / Squad + Sway(0.15f, 2) * 12) * Mathf.Deg2Rad;
-                Go(opponent.Position + new Vector3(Mathf.Sin(around), 0, Mathf.Cos(around)) * (3.8f + opponent.Girth), Mathf.Clamp(distance, 2, Run), 0.6f);
+                float around = (bearing + Sway(0.15f, 2) * 8) * Mathf.Deg2Rad;
+                Go(foeAt + new Vector3(Mathf.Sin(around), 0, Mathf.Cos(around)) * (3.8f + opponent.Girth), Mathf.Clamp(distance, 2, Run), 0.6f);
                 walker.Face(-from);
                 return true;
             }
@@ -621,7 +636,7 @@ namespace ProtectTheKing
             striking = distance < (striking ? Arm + 0.4f : Arm) && (striking || there);
             if (striking && now >= shiftAt && landsAt <= 0) // does not stand rooted to the spot
             {
-                shiftAt = now + Random.Range(2.5f, 6);
+                shiftAt = now + Random.Range(5f, 11);
                 int next = FreeSide(side * 60 + (Random.value < 0.5f ? 60 : -60), side);
                 if (next >= 0) { side = next; striking = false; turn = Mathf.DeltaAngle(bearing, side * 60); }
             }
@@ -633,7 +648,7 @@ namespace ProtectTheKing
                 misses = 0;
                 return true;
             }
-            if (chasing && There)
+            if (chasing && There && Mathf.Abs(turn) < 32) // at his own side, and still it is out of reach
             {
                 if (++misses > 6) return false;
                 int other = FreeSide(side * 60 + 60, side);
@@ -645,7 +660,7 @@ namespace ProtectTheKing
             bool arc = off > 32;
             if (distance > 9) { angle = bearing + Mathf.Clamp(turn, -60, 60); radius = 5; }
             else if (arc) { angle = bearing + Mathf.Sign(turn) * Mathf.Min(off, 55); radius = Mathf.Clamp(distance * 0.92f, Arm + 1.5f, 5.5f); }
-            Go(opponent.Position + Quaternion.Euler(0, angle, 0) * new Vector3(0, 0, radius), distance > 7 ? Run : arc ? 3.4f : Pace.Hurry, 0.3f);
+            Go(foeAt + Quaternion.Euler(0, angle, 0) * new Vector3(0, 0, radius), distance > 7 ? Run : arc ? 2.7f : Pace.Hurry, 0.3f);
             walker.Face(-from);
             chasing = true;
             return true;
@@ -794,8 +809,9 @@ namespace ProtectTheKing
             {
                 bool taken = s == except;
                 foreach (var g in All) taken |= g != this && g.opponent == opponent && g.side == s;
-                float d = Mathf.Abs(Mathf.DeltaAngle(bearing, s * 60));
-                if (!taken && d < closest) { closest = d; best = s; }
+                if (taken || Barred(s)) continue;
+                float d = Mathf.Abs(Mathf.DeltaAngle(bearing, s * 60)) + (CartBetween(Position, SpotAt(s)) ? 100 : 0); // rather not once around the carriage
+                if (d < closest) { closest = d; best = s; }
             }
             return best;
         }

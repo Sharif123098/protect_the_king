@@ -119,6 +119,15 @@ namespace ProtectTheKing
         void Next(float now)
         {
             bool big = now > bigAt && Random.value < 0.6f;
+            var best = Choose(big, out int how);
+            if (best == null) { taleAt = now + 20; return; }
+            if (big) bigAt = now + Random.Range(330f, 540f);
+            Play(best, how, best.play(how));
+        }
+
+        Tale Choose(bool big, out int how)
+        {
+            how = 0;
             Tale best = null;
             float most = float.MinValue;
             foreach (var one in tales)
@@ -129,12 +138,37 @@ namespace ProtectTheKing
                 float worth = Mathf.Min(ago, 20) + Random.Range(0f, 9f) + Chronicle.Of("wish." + one.key) * 12;
                 if (worth > most) { most = worth; best = one; }
             }
-            if (best == null) { taleAt = now + 20; return; }
-            if (big) bigAt = now + Random.Range(330f, 540f);
+            if (best == null) return null;
             // Never the way it went the last time.
-            int last = Chronicle.Of(best.key) - 1, how = Random.Range(0, best.ways);
+            int last = Chronicle.Of(best.key) - 1;
+            how = Random.Range(0, best.ways);
             if (how == last) how = (how + 1) % best.ways;
-            Play(best, how, best.play(how));
+            return best;
+        }
+
+        /// For tests: what would be told next, one after the other, every fourth a big one. Nothing of it is remembered.
+        internal string Order(int many)
+        {
+            string before = Chronicle.Write();
+            var seen = new List<string>();
+            int nearest = 99, same = 0;
+            var ways = new Dictionary<string, int>();
+            var words = new System.Text.StringBuilder();
+            for (int i = 0; i < many; i++)
+            {
+                var one = Choose(i % 4 == 3, out int how);
+                if (one == null) { words.Append(" -"); continue; }
+                int at = seen.LastIndexOf(one.key);
+                if (at >= 0) nearest = Mathf.Min(nearest, seen.Count - at);
+                if (ways.TryGetValue(one.key, out int last) && last == how) same++;
+                ways[one.key] = how;
+                seen.Add(one.key);
+                Chronicle.Tell(one.key);
+                Chronicle.Note(one.key, how + 1);
+                words.Append(' ').Append(one.key).Append(how);
+            }
+            Chronicle.Read(before);
+            return tales.Length + " stories; the same one again after " + nearest + " at the soonest, " + same + " times in the same way as before:" + words;
         }
 
         void Play(Tale tale, int how, IEnumerator first)

@@ -15,7 +15,7 @@ namespace ProtectTheKing
             {
                 case "raid": return "raid: " + StartRaid(with);
                 case "folk": return FolkTest(part); // see TownTest.cs
-                case "forsaken": foreach (var g in Guard.All) g.enabled = false; foreach (var s in Sentry.All) s.enabled = false; bold = with == "bold"; return "nobody defends the king"; // what comes gets through to him
+                case "forsaken": foreach (var g in Guard.All.ToArray()) g.enabled = false; foreach (var s in garrison) if (s != null) s.enabled = false; bold = with == "bold"; return "nobody defends the king"; // what comes gets through to him
                 case "over": EndRaid(false); return "the raid is over";
                 case "job": // job,Hen: that one is asked for next, and he stands before who asks
                     if (chore != null) DropChore();
@@ -39,6 +39,7 @@ namespace ProtectTheKing
                 case "act": drama.acting = with != "off"; drama.pretends = int.TryParse(with, out int card) ? card : 0; return "acts by himself, card " + drama.pretends; // act,2: he does what the story wants, and picks the third card
                 case "echo": return drama.TestEcho(with); // echo,bread: what comes of it later
                 case "tales": return drama.Tells;
+                case "order": return drama.Order(int.Parse(with)); // order,40: what would be told next, only written down
                 case "omen": if (!System.Enum.TryParse(with, out RaidSort sign)) return "no such raid"; Portend(sign); return "signs of " + sign + ", here in " + (comesAt - Time.time).ToString("0") + " s"; // omen,Diggers: from the first bark on
                 case "trick": trick = (Trick)System.Enum.Parse(typeof(Trick), with); return "trick " + trick;
                 case "jobs": return "step '" + step + "', helped " + helped + " (" + (mine != null ? (Time.time - workSince).ToString("0") + " s so far" : lasted.ToString("0") + " s") + "), job " + (mine != null ? mine.job.ToString() : joined ? "with the king" : "none") + (Lingers ? " at " + (here != null ? here.Goal.ToString() : "no place") : "") + ", king " + King.Instance.Doing + ", skill " + skill.ToString("0.00") + ", offers " + string.Join(" ", offers.Select(o => o.job + ":" + o.who.Title)) + ", aim";

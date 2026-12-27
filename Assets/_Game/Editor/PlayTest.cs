@@ -199,6 +199,10 @@ namespace ProtectTheKing.EditorTools
                     var me = GameObject.FindWithTag("Player").transform; var legs2 = me.GetComponent<CharacterController>();
                     legs2.enabled = false; me.position = King.Instance.Position + King.Instance.transform.right * 1.8f + Vector3.up * 1.1f; legs2.enabled = true; Look(King.Instance.Position); break;
                 case "lay": var lay = with.Split(','); cart.PutBeside(float.Parse(lay[0], CultureInfo.InvariantCulture), float.Parse(lay[1], CultureInfo.InvariantCulture)); break; // lay 0,-4: at that place of the carriage, facing it
+                case "tofallen": // the commander steps up to the first fallen man
+                    if (Guard.Fallen.Count == 0) { Note("nobody is down"); break; }
+                    var him = GameObject.FindWithTag("Player").transform; var his = him.GetComponent<CharacterController>(); var lies = Guard.Fallen[0];
+                    his.enabled = false; him.position = lies.Middle - lies.transform.right * 1.1f + Vector3.up * 1.1f; his.enabled = true; Look(lies.Middle); break;
                 case "work": Note(cart.TellWork()); break; // who pushes, and how far his hands are from the wood
                 case "every": what4 = float.Parse(with, CultureInfo.InvariantCulture); break;
                 case "march": Note(MarchProbe.Do()); break; // from the second time on: how the men have walked since the last time
@@ -303,6 +307,13 @@ namespace ProtectTheKing.EditorTools
                 var horse = UnityEngine.Object.FindObjectsByType<Horse>(FindObjectsInactive.Exclude).OrderBy(h => (h.transform.position - at).sqrMagnitude).First().transform;
                 main.transform.position = horse.position + horse.right * 4.6f + Vector3.up * 1.5f;
                 main.transform.LookAt(horse.position + Vector3.up * 1.2f);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from == "fallen" && Guard.Fallen.Count > 0)
+            {
+                var lying = Guard.Fallen[0];
+                main.transform.position = lying.Middle + lying.transform.forward * 2.4f + lying.transform.right * 1.2f + Vector3.up * 1.6f;
+                main.transform.LookAt(lying.Middle + Vector3.up * 0.4f);
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
             else if (from.StartsWith("cart,")) // from which side of the carriage: cart,180 is from behind

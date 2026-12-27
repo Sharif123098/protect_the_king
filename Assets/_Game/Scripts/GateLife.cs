@@ -108,7 +108,7 @@ namespace ProtectTheKing
             Visits(now);
             Pleas(now);
             near = Nearest();
-            if (talks != null && now > attendUntil && !Choice.Open) { talks.Attend(false, default); talks = null; }
+            if (talks != null && !Choice.Open && (now > attendUntil || (talks.Position - player.position).sqrMagnitude > 16)) { talks.Attend(false, default); talks = null; }
 
             // The one at the winch does his work whoever has asked for it.
             if (keeper != null && keeper.isActiveAndEnabled && !keeper.Down && talks != (IAnswers)keeper)

@@ -18,6 +18,20 @@ namespace ProtectTheKing
                 Put(store.Look, back, part.Length > 3 ? float.Parse(part[3], System.Globalization.CultureInfo.InvariantCulture) : 3.2f);
                 return store.Is + " " + store.Count + "/" + store.Most;
             }
+            if (what == "room") // does anybody stand in a thing or in somebody else?
+            {
+                var bad = new StringBuilder();
+                int seen = 0;
+                foreach (var one in Town.Present)
+                {
+                    if (!one.InCastle) continue;
+                    seen++;
+                    foreach (var hit in Physics.OverlapCapsule(one.Position + Vector3.up * 0.5f, one.Position + Vector3.up * 1.4f, 0.12f, ~0, QueryTriggerInteraction.Ignore))
+                        if (hit.GetComponentInParent<Life>() == null && hit.GetComponentInParent<Townsman>() == null && hit.GetComponentInParent<CharacterController>() == null) bad.Append(" ").Append(one.Title).Append(" in ").Append(hit.name).Append(";");
+                    foreach (var other in Town.Present) if (other != one && string.CompareOrdinal(one.Title, other.Title) < 0 && Walker.Flat(other.Position - one.Position).magnitude < 0.45f) bad.Append(" ").Append(one.Title).Append(" and ").Append(other.Title).Append(" ").Append(Walker.Flat(other.Position - one.Position).magnitude.ToString("0.00")).Append(";");
+                }
+                return seen + " people near," + (bad.Length == 0 ? " all have room" : bad.ToString());
+            }
             if (what == "plan")
             {
                 var who = Townsman.Find(part[3]);

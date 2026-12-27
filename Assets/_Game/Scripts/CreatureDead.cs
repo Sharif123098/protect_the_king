@@ -52,7 +52,7 @@ namespace ProtectTheKing
         }
 
         /// Not everyone stays dead who has just been killed again.
-        bool Rises() => Kind == Kind.Zombie && !IsChampion && State == CreatureState.Attacking && rises == 0 && !Journey.Over && Random.value < 0.22f;
+        bool Rises() => Kind == Kind.Zombie && !IsChampion && rises == 0 && !Journey.Over && Random.value < 0.22f;
 
         void Return()
         {

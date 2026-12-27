@@ -73,6 +73,25 @@ namespace ProtectTheKing
             End(0);
         }
 
+        /// He walks out of sight. A load arrives all the same, and after a while he comes back to his work, when nobody looks.
+        internal void Vanish()
+        {
+            if (plan == Plan.Haul && from != null && to != null)
+            {
+                if (carries == 0) carries = from.Take(1);
+                to.Put(carries);
+                carries = 0;
+            }
+            Leave();
+            if (!castle || !CastleLife.Home || acting || spots.Length == 0 || (transform.position - spots[0]).sqrMagnitude < 20 * 20) return;
+            going = false;
+            speed = 0;
+            transform.position = stand = goal = spots[0];
+            asleep = true;
+            sleeping++;
+            sleepUntil = Time.time + Between(20, 45);
+        }
+
         void End(float pause)
         {
             if (from != null) from.Leave(this);
@@ -521,7 +540,8 @@ namespace ProtectTheKing
             TownStore store;
             switch (title)
             {
-                case "Smith": store = TownStore.Of(Ware.Shoes); if (store != null) store.Put(1); break;
+                case "Smith": store = TownStore.Of(Ware.Shoes) ?? TownStore.Of(Ware.Shod); // without a board of his own they go straight to the stable
+                    if (store != null) store.Put(1); break;
                 case "Woodcutter": store = TownStore.Of(Ware.Wood); if (store != null) store.Put(1); break;
                 case "Wall mason": store = TownStore.Of(Ware.Stone); if (store != null) store.Take(1); break;
                 case "Porter": store = TownStore.Of(Ware.Flour); if (store != null) store.Put(1); break;

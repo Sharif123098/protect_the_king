@@ -28,7 +28,7 @@ namespace ProtectTheKing
             if (Marksman) return Snipe(centre, reach + 8, onlyScary, stand);
             if (rides) return Charge(centre, reach + 7, onlyScary);
             if (Serves) return Defend(Position, 0, true, 2.8f);
-            if (duty == Duty.Torch) return Guarded() && !Plain ? Defend(Position, 0, true, 2.4f) : Defend(centre, Mathf.Min(reach, 6), onlyScary, 3.5f);
+            if (duty == Duty.Torch) return Defend(centre, Mathf.Min(reach, 6), onlyScary, 3.5f);
             return Defend(centre, reach, onlyScary);
         }
 

@@ -158,16 +158,16 @@ namespace ProtectTheKing
             return it.dwellers.Count > 0;
         }
 
-        /// Every road has each of them at least once. On a short one there is only room for some, and others every time.
+        /// Every road has each of them at least once, a long one more often. On a short one there is only room for some, and others every time.
         void SetTraps(int[] used, int count)
         {
             if (count < 400 || lairs.Count < 6) return;
-            int tricks = 0, most = Mathf.Max(2, lairs.Count * 2 / 5), many = Sorts - (int)Sort.Branch, from = Random.Range(0, many);
+            int least = Mathf.Max(1, count / 2600), tricks = 0, most = Mathf.Max(2, lairs.Count * 2 / 5), many = Sorts - (int)Sort.Branch, from = Random.Range(0, many);
             foreach (var one in lairs) if (Tricky(one.Sort)) tricks++;
             for (int k = 0; k < many && tricks < most; k++)
             {
                 var sort = Sort.Branch + (from + k) % many;
-                for (int tries = 0; tries < 12 && used[(int)sort] == 0; tries++)
+                for (int tries = 0; tries < 12 && used[(int)sort] < least; tries++)
                 {
                     int i = Random.Range(0, lairs.Count);
                     var old = lairs[i];

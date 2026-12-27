@@ -224,13 +224,13 @@ namespace ProtectTheKing
         void OnFell()
         {
             if (body.Buried && State == CreatureState.Hidden) { Sleep(); return; } // never came out
-            bool silent = Threat.Hidden && State == CreatureState.Hidden;
+            bool fought = State == CreatureState.Attacking, silent = Threat.Hidden && State == CreatureState.Hidden;
             Letgo();
             State = CreatureState.Dead;
             Threat.Hidden = false;
             Cease();
             Death(silent);
-            riseAt = !maimed && Rises() ? Time.time + body.Length(CreatureMove.Die) + Random.Range(1.5f, 5f) : 0;
+            riseAt = !maimed && fought && Rises() ? Time.time + body.Length(CreatureMove.Die) + Random.Range(1.5f, 5f) : 0;
             if (band != null && riseAt == 0) { band.lost++; band.sprung |= !silent; }
             landsAt = feignAt = 0;
             body.LookAhead();

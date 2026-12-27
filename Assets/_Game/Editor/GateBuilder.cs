@@ -36,19 +36,24 @@ namespace ProtectTheKing.EditorTools
             if (palette.Any(m => m == null)) return "ERROR no palette, run characters first";
 
             // The figures keep the meshes they have; only those of this file are made anew.
+            Kit.Ground = Terrain.activeTerrain;
+            var old = new List<string>();
             Figure.Meshes.Clear();
             foreach (var guid in AssetDatabase.FindAssets("t:Mesh", new[] { Looks }))
             {
                 string at = AssetDatabase.GUIDToAssetPath(guid);
                 var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(at);
                 if (mesh == null) continue;
-                if (mesh.name.StartsWith("Gate ") && mesh.name != "Gate Leaf" || mesh.name.StartsWith("Tower ")) AssetDatabase.DeleteAsset(at);
+                if (mesh.name.StartsWith("Gate ") && mesh.name != "Gate Leaf" || mesh.name.StartsWith("Tower ")) old.Add(at);
                 else Figure.Meshes[mesh.name] = mesh;
             }
             var surface = escort.GetComponent<NavMeshSurface>();
             var loaded = NavMesh.AddNavMeshData(surface.navMeshData);
-            string result = Fill(escort.transform, palette);
+            string result;
+            try { result = Fill(escort.transform, palette); }
+            catch (System.Exception e) { loaded.Remove(); EditorSceneManager.OpenScene(ScenePath); return "ERROR nothing was changed: " + e; }
             loaded.Remove();
+            foreach (string at in old) AssetDatabase.DeleteAsset(at); // only now, when the new ones are complete
             AssetDatabase.StartAssetEditing();
             try { foreach (var mesh in Figure.Meshes.Values.Distinct().ToArray()) if (mesh != null && !AssetDatabase.Contains(mesh)) AssetDatabase.CreateAsset(mesh, Looks + "/" + mesh.name + ".asset"); }
             finally { AssetDatabase.StopAssetEditing(); }
@@ -322,6 +327,12 @@ namespace ProtectTheKing.EditorTools
             Wall(on, V(5.22f, Floor + 0.55f, -7), V(0.12f, 1.1f, 5.3f));
             Wall(on, V(-0.7f, Floor + 0.55f, -4.38f), V(7.45f, 1.1f, 0.12f));
             Wall(on, V(4.72f, Floor + 0.55f, -4.38f), V(1, 1.1f, 0.12f));
+            // Nobody jumps over the parapet from bench or brazier. These stop only bodies: rays and arrows pass (layer Ignore Raycast).
+            foreach (var (middle, size) in new[] { (V(0.4f, Floor + 1.95f, -9.62f), V(9.7f, 1.7f, 0.12f)), (V(-4.42f, Floor + 1.95f, -7), V(0.12f, 1.7f, 5.3f)), (V(5.22f, Floor + 1.95f, -7), V(0.12f, 1.7f, 5.3f)), (V(-0.7f, Floor + 1.95f, -4.38f), V(7.45f, 1.7f, 0.12f)), (V(4.72f, Floor + 1.95f, -4.38f), V(1, 1.7f, 0.12f)) })
+            {
+                Wall(on, middle, size);
+                on.GetChild(on.childCount - 1).gameObject.layer = 2;
+            }
             // The boarded foot of the stairs, with the door at its end.
             float low = foot - 0.4f;
             Wall(on, V(7.03f, low + 1.45f, 9.38f), V(8.2f, 2.9f, 0.98f));

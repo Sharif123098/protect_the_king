@@ -71,11 +71,11 @@ namespace ProtectTheKing
                 {
                     // Nothing to do but to be there. Whoever walks away or looks about begins again.
                     float quiet = 0, lasts = deed == Activity.Eat ? 4.5f : 6.5f;
-                    string words = deed == Activity.Pray ? "Be silent" : deed == Activity.Eat ? "Eat, and listen" : deed == Activity.Warm ? "Warm your hands" : "Look out over the water";
+                    string words = deed == Activity.Pray ? "Be silent" : deed == Activity.Eat ? "Eat, and listen" : deed == Activity.Warm ? "Warm your hands" : "Stand still and look over the water";
                     if (deed == Activity.Eat) Burden.Take(Cargo.Bread);
                     Vector3 was = player.position;
-                    float bite = 0;
-                    while (quiet < lasts)
+                    float bite = 0, enough = Time.time + 16; // a guard who bumps into him does not keep him here for ever
+                    while (quiet < lasts && Time.time < enough)
                     {
                         king.Stay(8);
                         There(place, words, 3.2f);

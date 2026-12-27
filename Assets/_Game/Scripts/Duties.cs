@@ -114,7 +114,7 @@ namespace ProtectTheKing
             if (warned) return;
             warned = true;
             bool first = Spotter == this || (sees != null && (sees.Position - Position).sqrMagnitude < 64);
-            noticeAt = now + (first ? Random.Range(0, 0.4f) : Random.Range(0.3f, Plain ? 2.4f : duty == Duty.Scout || duty == Duty.Hound ? 0.9f : duty == Duty.Outer ? 1.7f : 2.4f)); // some are slow to grasp it, but not those whose ears are their trade
+            noticeAt = now + (first ? Random.Range(0, 0.4f) : Random.Range(0.3f, duty == Duty.Scout || duty == Duty.Hound ? 0.9f : 2.4f)); // some are slow to grasp it, but not those whose ears are their trade
             nextTrick = noticeAt + Random.Range(0.2f, 1.5f);
         }
 
