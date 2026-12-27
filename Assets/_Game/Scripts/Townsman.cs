@@ -102,6 +102,8 @@ namespace ProtectTheKing
         /// Another place for one of his works, for the builder.
         public void Instead(int which, Vector3 place, Vector3 towards) { if (which >= spots.Length) { Also(place, towards); return; } spots[which] = place; looks[which] = towards; }
 
+        /// He stands right at the steps of the carriage: it does not push him away.
+        internal bool AtSteps;
         public void Stop() { going = false; stand = transform.position; }
 
         /// Turns on the spot towards a level direction.
@@ -185,7 +187,7 @@ namespace ProtectTheKing
             Vector3 step = (heading * speed + push) * dt;
             if (step.sqrMagnitude > 1e-9f)
             {
-                Vector3 next = Town.NearCart(here) ? Cart.Outside(here + step, 0.5f) : here + step;
+                Vector3 next = Town.NearCart(here) ? Cart.Outside(here + step, AtSteps ? 0.15f : 0.5f) : here + step;
                 if (NavMesh.SamplePosition(next, out var ground, 0.7f, NavMesh.AllAreas) && Walker.Flat(ground.position - here).sqrMagnitude < 0.25f)
                 {
                     next = ground.position;

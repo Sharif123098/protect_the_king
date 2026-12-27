@@ -81,6 +81,75 @@ namespace ProtectTheKing.EditorTools
             return (go.transform, dt => { t += dt; with?.Invoke(dt); figure.Rehearse(dt); }, 2, figure.Stands, i == 7 ? 4.6f : 3.4f, 1);
         });
 
+        static readonly Strip[] newer =
+        {
+            new Strip { name = "load", way = _ => (0, 0), from = 0.3f, every = 0.42f, angle = 70 },
+            new Strip { name = "carry", way = t => (1.2f, 0), from = 1, every = 0.2f, angle = 60 },
+            new Strip { name = "fish", way = _ => (0, 0), from = 0.2f, every = 0.5f, angle = 75 },
+            new Strip { name = "help up", way = _ => (0, 0), from = 0.9f, every = 0.36f, angle = 40 },
+            new Strip { name = "lean walk", way = _ => (0.95f, 0), from = 2, every = 0.25f, angle = 12 },
+            new Strip { name = "lean back", way = _ => (0.95f, 0), from = 2, every = 0.25f, angle = 200 },
+            new Strip { name = "drink", way = _ => (0, 0), from = 0.4f, every = 0.5f, angle = 100 }
+        };
+
+        /// Loading, fishing, helping a wounded man, and water for the horse.
+        [BridgeCommand("workfilm2")]
+        public static string NewWorks() => Film("Temp/ptk_workfilm2.png", newer, (put, palette, i) =>
+        {
+            var go = put("Man");
+            var figure = go.AddComponent<Figure>();
+            figure.Setup(i == 2 ? Role.King : i < 3 || i == 6 ? Role.Worker : Role.Guard, Duty.Outer, 3);
+            figure.Build(palette);
+            float t = 0;
+            Action<float> with = null;
+            Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+            if (i < 2)
+            {
+                var load = put("Load").transform; load.gameObject.AddComponent<MeshFilter>().sharedMesh = TownThings.Of(Held.Crate); load.gameObject.AddComponent<MeshRenderer>().sharedMaterial = palette[0];
+                Vector3 C(Vector3 at) => at - V(-0.2f, 0.09f, 0.06f);
+                Vector3 belly = V(0, 1.02f, 0.36f);
+                if (i == 0) load.position = C(V(0, 0.12f, 0.5f));
+                figure.Work(Labour.Load, load, V(-0.41f, 0.06f, 0.06f), V(0.01f, 0.06f, 0.06f), 0.7f);
+                with = dt =>
+                {
+                    if (i == 1) { load.SetPositionAndRotation(go.transform.TransformPoint(C(belly)), go.transform.rotation); return; }
+                    float up = Mathf.SmoothStep(0, 1, (t - 1) / 1.15f), far = Mathf.SmoothStep(0, 1, (t - 3) / 1.1f);
+                    load.position = C(Vector3.Lerp(Vector3.Lerp(V(0, 0.12f, 0.5f), belly, up), V(0, 1.09f, 0.72f), far) + V(0, 0.16f, 0) * Mathf.Sin(far * Mathf.PI));
+                };
+            }
+            else if (i == 2) { figure.Hold(Held.Rod); float[] at = { 0.02f, 0.05f, 0.08f, 0.1f, 0.4f, 0.815f, 0.836f, 0.853f }; with = dt => { float s = Mathf.Clamp((t - 0.2f) / 0.5f, 0, at.Length - 1.001f); int n = (int)s; figure.Work(Labour.Fish, V(0, -0.5f, 5), V(0, -0.5f, 5), 1, 1 + Mathf.Lerp(at[n], at[n + 1], s - n)); }; }
+            else if (i < 6)
+            {
+                var two = put("Hurt");
+                var hurt = two.AddComponent<Figure>();
+                hurt.Setup(Role.Guard, i == 5 ? Duty.Axeman : Duty.Shield, 1);
+                hurt.Build(palette);
+                two.transform.position = V(0.47f, 0, 0.03f);
+                if (i == 3) { hurt.Play(Gesture.Die); for (int k = 0; k < 90; k++) hurt.Rehearse(Dt); }
+                bool rose = i != 3;
+                with = dt =>
+                {
+                    if (!rose && t > 1) { rose = true; hurt.Rise(2.3f); }
+                    if (i > 3) two.transform.SetPositionAndRotation(go.transform.TransformPoint(0.47f, 0, 0.03f), go.transform.rotation);
+                    if (rose) hurt.Work(Labour.Leaned, go.transform, V(-0.17f, 1.43f, 0.05f), V(0, 1.1f, 0.2f), 0.5f);
+                    hurt.Rehearse(dt);
+                    bool up = i > 3 || t > 2.8f;
+                    figure.Work(Labour.Support, up ? hurt.Hand(false) : hurt.Chest(V(-0.2f, 0.12f, 0.05f)), up ? hurt.Waist(V(0.06f, 0.1f, -0.15f)) : hurt.Chest(V(-0.12f, 0.02f, -0.12f)), 0.6f);
+                };
+            }
+            else
+            {
+                var child = put("Horse"); var horse = child.AddComponent<Horse>(); horse.Setup(1, false); horse.Build(palette[0]);
+                Vector3 mouth = V(0, 0.72f, 0.5f);
+                child.transform.SetPositionAndRotation(V(1.62f, 0, 0.75f), Quaternion.Euler(0, -90, 0));
+                var load = put("Bucket").transform; load.gameObject.AddComponent<MeshFilter>().sharedMesh = TownThings.Of(Held.Bucket); load.gameObject.AddComponent<MeshRenderer>().sharedMaterial = palette[0];
+                load.SetPositionAndRotation(mouth + V(0, 0.34f, 0), Quaternion.Euler(14, 0, 0));
+                figure.Work(Labour.Load, load, V(-0.145f, -0.28f, 0), V(0.145f, -0.28f, 0), 0.7f);
+                with = dt => { horse.Drink(mouth + V(0, 0.06f, 0)); horse.Rehearse(dt); };
+            }
+            return (go.transform, dt => { t += dt; with?.Invoke(dt); figure.Rehearse(dt); }, 2, figure.Stands, i == 6 ? 5 : i > 3 ? 2.9f : 3.4f, 1);
+        });
+
         /// The stuck carriage with all who push, from six sides.
         [BridgeCommand("pushshots")]
         public static string Pushers() => FigureShots.Render("Temp/ptk_push.png", 12, 38, (i, put, eye, palette) =>

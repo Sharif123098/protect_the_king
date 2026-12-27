@@ -149,7 +149,7 @@ namespace ProtectTheKing.EditorTools
                         for (int i = 0; i < 5; i++) { float z = Mathf.Round(body.position.z * 2) / 2 + (i - 2) * 0.5f; posts[i].position = new Vector3(body.position.x, body.position.y + (z - body.position.z) * strip.slope - 0.01f, z); posts[i].rotation = Quaternion.Euler(-Mathf.Atan(strip.slope) * Mathf.Rad2Deg, 0, 0); }
                         // Skinned meshes are only posed anew once in a frame of the Editor: draw what they look like now.
                         var frozen = new List<(SkinnedMeshRenderer, GameObject, Mesh)>();
-                        foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>())
+                        foreach (var skin in made.Where(m => m != null).SelectMany(m => m.GetComponentsInChildren<SkinnedMeshRenderer>()).Distinct().Where(s => s.enabled).ToArray())
                         {
                             var mesh = new Mesh();
                             skin.BakeMesh(mesh, true);

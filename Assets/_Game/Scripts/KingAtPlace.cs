@@ -94,7 +94,9 @@ namespace ProtectTheKing
             {
                 figure.Hold(Held.Rod);
                 Vector3 water = look;
-                line = FishingLine.Cast(() => figure.Hand(true) + transform.rotation * new Vector3(-0.08f, 0.68f, 1.44f), water, GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial);
+                line = FishingLine.Cast(() => figure.Tip(1.6f), water, GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial);
+                line.Rhythm = () => figure.Labour == Labour.Fish ? figure.WorkBeat : 0.5f;
+                figure.Work(Labour.Fish, water, water);
             }
         }
 
@@ -120,8 +122,8 @@ namespace ProtectTheKing
                 blows = figure.Strokes;
                 if (near || player != null && (player.position - Position).sqrMagnitude < 900) { Sounds.Play(Noise.SteelHit, worksOn, 0.6f); if (Volley.Instance != null) for (int i = 0; i < 2; i++) Volley.Instance.Smoke(worksOn, Random.insideUnitSphere * 1.4f + Vector3.up, 0.3f, 0.035f, new Color(1, 0.6f, 0.2f, 0.9f)); }
             }
-            if (line != null) line.Under = Mathf.MoveTowards(line.Under, now % 7 < 0.5f ? 0.4f : 0, 0.3f);
-            switch (deed) { case Activity.Pray: Doing = "Praying"; break; case Activity.Hammer: Doing = "Trying the hammer"; break; case Activity.Fish: Doing = "Fishing"; break; case Activity.Sea: Doing = "Looking out over the water"; break; case Activity.Eat: Doing = "Eating with them"; break; case Activity.Warm: Doing = "Warming his hands"; break; case Activity.Banner: Doing = "At the banner"; break; case Activity.Horses: Doing = "With the horses"; break; case Activity.Talk: Doing = "Talking with them"; break; default: Doing = "Looking after it"; break; }
+            if (deed == Activity.Fish) { Doing = "Fishing"; if (figure.Labour != Labour.Fish) figure.Work(Labour.Fish, worksOn, worksOn); return; }
+            switch (deed) { case Activity.Pray: Doing = "Praying"; break; case Activity.Hammer: Doing = "Trying the hammer"; break; case Activity.Sea: Doing = "Looking out over the water"; break; case Activity.Eat: Doing = "Eating with them"; break; case Activity.Warm: Doing = "Warming his hands"; break; case Activity.Banner: Doing = "At the banner"; break; case Activity.Horses: Doing = "With the horses"; break; case Activity.Talk: Doing = "Talking with them"; break; default: Doing = "Looking after it"; break; }
             if (now < turnsAt) return;
             float r = Random.value;
             figure.Rest();
@@ -129,7 +131,6 @@ namespace ProtectTheKing
             {
                 case Activity.Pray: figure.Work(Gesture.Pray); turnsAt = now + 20; break;
                 case Activity.Hammer: figure.Hold(Held.Hammer); if (r < 0.8f) { blows = figure.Strokes; figure.Work(Gesture.Hammer); turnsAt = now + Random.Range(7f, 12f); } else { figure.Play(Gesture.LookAround); turnsAt = now + 2.5f; } break;
-                case Activity.Fish: turnsAt = now + Random.Range(6f, 12f); if (r < 0.3f) figure.Play(Gesture.Nod); break;
                 case Activity.Sea: if (r < 0.5f) figure.Work(Gesture.CrossArms); else if (r < 0.7f) figure.Play(Gesture.Point); else figure.Play(Gesture.LookAround); turnsAt = now + Random.Range(5f, 9f); break;
                 case Activity.Eat: figure.Hold(Held.Bread); if (r < 0.55f) figure.Play(Townsman.Eating); else if (r < 0.8f) figure.Work(Gesture.Talk); else figure.Play(Gesture.Nod); turnsAt = now + Random.Range(4.5f, 7f); break;
                 case Activity.Warm: figure.Work(r < 0.75f ? Gesture.WarmHands : Gesture.Talk); turnsAt = now + Random.Range(7f, 13f); break;

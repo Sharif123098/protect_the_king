@@ -62,6 +62,7 @@ namespace ProtectTheKing
                 if (Habit(king) || Station(king)) return;
             }
             else habit = false;
+            if (aware && !rides && king.Velocity.sqrMagnitude < 0.3f && (Time.time < settleUntil || !Marksman && duty != Duty.Shield && duty != Duty.Banner && CartBetween(Position, Post) && Walker.Flat(Post - Position).sqrMagnitude < 196)) { KeepHere(); return; }
             if (aware && (Stands || duty == Duty.Outer)) { HoldPost(king, duty == Duty.Torch ? "Lighting" : "At his post"); return; }
             if (!aware && duty != Duty.Scout && Ranges && (king.State != KingState.Afraid || duty == Duty.Outer || rides)) { Roam(king); return; }
             switch (duty)

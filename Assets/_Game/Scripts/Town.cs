@@ -184,6 +184,7 @@ namespace ProtectTheKing
         {
             Vector3 push = aside = Vector3.zero;
             brake = 1;
+            if (me is Townsman loader && loader.AtSteps) return push;
             float own = me is Townsman man ? man.Girth : me is Animal beast ? beast.Girth : 0.3f;
             bool walks = way != Vector3.zero;
             for (int i = 0; i < crowd; i++)

@@ -57,6 +57,13 @@ namespace ProtectTheKing
         public static float MostTurn(float speed) => Mathf.Lerp(55, 95, speed / 4);
         public bool Away => gone >= 0;
 
+        /// It lowers its head to the water there and drinks. Called every frame for as long as the bucket is held.
+        public void Drink(Vector3 water) { water_ = water; drinkUntil = Time.time + 0.4f; }
+        /// Its lips are in the water.
+        public bool Drinks => sips > 0.95f;
+        Vector3 water_;
+        float drinkUntil, sips, bows;
+
         public void Setup(int coat, bool war) { this.coat = coat; this.war = war; }
 
         /// Makes the body as a child of this object. Call Setup first.
@@ -517,6 +524,19 @@ namespace ProtectTheKing
             float idle = calm * (5 + 14 * (Mathf.PerlinNoise(clock * 0.11f, seed) - 0.4f)) * (1 - scared), rises = Vector2.Dot(slope, new Vector2(sin, cos));
             float neck = -pitch * 0.75f + nod + idle + 7 * step - 4 * bounce + 17 * leaps - 22 * scared + Mathf.Clamp(push * 5, -13, 9) + 14 * Mathf.Max(0, rises), head = -nod * 0.55f - idle * 0.35f - 3 * step - 15 * leaps + 11 * scared + breath - Mathf.Clamp(push * 2, -6, 5), roll = 0;
             float look = Mathf.Clamp(off * 0.85f + turning * 0.3f, -52, 52);
+            sips = Mathf.MoveTowards(sips, Time.time < drinkUntil && fear <= 0 && !walking ? 1 : 0, dt * 0.75f);
+            if (sips > 0)
+            {
+                habit = 0; habitAt = Mathf.Max(habitAt, clock + 2);
+                var skull = bones[HorseBody.Head];
+                Vector3 lips = skull.TransformPoint(0, -0.4f, 0.47f);
+                if (sips >= 1) bows = Mathf.Clamp(bows + (lips.y - water_.y) * 70 * dt, 5, 88); // as low as it needs to
+                float s = sips * sips * (3 - 2 * sips), gulp = Mathf.Sin(clock * 7.5f) * s;
+                neck = Mathf.Lerp(neck, bows, s) + gulp * 0.9f; head = Mathf.Lerp(head, -16, s) + gulp * 1.6f;
+                Vector3 to = transform.InverseTransformPoint(water_);
+                look = Mathf.Lerp(look, Mathf.Clamp(Mathf.Atan2(to.x, Mathf.Max(0.5f, to.z - 0.6f)) * Mathf.Rad2Deg, -40, 40), s);
+            }
+            else bows = 48;
             switch (habit)
             {
                 case 1: roll = Mathf.Sin(t * 27) * 13 * Mathf.Sin(Mathf.Clamp01(t / l) * Mathf.PI); neck += 6 * k; break;

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ProtectTheKing
 {
     /// Work for which the hands must be in the right place: they reach real points in the world, the body leans into the load, the feet brace and step.
-    public enum Labour { None, Push, Wheel, Pull, Haul, Winch, Lever, Ring, Bellows, Lift, Carry, Dig, Pick, Chop, Hammer, Saw, Bandage, Light, Climb }
+    public enum Labour { None, Push, Wheel, Pull, Haul, Winch, Lever, Ring, Bellows, Lift, Carry, Dig, Pick, Chop, Hammer, Saw, Bandage, Light, Climb, Load, Fish, Support, Leaned }
 
     public sealed partial class Figure
     {
@@ -53,6 +53,7 @@ namespace ProtectTheKing
                 case Labour.Saw: return 0.52f;
                 case Labour.Ring: case Labour.Carry: return 0.36f;
                 case Labour.Climb: return 0.4f;
+                case Labour.Load: return 0.45f;
                 default: return 0.47f;
             }
         }
@@ -99,11 +100,22 @@ namespace ProtectTheKing
                 case Labour.Bandage: return 0.75f;
                 case Labour.Dig: return 0.3f;
                 case Labour.Pick: case Labour.Chop: return 0.44f;
+                case Labour.Fish: return 1 / FishingTime;
                 default: return 0.42f;
             }
         }
 
         static float Lands(Labour what) => what == Labour.Hammer ? 0.8f : what == Labour.Pick || what == Labour.Chop ? 0.74f : what == Labour.Dig ? 0.24f : 0.35f;
+
+        internal const float FishingTime = 17; // seconds from one cast to the next
+        /// How far the rod is swung back for the cast, how hard it is struck and pulled, and one pull of the line after the other.
+        static void Angles(float c, out float back, out float strike, out float pull)
+        {
+            back = Ease(0, 0.05f, c) * (1 - Ease(0.072f, 0.09f, c));
+            strike = Ease(0.8f, 0.812f, c) * (1 - Ease(0.955f, 0.998f, c));
+            float t = Mathf.Clamp01((c - 0.82f) / 0.13f) * 4;
+            pull = t <= 0 || t >= 4 ? 0 : 0.5f - 0.5f * Mathf.Cos(t * Mathf.PI * 2);
+        }
 
         /// Time goes on whether he is seen or not.
         void ToilOn(float dt)
@@ -119,7 +131,7 @@ namespace ProtectTheKing
         void Toiling(ref Pose p, float dt)
         {
             ToilOn(dt);
-            bool upset = fallen > 0 || sits && doing != Labour.Lever || act != None && (act == (int)Gesture.Attack || act == (int)Gesture.Block || act == (int)Gesture.Hit || act == (int)Gesture.Shoot || act == (int)Gesture.Reload || act == (int)Gesture.Throw);
+            bool upset = fallen > 0 && doing != Labour.Leaned || fallen > 0.6f || sits && doing != Labour.Lever || act != None && (act == (int)Gesture.Attack || act == (int)Gesture.Block || act == (int)Gesture.Hit || act == (int)Gesture.Shoot || act == (int)Gesture.Reload || act == (int)Gesture.Throw);
             bool wants = toil != Labour.None && toil == doing && !upset;
             stowed = Mathf.MoveTowards(stowed, toil != Labour.None && !upset && Laden || toilK > 0.3f && Laden ? 1 : 0, dt * 2.1f);
             toilK = Mathf.MoveTowards(toilK, wants && (!Laden || stowed > 0.55f) ? 1 : 0, dt * (wants ? 2 : upset ? 8 : 2.6f));
@@ -223,16 +235,42 @@ namespace ProtectTheKing
                     want = 0.56f; most = 50; q.spine.x = 8; middle -= Vector3.forward * (torch ? 0.4f : 0.13f); front = 0.14f; back = -0.12f;
                     if (R.y < 0.6f) knees = 0.8f;
                     break;
+                case Labour.Load: // from the ground with the knees, before the belly with a straight back, far away with the whole body
+                {
+                    float low = Ease(1, 0.55f, middle.y), far = Ease(0.42f, 0.7f, middle.z);
+                    want = Mathf.Lerp(0.42f, 0.5f, low); knees = 0.8f * low; most = Mathf.Lerp(24, 62, Mathf.Max(low, far)); q.spine.x = Mathf.Lerp(-4, 10, low);
+                    q.drop = 0.04f; width = Mathf.Lerp(0.12f, 0.2f, low); front = 0.05f + 0.16f * far * (1 - low); back = -0.1f - 0.08f * far * (1 - low); q.shrug = 0.01f * low; q.looking = 0.45f; q.heel = 0.3f * far;
+                    break;
+                }
+                case Labour.Fish: // swings back, casts, waits, strikes and brings the line in
+                {
+                    Angles(c, out float swing, out float strike, out float pull);
+                    float out_ = Ease(0.07f, 0.088f, c) * (1 - Ease(0.1f, 0.18f, c));
+                    q.spine.x = 5 - 13 * swing + 12 * out_ - 9 * strike - 6 * strike * pull + 1.2f * Mathf.Sin(clock * 0.6f);
+                    q.drop = 0.03f + 0.07f * strike + 0.03f * swing; q.shift.z = -0.05f * swing + 0.05f * out_ - 0.07f * strike;
+                    front = 0.17f; back = -0.17f; width = 0.13f; q.heel = 0.6f * out_; twist = 16 * swing - 5 * out_ + 7 * strike * pull; q.looking = 0.6f;
+                    break;
+                }
+                case Labour.Support: // holds another man up: first bent down to him, then upright beside him
+                    want = 0.5f; most = 58; q.drop = 0.03f; width = 0.17f; front = 0.06f; back = -0.1f; q.looking = 0.5f;
+                    if (R.y < 0.8f) knees = 0.8f; else { q.spine.x = 5; q.spine.z = 3; }
+                    break;
+                case Labour.Leaned: // his weight hangs on the other one, his head is down
+                    q.spine.x = 15 + 3 * Mathf.Sin(clock * 1.7f); q.spine.z = 7; q.drop = 0.045f; q.neck.x += 13; front = back = 0; q.looking = 0.9f;
+                    break;
                 case Labour.Climb: want = 0.6f; q.spine.x = 7; q.shift.z = Rung(R.y - 0.3f, L, R).z - 0.4f; most = 16; front = back = 0; q.drop = 0.02f; q.looking = 0.5f; break;
             }
             // Some push with the left foot behind, some with the right one; the knees of all give a little.
             stanceX[rear] = rear == 0 ? -width : width; stanceX[1 - rear] = rear == 0 ? width : -width;
             stanceZ[rear] = back; stanceZ[1 - rear] = front;
 
-            if (doing != Labour.Climb) Bend(ref q, L, R, middle, want, most, knees);
+            bool free = doing == Labour.Fish || doing == Labour.Leaned || doing == Labour.Support && R.y >= 0.8f; // his back has nothing to reach for
+            if (free) middle = doing == Labour.Fish ? middle : new Vector3(0, 0.9f, 1);
+            float leans = q.spine.z;
+            if (doing != Labour.Climb && !free) Bend(ref q, L, R, middle, want, most, knees);
             q.spine.y = twist - chestYaw * 0.9f + Mathf.Clamp(Mathf.Atan2(middle.x, Mathf.Max(0.3f, middle.z)) * Mathf.Rad2Deg * 0.45f, -28, 28);
             float tremble = f * e * e;
-            q.spine.z += 0.5f * tremble * Mathf.Sin(clock * 47); q.shift.x += 0.002f * tremble * Mathf.Sin(clock * 53);
+            q.spine.z = leans + 0.5f * tremble * Mathf.Sin(clock * 47); q.shift.x += 0.002f * tremble * Mathf.Sin(clock * 53);
             // Eyes on the work, now and then up and around.
             float up2 = Ease(0.62f, 0.8f, Mathf.PerlinNoise(clock * 0.22f, seed + 3));
             q.look = new Vector2(Mathf.Atan2(middle.x, Mathf.Max(0.25f, middle.z)) * Mathf.Rad2Deg + 34 * up2 * flip, Mathf.Clamp(Mathf.Atan2(1.45f - q.drop - middle.y, Mathf.Max(0.3f, middle.z)) * Mathf.Rad2Deg, -45, 52) * (1 - up2));
@@ -363,6 +401,30 @@ namespace ProtectTheKing
                     else { r = R - way * 0.12f; ar = way; kl = 0; }
                     break;
                 }
+                case Labour.Load: al = ar = new Vector3(0, 0.12f, 1); el = new Vector3(-0.8f, -0.8f, -0.4f); er = new Vector3(0.8f, -0.8f, -0.4f); break;
+                case Labour.Fish:
+                {
+                    Angles(c, out float swing, out float strike, out float pull);
+                    float a = (26 + 2 * Mathf.Sin(clock * 0.9f) + 98 * swing + strike * (24 + 20 * pull)) * Rad;
+                    ar = chestTurn * new Vector3(-0.04f, 0, 1); ar.y = 0; ar = ar.normalized * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
+                    r = chest + chestTurn * new Vector3(0.17f - 0.02f * swing, -0.13f + 0.36f * swing + 0.09f * strike, 0.29f - 0.14f * swing + 0.03f * strike);
+                    // The left hand steadies the end of the rod; then it pulls in the line, arm's length by arm's length.
+                    float draws = c > 0.82f && c < 0.95f ? 1 : 0;
+                    drawing = Mathf.MoveTowards(drawing, draws, Time.deltaTime * 4);
+                    l = Vector3.Lerp(r - ar * 0.22f + new Vector3(-0.02f, 0.01f, 0), Vector3.Lerp(r + ar * 0.13f + new Vector3(-0.03f, 0, 0), hips + new Vector3(-0.27f, 0.12f, 0.12f), pull), drawing);
+                    al = Vector3.Slerp(ar, new Vector3(0.3f, 0.3f, 1), drawing);
+                    el = new Vector3(-0.9f, -0.7f, -0.4f); er = new Vector3(0.9f, -0.6f + swing, -0.3f);
+                    break;
+                }
+                case Labour.Support: // the right arm round his waist, the left hand holds his wrist at the own shoulder
+                    ar = new Vector3(0.9f, 0.1f, 0.4f); er = new Vector3(0.5f, -0.4f, -1); al = new Vector3(0.2f, 0.9f, 0.3f); el = new Vector3(-0.8f, -1, 0.1f);
+                    break;
+                case Labour.Leaned: // the left arm over the shoulders of the other, the right hand on the wound
+                    r = chest + chestTurn * new Vector3(0.03f, -0.2f, 0.17f); ar = new Vector3(-0.9f, 0.2f, 0.4f); er = new Vector3(0.9f, -0.5f, -0.2f);
+                    al = new Vector3(-0.3f, -0.5f, 0.8f); el = new Vector3(-0.4f, 0.35f, -1);
+                    if (torch || scout || banner) kl = 0;
+                    if (outer || gunner) kr = stowed > 0.55f ? kr : 0;
+                    break;
                 case Labour.Climb:
                     l = Climbs(1.42f, 0, L, R, -0.15f, out float m); l.z -= 0.09f * m; r = Climbs(1.42f, 1, L, R, 0.15f, out m); r.z -= 0.09f * m;
                     al = ar = side; el = new Vector3(-1, -0.7f, -0.1f); er = new Vector3(1, -0.7f, -0.1f);
@@ -373,6 +435,7 @@ namespace ProtectTheKing
             handL = Vector3.LerpUnclamped(handL, l, kl); aimL = Vector3.LerpUnclamped(aimL, al.normalized, kl); left.elbow = Vector3.LerpUnclamped(left.elbow, el, kl);
         }
 
+        float drawing;
         Vector3 shoulderAt(int side) => chest + chestTurn * new Vector3(side * shoulder, 0.2f, 0);
 
         /// Grips far out, pulls in, lets go and reaches out again beside the rope.

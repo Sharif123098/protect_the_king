@@ -66,6 +66,7 @@ namespace ProtectTheKing
             bool urgent = brisk;
             place = Cart.Outside(place, rides ? 1.1f : 0.65f);
             Vector3 corner = AroundCart(place);
+            if (Plants(corner)) return;
             bool passes = round != 0 && King.Instance != null && King.Instance.Velocity.sqrMagnitude > 0.2f;
             if (passes) speed = Mathf.Max(speed, King.Instance.Velocity.magnitude + 1.5f); // whoever wants to get past a rolling carriage steps out, or he never does
             if (passes != unyielding && insideSince == 0) { unyielding = passes; walker.Yield(!passes); } // the avoidance of the ground would hold him back behind it
@@ -74,6 +75,30 @@ namespace ProtectTheKing
             float from = Mathf.Clamp(gait, 0.4f, Walker.Flat(walker.Velocity).magnitude + 0.8f); // whoever stands begins slowly
             gait = Mathf.MoveTowards(from, speed, urgent ? 1.6f : speed > from ? 0.3f : 0.45f);
             walker.GoTo(corner, Mathf.Max(0.5f, gait), round == 0 ? near : 0.3f);
+        }
+
+        Vector3 trod; // the way he has walked just now
+        float trodAt, plantedUntil;
+
+        /// Nobody turns on his heel after every hop of an enemy: he plants his feet, looks, and only then goes the other way. True: he stands.
+        bool Plants(Vector3 goal)
+        {
+            var king = King.Instance;
+            float now = Time.time;
+            if (rides || !brisk || king == null || king.Velocity.sqrMagnitude > 0.5f) { trod = Vector3.zero; return false; }
+            if (now < plantedUntil) { walker.Stop(); gait = 0; return true; }
+            Vector3 way = Walker.Flat(goal - Position), flow = Walker.Flat(walker.Velocity);
+            float far = way.magnitude;
+            if (trod != Vector3.zero && now < trodAt + 0.7f && far > 0.05f && Vector3.Dot(way, trod) < far * 0.1f)
+            {
+                trod = Vector3.zero;
+                plantedUntil = now + (far > 4 ? Random.Range(0.4f, 0.8f) : Random.Range(0.9f, 1.6f));
+                walker.Stop();
+                gait = 0;
+                return true;
+            }
+            if (flow.sqrMagnitude > 0.3f) { trod = flow.normalized; trodAt = now; }
+            return false;
         }
 
         /// The next corner of the carriage on the shorter way around it, or the place itself.
@@ -211,7 +236,7 @@ namespace ProtectTheKing
             if (pace > 0.4f) going /= pace; else going = Vector3.zero;
             foreach (var g in All)
             {
-                if (g == this) continue;
+                if (g == this || g == bears || g == leansOn) continue;
                 Vector3 off = here - g.Position;
                 if (off.x * off.x + off.z * off.z > 25 || Mathf.Abs(off.y) > 1.8f) continue;
                 float weight = rides ? (g.rides ? 1 : 0.35f) : g.rides ? 1.5f : 1, need = rides && g.rides ? 1.5f : rides || g.rides ? 1.25f : brisk ? 0.85f : 1;

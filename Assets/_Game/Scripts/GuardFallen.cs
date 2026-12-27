@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace ProtectTheKing
 {
@@ -61,20 +62,23 @@ namespace ProtectTheKing
             if (who != Life || !down) return;
             down = false;
             Helped = 0;
+            var hand = !byCommander && helper != null && !helper.down ? helper : null;
             helper = null;
-            upAt = Time.time + Figure.Length(Gesture.Die);
+            float slowly = hand != null ? 2.3f : Figure.Length(Gesture.Die);
+            upAt = Time.time + slowly;
             Fallen.Remove(this);
             Register();
             BeginDuty();
             walker.Lie(false);
             if (figure != null)
             {
-                figure.Rise();
+                figure.Rise(slowly);
                 figure.SetChosen(Commander.Instance != null && Commander.Instance.IsChosen(Commander.GroupOf(duty)));
             }
             if (carried != null) carried.Burn = 1;
             Sounds.Play(Noise.HelpUp, Position);
             Say("Getting up");
+            if (hand != null) LeanOn(hand);
             HelpedUp?.Invoke(this);
             if (byCommander) Thank(Cue.Lifted, upAt - Time.time + 0.6f);
             byCommander = false;
@@ -122,7 +126,8 @@ namespace ProtectTheKing
                 patient.helper = this;
                 BeginDuty();
             }
-            Vector3 beside = patient.Middle + patient.transform.right * (Vector3.Dot(Position - patient.Middle, patient.transform.right) < 0 ? -0.62f : 0.62f);
+            Vector3 beside = patient.Middle - patient.transform.right * 0.62f; // on his left, where he will hold him afterwards
+            if (!NavMesh.SamplePosition(beside, out _, 0.7f, NavMesh.AllAreas)) beside = patient.Middle + patient.transform.right * 0.62f;
             float away = Walker.Flat(beside - Position).magnitude;
             Say("Helping");
             if (away > 0.35f && !(There && away < 1)) { if (figure != null && figure.Labour == Labour.Bandage) figure.Rest(); Go(beside, Jog, 0.3f); return true; }

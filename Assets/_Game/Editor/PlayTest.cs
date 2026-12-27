@@ -322,6 +322,23 @@ namespace ProtectTheKing.EditorTools
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
             else if (from.StartsWith("gate,")) { GateLife.Instance.View(from, main.transform); foreach (var t in hand) t.gameObject.SetActive(false); } // gate,x,height,z,yaw,pitch as seen from the gatehouse
+            else if (from.StartsWith("does,")) // does,Load or does,Load,2: whoever does this work, from his side; the number only names the picture
+            {
+                var wanted = (Labour)Enum.Parse(typeof(Labour), from.Split(',')[1]);
+                var busy = UnityEngine.Object.FindObjectsByType<Figure>(FindObjectsInactive.Exclude).Where(f => f.Labour == wanted).OrderBy(f => (f.transform.position - at).sqrMagnitude).FirstOrDefault();
+                if (busy == null) Note("nobody does " + wanted);
+                else
+                {
+                    var his = busy.transform;
+                    float far = wanted == Labour.Fish ? 5.5f : 3.1f;
+                    main.transform.position = his.position + (his.right * (wanted == Labour.Support ? -0.5f : 1) + his.forward * (wanted == Labour.Support ? 1 : 0.55f)).normalized * far + Vector3.up * 1.7f;
+                    Vector3 eyes = his.position + his.forward * 0.4f + Vector3.up * 0.95f, off = main.transform.position - eyes;
+                    for (int i = 0; i < 16 && Physics.Raycast(eyes + off.normalized * 0.7f, off, off.magnitude - 0.5f, ~(1 << 2), QueryTriggerInteraction.Ignore); i++) main.transform.position = eyes + Quaternion.Euler(0, (i % 2 == 0 ? 1 : -1) * (i / 2 + 1) * 22, 0) * off; // nothing before the picture
+                    main.transform.LookAt(eyes);
+                    Note(wanted + " by " + busy.name + ", " + (Cart.Instance == null ? "" : "seen from the carriage at " + Cart.Instance.transform.InverseTransformPoint(his.position).ToString("0.0")));
+                }
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
             else if (from == "horse")
             {
                 var horse = UnityEngine.Object.FindObjectsByType<Horse>(FindObjectsInactive.Exclude).OrderBy(h => (h.transform.position - at).sqrMagnitude).First().transform;

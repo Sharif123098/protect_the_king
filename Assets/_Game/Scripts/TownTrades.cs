@@ -207,7 +207,8 @@ namespace ProtectTheKing
                     {
                         case 0: if (!At(0)) return; Figure.Hold(Held.None); Once(Gesture.Take, now, Figure.ImpactTime(Gesture.Take) - Figure.Length(Gesture.Take)); stage = 1; break;
                         case 1: Figure.Hold(tool); busyUntil = now + 1.7f; stage = 2; break;
-                        case 2: if (!At(1)) return; Once(Gesture.Give, now, -1.2f); stage = 3; break;
+                        case 2: if (title == "Stable hand" && Thirsty()) { stage = 10; return; } if (!At(1)) return; Once(Gesture.Give, now, -1.2f); stage = 3; break;
+                        case 10: case 11: case 12: Waters(now); break;
                         case 3: Made(); Figure.Hold(Held.None); if (r < 0.3f) Do(Gesture.CrossArms, now, 4, 10); else if (r < 0.5f) Once(Gesture.LookAround, now, 0.6f); else Pause(now, 1, 4); stage = spots.Length > 2 && Random.value < 0.35f ? 4 : 0; break;
                         default: if (!At(2)) return; Pause(now, 4, 12); stage = 0; break;
                     }

@@ -152,6 +152,7 @@ namespace ProtectTheKing
         {
             if (down) { Lie(); return; }
             float now = Time.time;
+            if (!ReferenceEquals(leansOn, null) || !ReferenceEquals(bears, null)) { if (Paired(now)) return; }
             StayOut();
             if (rides) InSaddle(); else if (mount != null) MountAgain();
             if (now < upAt) return;
@@ -527,7 +528,7 @@ namespace ProtectTheKing
             if (left) { outOfReach = opponent; reachAgainAt = now + 3; }
             if (!stands || left || (!striking && now >= chooseAt))
             {
-                chooseAt = now + 1.2f;
+                chooseAt = now + 2.4f;
                 var found = reach > 0 ? FindOpponent(centre, reach, onlyScary) : null;
                 if (found == null) found = FindOpponent(Position, own, true);
                 if (!stands || left)
@@ -558,7 +559,7 @@ namespace ProtectTheKing
                 bool upon = (t.Position - Position).sqrMagnitude < 5.8f; // it is upon him: no time to count
                 if (busy >= Enough(t) + (upon ? 1 : 0)) continue;
                 if (!upon && opponent == null && far > 36 && Plenty()) continue;
-                float worth = (t.Position - Position).magnitude + Mathf.Sqrt(far) * 0.5f + (busy < 2 ? 0 : (busy - 1) * 4) - (t == opponent ? 2 : 0) - (Pressing(t) ? 5 : 0);
+                float worth = (t.Position - Position).magnitude + Mathf.Sqrt(far) * 0.5f + (busy < 2 ? 0 : (busy - 1) * 4) - (t == opponent ? 4 : 0) - (Pressing(t) ? 5 : 0) + (!upon && CartBetween(Position, t.Position) ? 7 : 0); // whoever stands on its side of the carriage takes it
                 if (worth < least) { least = worth; best = t; }
             }
             return best;
@@ -593,8 +594,13 @@ namespace ProtectTheKing
         }
         Vector3 SpotAt(int s) => opponent.Position + Quaternion.Euler(0, s * 60, 0) * new Vector3(0, 0, opponent.Girth + 1.1f);
 
+        Vector3 stepTo;
+        float stepUntil;
+        float settleUntil; // after a fight he stands and looks around before he goes anywhere
+
         void EndFight()
         {
+            if (!ReferenceEquals(opponent, null)) settleUntil = Time.time + Random.Range(1.3f, 2.8f);
             opponent = null;
             landsAt = 0;
             misses = 0;
@@ -626,7 +632,10 @@ namespace ProtectTheKing
             if (side < 0) // no room at him: stands ready behind the others, on the side where he is
             {
                 float around = (bearing + Sway(0.15f, 2) * 8) * Mathf.Deg2Rad;
-                Go(foeAt + new Vector3(Mathf.Sin(around), 0, Mathf.Cos(around)) * (3.8f + opponent.Girth), Mathf.Clamp(distance, 2, Run), 0.6f);
+                Vector3 ready = foeAt + new Vector3(Mathf.Sin(around), 0, Mathf.Cos(around)) * (3.8f + opponent.Girth);
+                float off = Walker.Flat(ready - Position).magnitude;
+                resting = off < (resting ? 1.7f : 0.7f) || resting && distance > 3 && distance < 5.5f + opponent.Girth && !CartBetween(Position, opponent.Position); // does not dance after every step of it
+                if (resting) walker.Stop(); else Go(ready, Mathf.Clamp(off * 0.8f, 1.6f, Run), 0.6f);
                 walker.Face(-from);
                 return true;
             }
@@ -656,11 +665,13 @@ namespace ProtectTheKing
                 turn = Mathf.DeltaAngle(bearing, side * 60);
             }
             // In a wide bow to his own side first, and only from there at him.
-            float off = Mathf.Abs(turn), angle = side * 60, radius = opponent.Girth + 1.1f;
-            bool arc = off > 32;
+            float wide = Mathf.Abs(turn), angle = side * 60, radius = opponent.Girth + 1.1f;
+            bool arc = wide > 32;
             if (distance > 9) { angle = bearing + Mathf.Clamp(turn, -60, 60); radius = 5; }
-            else if (arc) { angle = bearing + Mathf.Sign(turn) * Mathf.Min(off, 55); radius = Mathf.Clamp(distance * 0.92f, Arm + 1.5f, 5.5f); }
-            Go(foeAt + Quaternion.Euler(0, angle, 0) * new Vector3(0, 0, radius), distance > 7 ? Run : arc ? 2.7f : Pace.Hurry, 0.3f);
+            else if (arc) { angle = bearing + Mathf.Sign(turn) * Mathf.Min(wide, 55); radius = Mathf.Clamp(distance * 0.92f, Arm + 1.5f, 5.5f); }
+            Vector3 goal = foeAt + Quaternion.Euler(0, angle, 0) * new Vector3(0, 0, radius);
+            if (now < stepUntil && (goal - stepTo).sqrMagnitude < 5) goal = stepTo; else { stepTo = goal; stepUntil = now + 0.9f; } // finishes the step he has begun
+            Go(goal, distance > 7 ? Run : arc ? 2.7f : Pace.Hurry, 0.3f);
             walker.Face(-from);
             chasing = true;
             return true;

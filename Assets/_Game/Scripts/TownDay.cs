@@ -7,7 +7,7 @@ namespace ProtectTheKing
     /// Everything happens in small steps, each time Town lets him think. Whoever is needed elsewhere (Acting) leaves it at once, and what he carried is back where it came from.
     public sealed partial class Townsman
     {
-        enum Plan { None, Haul, Meet, Eat, Pray, Sleep, Watch, Shoe, Count, Steal, Shelter }
+        enum Plan { None, Haul, Meet, Eat, Pray, Sleep, Watch, Shoe, Count, Steal, Shelter, Water }
 
         readonly struct Way_ { public readonly string Who; public readonly Ware From, To; public readonly Held Load; public Way_(string who, Ware from, Ware to, Held load) { Who = who; From = from; To = to; Load = load; } }
         static readonly Way_[] ways =
@@ -99,7 +99,7 @@ namespace ProtectTheKing
             if (mate != null && mate.host == this) { mate.host = null; mate.attends = false; mate.Figure.LookAhead(); }
             if (nook >= 0 && CastleSpots.Instance != null) CastleSpots.Instance.Leave(nook, this);
             if (plan == Plan.Eat) eating = Mathf.Max(0, eating - 1);
-            if (plan == Plan.Haul || plan == Plan.Eat || plan == Plan.Watch || plan == Plan.Steal || plan == Plan.Shoe) Figure.Hold(Held.None);
+            if (plan == Plan.Haul || plan == Plan.Eat || plan == Plan.Watch || plan == Plan.Steal || plan == Plan.Shoe || plan == Plan.Water) Figure.Hold(Held.None);
             Figure.Rest();
             Figure.LookAhead();
             plan = Plan.None;
@@ -168,6 +168,7 @@ namespace ProtectTheKing
         {
             if (trade == Trade.Play) return Random.value < 0.12f && Steals();
             if (Random.value < 0.85f && Hauls()) return true;
+            if (title == "Stable boy" && now > waterAt && Thirsty()) { from = TownStore.Of(Ware.Well); if (from != null && from.Free(this)) { from.User = this; waterAt = now + Between(70, 150); plan = Plan.Water; return true; } from = null; }
             if (title == "Groom" && Random.value < 0.5f && Has(Ware.Shod, 1, out from)) { from.User = this; plan = Plan.Shoe; return true; }
             if (title == "Steward" && now > countAt && Random.value < 0.4f)
             {
@@ -308,6 +309,14 @@ namespace ProtectTheKing
                         case 5: to.Put(carries); carries = 0; Figure.Hold(Held.None); if (Town.Heard(transform.position, 25)) Sounds.Play(Noise.WoodHit, transform.position + Vector3.up * 0.5f, 0.12f); if (Random.value < 0.5f) Tell(TownTalk.Brought(to.Is)); Next(now, 2); break;
                         default: End(Between(6, 22)); break;
                     }
+                    break;
+
+                case Plan.Water: // from the well to the horses at the rail, see TownStable
+                    if (leg == 0) { Figure.Hold(Held.None); there = Reach(from.At); if (there < 0) { End(20); return; } if (there > 0) Next(now, 0); }
+                    else if (leg == 1) { Face(from.Look - transform.position); Toil(Labour.Haul, from.Look, 1.05f, now, 0, 0); Next(now, 5); }
+                    else if (leg == 2) { Figure.Rest(); Figure.Hold(Held.Bucket); from.Leave(this); stage = 10; Next(now, 0.7f); }
+                    else if (stage >= 10) Waters(now);
+                    else End(Between(5, 15));
                     break;
 
                 case Plan.Shoe: // a shoe is nailed on

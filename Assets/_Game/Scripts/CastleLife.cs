@@ -241,6 +241,7 @@ namespace ProtectTheKing
             StartCoroutine(Harness(1, groom, 4));
             var hands = Nearest(3, cart.transform.position, false);
             for (int i = 0; i < hands.Count; i++) StartCoroutine(Load(hands[i], i));
+            toLoad = Nth(Nook.Load, 0) < 0 ? 0 : hands.Count;
             var lookers = Nearest(5, cart.transform.position, true);
             for (int i = 0; i < lookers.Count; i++) StartCoroutine(LookOn(lookers[i], i));
             yield return new WaitForSeconds(3);
@@ -257,7 +258,7 @@ namespace ProtectTheKing
                 int away = 0;
                 foreach (var guard in Guard.All) if (!guard.InPlace) away++;
                 bool there = King.Instance == null || King.Instance.AtCart;
-                if (away == 0 && cart.Ready && there || passed > Longest) break;
+                if (away == 0 && cart.Ready && there && (toLoad <= 0 || passed > 48) || passed > Longest) break;
             }
             if (!cart.Ready) cart.HarnessNow();
             foreach (var guard in Guard.All) if (!guard.InPlace) guard.FallIn();
@@ -359,6 +360,10 @@ namespace ProtectTheKing
             cart.HorseAt(horse, place, turn);
         }
 
+        const float StepsAside = 0.4f; // where the steps and the door of the carriage are
+        int toLoad; // how many have not yet put their first load into the carriage
+        Townsman loading; // who stands at the steps
+
         /// Chests and sacks from the heap to the steps of the carriage, twice if there is time.
         IEnumerator Load(Townsman who, int number)
         {
@@ -371,23 +376,49 @@ namespace ProtectTheKing
             var spots = CastleSpots.Instance;
             for (int turn = 0; turn < 2; turn++)
             {
+                var kind = (number + turn) % 3 == 0 ? Held.Sack : (number + turn) % 3 == 1 ? Held.Crate : Held.Basket;
+                Vector3 way = spots.Way(heap), lies = spots[heap].at + way * 0.5f;
+                var load = HandLoad.Lay(kind, lies, Quaternion.LookRotation(way), who.Figure);
                 yield return Go(who, spots[heap].at, turn == 0 ? 2.4f : 1.7f, 22);
-                who.Face(spots.Way(heap));
-                who.Play(Gesture.Take);
-                yield return new WaitForSeconds(Figure.ImpactTime(Gesture.Take));
-                who.Hold((number + turn) % 3 == 0 ? Held.Sack : (number + turn) % 3 == 1 ? Held.Crate : Held.Basket);
-                yield return new WaitForSeconds(0.9f);
-                Vector3 steps = cart.Steps + cart.transform.right * ((number - 1) * 0.95f) - cart.transform.forward * 0.35f;
-                yield return Go(who, steps, 1.35f, 22);
-                who.Face(cart.transform.position - who.Position);
-                who.Play(Gesture.Give);
-                yield return new WaitForSeconds(Figure.ImpactTime(Gesture.Give));
-                who.Hold(Held.None);
-                cart.Struck(steps, 0.12f);
+                who.Face(lies - who.Position);
+                yield return new WaitForSeconds(0.35f);
+                load.Grab(who.Figure); // down with the knees, both hands under it, and up
+                for (float until = Time.time + 1.6f; Time.time < until && who.Figure.Gripped < 0.98f;) yield return null;
+                yield return new WaitForSeconds(0.25f);
+                load.Raise(1.15f);
                 yield return new WaitForSeconds(1.2f);
-                if (Time.time > began + 24) break;
+                Vector3 before = cart.transform.TransformPoint(new Vector3(StepsAside, 0, CartBody.Tail - 1.9f - number * 0.6f)), steps = cart.transform.TransformPoint(new Vector3(StepsAside, 0, CartBody.Tail - 0.22f));
+                before.y = steps.y = who.Position.y;
+                float hand = cart.transform.InverseTransformPoint(who.Position).x < 0 ? -1 : 1; // around the rear corner, not through the carriage
+                Vector3 round = cart.transform.TransformPoint(new Vector3(hand * 2.7f, 0, CartBody.Tail - 1.1f));
+                round.y = who.Position.y;
+                yield return Go(who, round, 1.4f, 22);
+                yield return Go(who, before, 1.35f, 8);
+                for (float until = Time.time + 9; Time.time < until && loading != null && loading != who;) { who.Face(cart.transform.position - who.Position); yield return null; } // one after the other at the narrow steps
+                loading = who;
+                who.AtSteps = true;
+                yield return Go(who, steps, 1.1f, 6);
+                who.Face(cart.transform.forward);
+                for (int again = 0; again < 3 && Walker.Flat(steps - who.Position).sqrMagnitude > 0.03f; again++) yield return Go(who, steps, 1.1f, 1.5f);
+                who.Face(cart.transform.forward);
+                yield return new WaitForSeconds(0.4f);
+                if (load != null && load.InHands)
+                {
+                    float high = CartBody.Floor + load.Low + 0.02f;
+                    load.Bring(cart.transform.TransformPoint(new Vector3(StepsAside, high, -2.66f)), cart.transform.rotation, 1.1f, 0.16f);
+                    yield return new WaitForSeconds(1.3f);
+                    if (load != null) load.Shove(cart.transform.TransformPoint(new Vector3(StepsAside, high, -0.7f)), 1.1f, true); // and in through the door
+                    cart.Struck(steps, 0.12f);
+                }
+                yield return new WaitForSeconds(0.7f);
+                yield return Go(who, cart.transform.TransformPoint(new Vector3(hand * 1.7f, 0, CartBody.Tail - 1)), 1.3f, 5); // out of the way of the next one
+                who.AtSteps = false;
+                if (turn == 0) toLoad--;
+                if (loading == who) loading = null;
+                yield return Go(who, round, 1.5f, 6);
+                if (Time.time > began + 26) break;
             }
-            yield return Go(who, cart.transform.TransformPoint(new Vector3((number % 2 * 2 - 1) * (5.4f + number), 0, -5.5f - number)), 1.4f, 14);
+            yield return Go(who, cart.transform.TransformPoint(new Vector3((cart.transform.InverseTransformPoint(who.Position).x < 0 ? -1 : 1) * (5.4f + number), 0, -5.5f - number)), 1.4f, 14);
             who.Face(cart.transform.position - who.Position);
         }
 

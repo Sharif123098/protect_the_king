@@ -15,7 +15,7 @@ namespace ProtectTheKing
         bool TwoHands => duty != Duty.Torch && duty != Duty.Banner && duty != Duty.Monk && duty != Duty.Archer && duty != Duty.Scout && duty != Duty.Alchemist && duty != Duty.Drummer;
         /// He has been on his way for too long: another one shall come.
         internal bool Lost { get { if (atWood || Time.time < calledAt + 5.5f) return false; barredUntil = Time.time + 12; return true; } }
-        internal bool CanHeave => !down && !rides && opponent == null && Life.Standing && gameObject.activeInHierarchy && patient == null && Order == Order.ProtectKing;
+        internal bool CanHeave => !down && !rides && opponent == null && Life.Standing && gameObject.activeInHierarchy && patient == null && bears == null && leansOn == null && Order == Order.ProtectKing;
 
         /// The one who is best placed to help at the carriage, strong men first; null: nobody.
         internal static Guard ForHeaving(Cart cart, Vector3 stand)
