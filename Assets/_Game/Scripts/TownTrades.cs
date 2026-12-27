@@ -11,6 +11,8 @@ namespace ProtectTheKing
         float busyUntil, nextKing, nextPlayer, lookUntil, calmAt, cheeredAt;
         bool scared, hidden;
 
+        /// Stops where he is, for somebody who may want to talk to him.
+        internal void Wait(float seconds) { Stop(); Figure.Rest(); busyUntil = Mathf.Max(busyUntil, Time.time + seconds); }
         void Forget(float pause) { stage = 0; busyUntil = Time.time + pause; scared = hidden = false; ThinkAt = Time.time + Mathf.Min(pause, 0.3f); }
 
         float Between(float from, float to) => Random.Range(from, to);
@@ -169,7 +171,14 @@ namespace ProtectTheKing
             switch (trade)
             {
                 case Trade.Smith:
-                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Hammer); Do(Gesture.Hammer, now, 7, 20); stage = r < 0.55f ? 1 : 2; }
+                    if (stage == 0) { if (!At(0)) return; Figure.Hold(Held.Hammer); Do(Gesture.Hammer, now, 7, 20); stage = spots.Length > 2 && r < 0.45f ? 3 : r < 0.7f ? 1 : 2; }
+                    else if (stage == 3) // the iron goes into the water, then he looks along it
+                    {
+                        if (!At(2)) return;
+                        Once(Gesture.Give, now, 0.8f);
+                        if (Town.Heard(transform.position, 24)) { Sounds.Play(Noise.Release, looks[2] + Vector3.up * 0.6f, 0.5f); for (int i = 0; i < 3 && Volley.Instance != null; i++) Volley.Instance.Smoke(looks[2] + Vector3.up * (0.6f + i * 0.2f), Vector3.up * 0.7f + Random.insideUnitSphere * 0.2f, 1.8f, 0.3f, new Color(0.7f, 0.72f, 0.78f, 0.25f)); }
+                        stage = 1;
+                    }
                     else if (stage == 1) { if (r < 0.5f) Once(Gesture.LookAround, now, 0.5f); else Do(Gesture.CrossArms, now, 3, 8); stage = r < 0.6f ? 0 : 2; }
                     else if (stage == 2) { if (!At(1)) return; Figure.Hold(Held.None); Once(Gesture.Take, now, 0.5f); stage = 0; }
                     break;

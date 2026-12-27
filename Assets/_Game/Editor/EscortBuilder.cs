@@ -14,7 +14,7 @@ namespace ProtectTheKing.EditorTools
     static class EscortBuilder
     {
         const string ScenePath = "Assets/_Game/Scenes/World.unity", RootName = "Escort", ScreenName = "Command Screen", Looks = EscortGround.Folder + "/Figures";
-        /// Every man who could march, as many of each kind as the king has. The player picks his nineteen in the menu, and only those walk along.
+        /// Every man who could march, as many of each kind as the king has. The player picks his escort in the menu, and only those walk along.
         static System.Collections.Generic.List<ArmyPlan.Place> Squad()
         {
             var all = ArmyPlan.Usual().ToList();
@@ -59,14 +59,17 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// Puts everyone on a walkable ground with a path.
-        public static string Populate(GameObject player, NavMeshData ground, Vector3[] points, bool realWorld)
+        /// all: the points of all roads together in the real world, or one short path.
+        public static string Populate(GameObject player, NavMeshData ground, Vector3[] all, bool realWorld)
         {
+            var points = realWorld ? all.Take(Main).ToArray() : all; // the first road, along which everybody is placed
             var escort = new GameObject(RootName).transform;
             var surface = escort.gameObject.AddComponent<NavMeshSurface>();
             surface.navMeshData = ground;
             var path = escort.gameObject.AddComponent<RoyalPath>();
-            path.Assign(points);
-            if (realWorld) path.AssignGoing(points.Select(p => Going(BiomeAt(p.x, p.z)) + 0.1f * (Noise(p.x, p.z, 0.05f, 77) - 0.5f)).ToArray());
+            path.Assign(all);
+            if (realWorld) path.AssignRoads(Roads);
+            if (realWorld) path.AssignGoing(all.Select(p => Going(BiomeAt(p.x, p.z)) + 0.1f * (Noise(p.x, p.z, 0.05f, 77) - 0.5f)).ToArray());
 
             var palette = MakeLooks();
             Sword.Build(player.GetComponentInChildren<Camera>().transform, palette[0]);
@@ -90,7 +93,8 @@ namespace ProtectTheKing.EditorTools
                 string name = ArmyPlan.NameOf(duty, called[(int)duty]++);
                 var guard = Person(name, Role.Guard, i, On(kingAt, squad[i].right, squad[i].ahead), Way(points, kingAt), duty);
                 guard.AddComponent<Guard>().Setup(name, i, duty);
-                guard.AddComponent<Life>().Setup(Who.Guard, duty == Duty.Rider ? 160 : duty == Duty.Axeman ? 130 : duty == Duty.Archer || duty == Duty.Gunner ? 85 : 100);
+                guard.AddComponent<Life>().Setup(Who.Guard, duty == Duty.Rider ? 160 : duty == Duty.Axeman ? 130 : duty == Duty.Halberd ? 120 : duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Alchemist || duty == Duty.Drummer ? 85 : 100);
+                if (duty == Duty.Hound) Hound.Make(guard.transform, called[(int)duty], palette[0]).gameObject.AddComponent<Hound>();
                 if (duty == Duty.Rider)
                 {
                     var horse = new GameObject("Horse").AddComponent<Horse>();
@@ -103,7 +107,7 @@ namespace ProtectTheKing.EditorTools
             var cart = new GameObject("King's Cart").AddComponent<Cart>();
             cart.transform.SetParent(escort, false);
             cart.transform.SetPositionAndRotation(king.transform.position, king.transform.rotation);
-            cart.Build(palette, Mathf.Max(kingAt + 20, points.Length - 28));
+            cart.Build(palette, Mathf.Min(27, points.Length - 21 - kingAt));
             cart.Seat(Figure("Coachman", Role.Coachman, 0, king.transform.position, king.transform.forward).GetComponent<Figure>());
             var volley = escort.gameObject.AddComponent<Volley>();
             volley.Build(palette);
@@ -120,12 +124,17 @@ namespace ProtectTheKing.EditorTools
                     dummy.AddComponent<TrainingDummy>();
                     dummies++;
                 }
-            string creatures = CreatureBuilder.Fill(escort, points, realWorld);
+            string creatures = CreatureBuilder.Fill(escort, all, realWorld);
             if (realWorld) creatures += ", " + TownBuilder.Fill(escort, points, palette);
             loaded.Remove();
 
-            foreach (var mesh in ProtectTheKing.Figure.Meshes.Values.Distinct())
-                AssetDatabase.CreateAsset(mesh, Looks + "/" + mesh.name + ".asset");
+            AssetDatabase.StartAssetEditing(); // all in one go, that is much faster
+            try
+            {
+                foreach (var mesh in ProtectTheKing.Figure.Meshes.Values.Distinct())
+                    AssetDatabase.CreateAsset(mesh, Looks + "/" + mesh.name + ".asset");
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
             foreach (var guid in AssetDatabase.FindAssets("", new[] { EscortGround.Folder })) AssetDatabase.SaveAssetIfDirty(new GUID(guid));
 
             if (!player.TryGetComponent<Commander>(out var commander)) commander = player.AddComponent<Commander>();

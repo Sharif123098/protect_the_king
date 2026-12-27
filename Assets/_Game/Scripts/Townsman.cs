@@ -31,11 +31,13 @@ namespace ProtectTheKing
         public bool Child => child;
         public Vector3 Position => transform.position;
         public Figure Figure => figure != null ? figure : figure = GetComponent<Figure>();
+        /// Where he stood when the night began.
+        internal Vector3 Home { get; private set; }
         internal int Circle => circle;
         internal float Girth => child ? 0.24f : 0.31f;
 
         Figure figure;
-        readonly Vector3[] corners = new Vector3[16];
+        readonly Vector3[] corners = new Vector3[64];
         int many, corner;
         bool going, acting;
         float pace, speed, stuckFor, patience, high, natural = 1.2f;
@@ -67,6 +69,9 @@ namespace ProtectTheKing
         {
             title = name; trade = does; tool = with; circle = friends; castle = inCastle; woman = isWoman; child = isChild; refuge = shelter; spots = places; looks = towards;
         }
+
+        /// One more place of his, for the builder.
+        public void Also(Vector3 place, Vector3 towards) { System.Array.Resize(ref spots, spots.Length + 1); System.Array.Resize(ref looks, spots.Length); spots[^1] = place; looks[^1] = towards; }
 
         /// Walks there over the walkable ground.
         public void GoTo(Vector3 place, float pace = 1.3f)
@@ -109,7 +114,7 @@ namespace ProtectTheKing
         {
             natural = child ? Random.Range(1.2f, 1.6f) : trade == Trade.Elder ? 0.75f : trade == Trade.Queen ? 1.05f : Random.Range(0.98f, 1.42f);
             heading = Walker.Flat(transform.forward).normalized;
-            stand = goal = transform.position;
+            stand = goal = Home = transform.position;
             nextKing = Random.Range(0f, 8f);
             nextPlayer = Time.time + Random.Range(4f, 30f);
             Forget(Random.Range(0f, 3f));

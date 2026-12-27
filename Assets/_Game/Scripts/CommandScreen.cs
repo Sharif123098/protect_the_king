@@ -7,7 +7,7 @@ namespace ProtectTheKing
     /// Everything drawn on the screen for the commander: the groups of guards and their orders, how king, guards and he himself fare, danger, the order wheel, hints and the end of the journey.
     public sealed class CommandScreen : MonoBehaviour
     {
-        const int Rows = Commander.Groups, MostMen = 9;
+        const int Rows = Commander.Groups, MostMen = 16;
         const float RowHeight = 25, HintTime = 20, SaidTime = 2.6f, KingBar = 316, OwnBar = 190, HelpBar = 170, DangerReach = 30;
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Dim = new Color(0.62f, 0.64f, 0.66f), Gold = new Color(0.92f, 0.72f, 0.36f),
@@ -25,6 +25,7 @@ namespace ProtectTheKing
             public Image Back, Edge;
             public int Men; // when they set out
             public readonly Image[] Pips = new Image[MostMen]; // one for each man
+            public Vector2 First; // where the first of them is
         }
 
         readonly Row[] rows = new Row[Rows];
@@ -148,7 +149,7 @@ namespace ProtectTheKing
             BuildWheel();
             BuildEnd();
             wokeAt = Time.unscaledTime;
-            hintsUntil = Controls.Touch || Game.Homeward ? 0 : Time.unscaledTime + HintTime;
+            hintsUntil = Controls.Touch || Game.Homeward || Campaign.Done > 0 ? 0 : Time.unscaledTime + HintTime;
             if (Controls.Touch) Glass.Make();
         }
 
@@ -176,7 +177,7 @@ namespace ProtectTheKing
             // Journey has already decided where this try begins.
             if (Journey.Began > 0) hintsUntil = 0;
             cover.color = Journey.Began > 0 ? Color.black : None;
-            OnSaid(Journey.Began > 0 ? "On the road again" : Game.Homeward ? "Bring the king home" : "Bring the king to the village");
+            OnSaid(!Campaign.Travels ? "The king is at home" : Journey.Began > 0 ? "On the road again" : Game.Homeward ? "Bring the king home" : Campaign.Now.Task);
         }
 
         void OnDisable()
@@ -317,14 +318,16 @@ namespace ProtectTheKing
             int man = 0;
             foreach (var guard in Guard.All)
                 if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group)
-                    Pip(row.Pips[man++], dotShape, row.Men > 5 ? 6 : 9, guard.Life == null || guard.Life.Share > 0.85f ? Bone : Color.Lerp(Danger, Gold, guard.Life.Share * 1.3f - 0.3f));
+                    Pip(row.Pips[man++], dotShape, row.Men > 8 ? 5 : row.Men > 5 ? 6 : 9, guard.Life == null || guard.Life.Share > 0.85f ? Bone : Color.Lerp(Danger, Gold, guard.Life.Share * 1.3f - 0.3f));
             foreach (var guard in Guard.Fallen)
-                if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group) Pip(row.Pips[man++], ringShape, row.Men > 5 ? 7 : 10, Danger);
+                if (man < MostMen && (int)Commander.GroupOf(guard.Duty) == group) Pip(row.Pips[man++], ringShape, row.Men > 8 ? 6 : row.Men > 5 ? 7 : 10, Danger);
             if (man > row.Men)
             {
                 row.Men = man;
-                float step = Mathf.Min(Controls.Touch ? 12 : 11, 57f / man);
-                for (int i = 0; i < MostMen; i++) row.Pips[i].rectTransform.anchoredPosition = new Vector2(row.Pips[0].rectTransform.anchoredPosition.x + i * step, row.Pips[0].rectTransform.anchoredPosition.y);
+                if (row.First == Vector2.zero) row.First = row.Pips[0].rectTransform.anchoredPosition;
+                int lines = man > 8 ? 2 : 1, across = (man + lines - 1) / lines; // many men stand in two lines
+                float step = Mathf.Min(Controls.Touch ? 12 : 11, 57f / across);
+                for (int i = 0; i < MostMen; i++) row.Pips[i].rectTransform.anchoredPosition = row.First + new Vector2(i % across * step, lines == 1 ? 0 : i < across ? 4 : -4);
             }
             for (; man < MostMen; man++) Pip(row.Pips[man], dotShape, 5, man < row.Men ? new Color(1, 1, 1, 0.16f) : None);
         }
@@ -452,13 +455,13 @@ namespace ProtectTheKing
                 endTitle.text = "The king has reached his throne";
                 endReason.text = Guard.All.Count == men ? "All of his guards came home with him." : Guard.All.Count + " of " + men + " guards came home with him.";
                 endReason.text += "   " + Renown.Title + ", score " + Score.Points + (Score.Points >= Score.Best ? ", your best." : ". Your best: " + Score.Best + ".");
-                endKey.text = Controls.Touch ? "Tap to go to the menu" : "Enter:  to the menu";
+                endKey.text = Controls.Touch ? "Tap: the next evening in the castle" : "Enter:  the next evening in the castle      Esc:  to the menu";
                 return;
             }
             bool kings = journey.Victim != null && journey.Victim.Who == Who.King;
             endTitle.text = kings ? "The king is dead" : "You have fallen";
             float left = king != null && RoyalPath.Instance != null ? (RoyalPath.Instance.Count - king.PathIndex) * 0.002f : 0;
-            endReason.text = (kings ? "He died " : "The king is left without his commander, ") + left.ToString("0.0", CultureInfo.InvariantCulture) + (Game.Homeward ? " km from his throne." : " km from the village, with the medicine in his hand.");
+            endReason.text = (kings ? "He died " : "The king is left without his commander, ") + (!Campaign.Travels ? "in his own castle." : left.ToString("0.0", CultureInfo.InvariantCulture) + (Game.Homeward ? " km from his throne." : " km from " + Campaign.Now.Place + "."));
             endReason.text += "   " + Renown.Title + ", score " + Score.Points + ".";
             endKey.text = (Controls.Touch ? "Tap to" : "Enter: ") + (Journey.Resting > 0 ? " try again from the last resting place" : " try again") + (Controls.Touch ? "" : "      Esc:  to the menu");
         }

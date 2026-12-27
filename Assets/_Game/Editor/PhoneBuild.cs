@@ -55,7 +55,7 @@ namespace ProtectTheKing.EditorTools
             if (!File.Exists(Begin)) MakeStart();
             var wanted = new HashSet<string>(AssetDatabase.GetDependencies(new[] { World, Begin, Menu }, true).Where(p => p.StartsWith("Assets/")), StringComparer.OrdinalIgnoreCase);
             foreach (var p in AssetDatabase.GetAllAssetPaths())
-                if (File.Exists(p) && (p.StartsWith("Assets/_Game/Scripts/") || p.StartsWith("Assets/_Game/Editor/") || p.StartsWith("Assets/_Game/Shaders/") || p.StartsWith("Assets/_Game/Icon/") || p.StartsWith("Assets/Settings/") || p == "Assets/PlayerMovement.cs"
+                if (File.Exists(p) && (p.StartsWith("Assets/_Game/Scripts/") || p.StartsWith("Assets/_Game/Editor/") || p.StartsWith("Assets/_Game/Shaders/") || p.StartsWith("Assets/_Game/Plugins/") || p.StartsWith("Assets/_Game/Icon/") || p.StartsWith("Assets/Settings/") || p == "Assets/PlayerMovement.cs"
                     || (p.EndsWith(".hlsl") || p.EndsWith(".cginc") || p.EndsWith(".shadersubgraph")) && wanted.Any(w => w.Split('/')[1] == p.Split('/')[1]))) wanted.Add(p);
             int copied = 0;
             long size = 0;

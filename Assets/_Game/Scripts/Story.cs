@@ -4,17 +4,17 @@ using UnityEngine.UI;
 
 namespace ProtectTheKing
 {
-    /// Why the king travels. In the castle the queen hands him the medicine, in the village he gives it to the sick girl, and at home the queen waits at the throne.
-    /// The three scenes are played by the real figures, before a camera of their own. Any of them can be passed over.
+    /// Why the king travels. In the castle he takes leave of the queen, where he is needed he does what only he can do, and at home she waits at the throne. What is said stands in Errands.
+    /// The scenes are played by the real figures, before a camera of their own. Any of them can be passed over.
     [DefaultExecutionOrder(400)] // after everybody has moved: the camera has the last word
-    public sealed class Story : MonoBehaviour
+    public sealed partial class Story : MonoBehaviour
     {
         public static Story Instance { get; private set; }
         /// One of the scenes is being shown: nobody attacks, and the commander only watches.
         public static bool Plays { get; private set; }
-        /// The king still stands beside his carriage and takes leave.
-        public static bool KingWaits => Instance != null && Instance.waits;
-        /// The girl has drunk the medicine.
+        /// The king has not got into his carriage yet.
+        public static bool KingWaits => !Campaign.Travels;
+        /// The king has done what he came for, and may go home.
         public static bool Healed { get; private set; }
 
         const float Bars = 74, Near = 3.6f; // height of the black bars, metres to the king
@@ -27,7 +27,7 @@ namespace ProtectTheKing
         Transform player, eye;
         Camera lens;
         PlayerMovement movement;
-        bool waits, told, stays;
+        bool told, stays;
         Coroutine scene;
         System.Action ending;
         Light glow;
@@ -50,7 +50,6 @@ namespace ProtectTheKing
         {
             Instance = this;
             Plays = Healed = false;
-            waits = !Game.Homeward && Journey.Began == 0;
             BuildScreen();
         }
 
@@ -70,19 +69,31 @@ namespace ProtectTheKing
                 usual = lens.fieldOfView;
             }
             queen = Townsman.Find("Queen");
-            if (king == null || cart == null || player == null) { waits = false; return; }
-            if (Game.Homeward) { MeetAtThrone(); return; }
-            if (!waits) return;
-            if (queen == null) { waits = false; king.Board(); return; }
-            king.Act(true);
-            Vector3 side = Walker.Flat(cart.transform.position - queen.Position).normalized;
-            king.Put(Ground(queen.Position + side * 1.45f), -side);
-            queen.Acting = true;
-            queen.Face(side);
-            Begin(Farewell(), EndFarewell);
+            if (king == null || cart == null || player == null) return;
+            if (queen != null) usualPlace = queen.Position;
+            if (Game.Homeward) MeetAtThrone();
         }
 
+        Vector3 usualPlace; // where the queen was put beside the carriage
+
         // ---- Leave-taking
+
+        /// Everything is ready: the king takes leave and gets in.
+        internal void Leave()
+        {
+            if (Plays || Campaign.Travels || Journey.Over) return;
+            if (cart.Seated) cart.StepDown();
+            king.Act(true);
+            if (queen == null) { EndFarewell(); return; }
+            Vector3 stands = cart.transform.position, right = cart.transform.right;
+            Vector3 hers = (usualPlace - stands).sqrMagnitude < 144 ? usualPlace : Ground(stands + right * 4.6f + cart.transform.forward);
+            Vector3 side = Walker.Flat(stands - hers).normalized;
+            queen.Acting = true;
+            queen.Warp(hers, side);
+            king.Put(Ground(hers + side * 1.45f), -side);
+            queen.Face(side);
+            Begin(Campaign.Now.Fever ? Farewell() : Bye(), EndFarewell);
+        }
 
         IEnumerator Farewell()
         {
@@ -125,10 +136,13 @@ namespace ProtectTheKing
 
         void EndFarewell()
         {
-            waits = false;
             king.Figure.LookAhead();
             king.Figure.Hold(Held.None);
+            AdventureScreen.Aim(""); // the carriage is ready
+            Journey.Instance.Depart();
+            king.Begin(cart.FirstStop);
             king.Board();
+            if (queen == null) return;
             queen.Figure.Hold(Held.None);
             queen.Figure.LookAhead();
             queen.Figure.Play(Gesture.Wave);
@@ -136,16 +150,18 @@ namespace ProtectTheKing
             Speech.Say("Queen", queen.Position, "Come back to me!", 0.9f);
         }
 
-        // ---- In the village
+        // ---- Where he is needed
 
-        /// The carriage has come to the village square.
-        internal void Heal()
+        /// The carriage has come to the end of the road.
+        internal void Arrive()
         {
             if (Plays || Healed) return;
-            if (Sickbed.Instance == null) { Healed = true; Journey.TurnHome(); return; }
+            place = Destination.Of(Campaign.Goal);
+            bool sick = Campaign.Now.Fever && Sickbed.Instance != null;
+            if (!sick && place == null) { Reward(); Healed = true; Journey.TurnHome(); return; }
             king.Act(true);
             cart.StepDown();
-            Begin(Medicine(), EndMedicine);
+            if (sick) Begin(Medicine(), EndMedicine); else Begin(There(), EndThere);
         }
 
         IEnumerator Medicine()
@@ -227,7 +243,7 @@ namespace ProtectTheKing
         {
             if (told) return;
             told = true;
-            Score.Win(500, "The girl lives");
+            Score.Win(Campaign.Now.Points, Campaign.Now.Won);
         }
 
         void EndMedicine()
@@ -293,13 +309,13 @@ namespace ProtectTheKing
             Shot(middle + off * 5.5f + Vector3.up * 2.4f, middle + off * 3.4f + Vector3.up * 1.7f, middle + high, middle + high, 5, 48, 42);
             yield return Until(() => king.ThereNow, 4);
             king.Face(-line);
-            yield return Say("Queen", "You smell of smoke and mud, my king.");
-            Shot(middle + off * 1.9f - line * 1.4f + high, middle + off * 1.7f - line * 1.2f + high, middle + line * 0.65f + Vector3.up * 1.62f, middle + line * 0.65f + Vector3.up * 1.62f, 8, 36, 32);
-            yield return Say("King", "She laughed, my love. She asked me whether kings are allowed to cry.");
-            Shot(middle + off * 1.9f + line * 1.3f + high, middle + off * 1.7f + line * 1.1f + high, middle - line * 0.7f + Vector3.up * 1.56f, middle - line * 0.7f + Vector3.up * 1.56f, 5, 36, 32);
-            yield return Say("Queen", "And what did you say?");
-            Shot(middle + off * 2.6f + high, middle + off * 4.6f + Vector3.up * 2.2f, middle + high, middle + high, 8, 40, 48);
-            yield return Say("King", "Only tonight, I said. Only tonight.");
+            var lines = Campaign.Now.Home;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i == lines.Length - 1) Shot(middle + off * 2.6f + high, middle + off * 4.6f + Vector3.up * 2.2f, middle + high, middle + high, 8, 40, 48);
+                else if (i > 0) Close(lines[i], queen);
+                yield return Speak(lines[i]);
+            }
             yield return Wait(1);
         }
 
@@ -454,7 +470,8 @@ namespace ProtectTheKing
                 if (man == null) continue;
                 Vector3 off = Walker.Flat(man.position - at);
                 float along = Vector3.Dot(off, way), aside = (off - way * along).magnitude;
-                Show(looks, !(off.sqrMagnitude < 1 || along > 0 && along < far - 0.5f && aside < 0.5f + along * tan * 0.6f && along < 6));
+                Show(looks, !(off.sqrMagnitude < 2.9f || // a torch right beside the camera fills the picture
+                     along > 0 && along < far - 0.5f && aside < 0.5f + along * tan * 0.6f && along < 6));
             }
         }
 

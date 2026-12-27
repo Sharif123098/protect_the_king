@@ -15,7 +15,7 @@ namespace ProtectTheKing
         public enum Pick { None = -1, Scout, Attack, Hold, KingWalk, FallBack, KingWait, Follow, Protect }
         public const int Picks = 8, Groups = 6;
 
-        static readonly string[] names = { "Shield guards", "Outer guards", "Torchbearers", "Scouts", "Marksmen", "Riders" };
+        static readonly string[] names = { "Close guards", "Outer guards", "Torchbearers", "Scouts", "Marksmen", "Riders" };
         public static string NameOf(Group group) => names[(int)group];
         public static Group GroupOf(Duty duty)
         {
@@ -23,8 +23,11 @@ namespace ProtectTheKing
             {
                 case Duty.Outer: return Group.Outer;
                 case Duty.Torch: return Group.Torch;
-                case Duty.Scout: return Group.Scout;
+                case Duty.Scout:
+                case Duty.Hound: return Group.Scout;
                 case Duty.Archer:
+                case Duty.Crossbow:
+                case Duty.Alchemist:
                 case Duty.Gunner: return Group.Marksmen;
                 case Duty.Rider: return Group.Riders;
                 default: return Group.Shield;

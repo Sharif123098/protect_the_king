@@ -44,7 +44,7 @@ namespace ProtectTheKing
         {
             float now = Time.time, speed = walker.Velocity.sqrMagnitude;
             weary = Mathf.Clamp01(weary + (speed > 0.6f ? Beat / 300 : -Beat / 50));
-            float iron = duty == Duty.Shield || duty == Duty.Axeman || duty == Duty.Banner ? 0.05f : duty == Duty.Gunner ? 0.02f : 0;
+            float iron = duty == Duty.Shield || duty == Duty.Axeman || duty == Duty.Banner || duty == Duty.Halberd ? 0.05f : duty == Duty.Gunner || duty == Duty.Drummer || duty == Duty.Crossbow ? 0.02f : 0;
             stride = own + Sway(0.03f, 8) * 0.08f + Sway(0.13f, 9) * 0.04f - iron - weary * 0.08f - (Life != null ? (1 - Life.Share) * 0.12f : 0);
             if (now >= nextGround) { nextGround = now + Random.Range(0.35f, 0.6f); ground = Pace.At(Position, speed > 0.1f ? walker.Velocity : transform.forward); }
             bool danger = Aware || opponent != null;

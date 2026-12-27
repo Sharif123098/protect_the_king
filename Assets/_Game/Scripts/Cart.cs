@@ -6,7 +6,7 @@ namespace ProtectTheKing
     /// The king's carriage with its two horses. It goes where the king's Walker takes him.
     /// The commander may climb on with E, walk about on it with WASD, stand on the balcony, visit the king, and drive.
     [DefaultExecutionOrder(50)] // after everybody has walked
-    public sealed class Cart : MonoBehaviour
+    public sealed partial class Cart : MonoBehaviour
     {
         const float Reach = 1.5f, ArrowEvery = 1.5f, ShotEvery = 4, Trail = 1.9f, MostHitch = 24, Climb = 0.6f, Tired = 16;
 
@@ -17,7 +17,8 @@ namespace ProtectTheKing
         [SerializeField] Horse[] horses = new Horse[2];
         [SerializeField] Light lamp, cabinLamp;
         [SerializeField] Figure coachman;
-        [SerializeField] int lastStop; // the point of the path where the king gets out: the carriage does not go into the castle
+        [SerializeField] int castleStop; // counted from the throne: the carriage does not go into the castle
+        int lastStop; // the point of the path where the king gets out
         /// Where it stands in the village, counted from there.
         public const int VillageStop = 10;
 
@@ -94,7 +95,7 @@ namespace ProtectTheKing
         /// Builds carriage, wheels, doors and horses. The meshes join the figures' meshes, which the builder saves.
         public void Build(Material[] palette, int stop)
         {
-            lastStop = stop;
+            castleStop = stop;
             body = Part("Body", transform, CartBody.Body("Cart", true), palette[0]);
             shafts = Part("Shafts", body, CartBody.Shafts("Cart Shafts", true), palette[0]);
             shafts.localPosition = new Vector3(0, 0.98f, CartBody.Hitch);
@@ -176,11 +177,16 @@ namespace ProtectTheKing
         void Awake()
         {
             Instance = this;
-            FirstStop = VillageStop;
+            RoyalPath.Changed += Measure;
+            Measure();
+        }
+
+        /// Every road has its own length.
+        void Measure()
+        {
             var path = RoyalPath.Instance;
-            if (Game.Homeward || path == null) return;
-            FirstStop = path.Count - 1 - lastStop;
-            lastStop = path.Count - 1 - VillageStop;
+            FirstStop = Game.Homeward ? VillageStop : castleStop;
+            if (path != null) lastStop = path.Count - 1 - (Game.Homeward ? castleStop : VillageStop);
         }
 
         /// It waits there, empty, until the king gets in.
@@ -197,7 +203,7 @@ namespace ProtectTheKing
         public Vector3 Steps => transform.TransformPoint(new Vector3(0, 0, CartBody.Tail - 0.55f));
         void OnEnable() => Journey.Ended += OnEnded;
         void OnDisable() { Journey.Ended -= OnEnded; if (Seated) StepOut(); }
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void OnDestroy() { RoyalPath.Changed -= Measure; if (Instance == this) Instance = null; }
         void OnEnded(Outcome how) { if (Seated) StepOut(); }
 
         void Start()
@@ -238,10 +244,10 @@ namespace ProtectTheKing
             if (player != null) { Player(dt); if (Seated) Ride(dt); else KeepOut(); }
             Doors(dt);
             float flicker = 0.8f + 0.35f * Mathf.PerlinNoise(Time.time * 2.6f, 7), left = NightLights.Left(lamp.transform.position);
-            lamp.intensity = 4 * flicker * left;
+            lamp.intensity = 4 * flicker * left * lit;
             bool near = eye != null && (eye.position - transform.position).sqrMagnitude < 18 * 18;
             if (cabinLamp.enabled != near) cabinLamp.enabled = near;
-            cabinLamp.intensity = 0.55f * (0.9f + 0.2f * Mathf.PerlinNoise(Time.time * 1.9f, 3));
+            cabinLamp.intensity = 0.55f * lit * (0.9f + 0.2f * Mathf.PerlinNoise(Time.time * 1.9f, 3));
         }
 
         float parkedAt;
@@ -308,7 +314,7 @@ namespace ProtectTheKing
             body.localRotation = lie;
             body.localPosition = new Vector3(0, Mathf.Lerp(body.localPosition.y, high, 1 - Mathf.Exp(-7 * dt)), 0);
             if (Carries && kingFigure != null) kingFigure.Sit(body.localPosition + lie * CartBody.KingSeat, false);
-            if (coachman != null) coachman.Sit(body.localPosition + lie * CartBody.CoachSeat, false);
+            if (coachman != null && !onFoot) coachman.Sit(body.localPosition + lie * CartBody.CoachSeat, false);
         }
 
         void Probe(int i, float part)
@@ -321,6 +327,7 @@ namespace ProtectTheKing
         /// The horses walk where the way goes, a little before the carriage turns after them.
         void Harnessed(float dt)
         {
+            Outfit(dt);
             var path = RoyalPath.Instance;
             Vector3 hinge = transform.TransformPoint(new Vector3(0, 0, CartBody.Hitch));
             float yaw = transform.eulerAngles.y, to = yaw;
@@ -333,7 +340,7 @@ namespace ProtectTheKing
             horseYaw = Mathf.MoveTowardsAngle(horseYaw, to, dt * 13 * Mathf.Clamp(Mathf.Abs(speed), 0.2f, 3));
             horseYaw = yaw + Mathf.Clamp(Mathf.DeltaAngle(yaw, horseYaw), -MostHitch, MostHitch);
             var turned = Quaternion.Euler(0, horseYaw, 0);
-            shafts.rotation = turned * Quaternion.Euler(body.localEulerAngles.x, 0, 0);
+            shafts.rotation = turned * Quaternion.Euler(body.localEulerAngles.x + droop * 11, 0, 0);
             for (int i = 0; i < 2; i++)
             {
                 // Each keeps its own small distance: now one is ahead, now the other.
@@ -342,7 +349,7 @@ namespace ProtectTheKing
                 // The ground under the horses: carried on from the slope under the carriage, and from the path.
                 at.y = transform.position.y + Mathf.LerpUnclamped(ground[1], ground[0], (CartBody.HorseAhead - CartBody.Rear) / (CartBody.Front - CartBody.Rear));
                 if (path != null && Carries) at.y = Mathf.Lerp(at.y, path[king.PathIndex + 2].y, 0.6f);
-                horses[i].transform.SetPositionAndRotation(at, turned);
+                if (!Elsewhere(i, at, turned)) horses[i].transform.SetPositionAndRotation(at, turned);
             }
         }
 

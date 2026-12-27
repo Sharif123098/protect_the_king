@@ -6,7 +6,7 @@ namespace ProtectTheKing
 {
     /// A dog, cat, hen, sheep, goat, pig or cow. Wanders about its home, eats, rests, shies away from people and creatures. Town moves it.
     /// The feet stay where they are while they carry it: a step is as long as the way it makes.
-    public sealed class Animal : MonoBehaviour
+    public sealed partial class Animal : MonoBehaviour
     {
         enum Act { Stand, Eat, Look, Sit, Lie, Wash, Scrape }
 
@@ -91,9 +91,36 @@ namespace ProtectTheKing
             else if (kind == Beast.Cat && Random.value < 0.5f) { act = Act.Sit; sit = 1; until += 8; }
         }
 
+        /// Somebody has it in his arms.
+        internal bool Carried { get => carried; set { carried = value; going = false; if (!value) { foreY = hindY = transform.position.y; until = 0; } } }
+        bool carried;
+
+        /// It runs away from there, whoever stands about.
+        internal void Bolt(Vector3 from, float far)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 here = transform.position, to = here + Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * Walker.Flat(here - from).normalized * far * Random.Range(0.6f, 1);
+                if (NavMesh.Raycast(here, to, out var hit, NavMesh.AllAreas)) to = hit.position;
+                if ((to - here).sqrMagnitude < 4 && i < 5) continue;
+                home = to; // it feels at home there for now
+                Go(to, f.run);
+                break;
+            }
+            flap = 1;
+            until = Time.time + 1;
+        }
+
         internal void Live(float dt, float now, Vector3 eye)
         {
+            if (carried) { flap = Mathf.Max(flap, Mathf.PerlinNoise(now, seed) > 0.62f ? 1 : 0); Pose(Mathf.Min(dt, 0.1f)); return; }
             if (now >= thinkAt) Think(now);
+            Follow(dt, eye);
+        }
+
+        /// Moves it, and draws it as finely as it is seen.
+        void Follow(float dt, Vector3 eye)
+        {
             float away = (transform.position - eye).sqrMagnitude;
             Walk(dt, away);
             waited += dt;
@@ -248,7 +275,7 @@ namespace ProtectTheKing
             if (asks) push = Town.Room(this, here, going ? want : Vector3.zero, out aside, out brake);
             if (going) { want = (want + aside).normalized; wanted *= Mathf.Max(brake, 0.25f); }
             if (!up) push *= 0.2f;
-            float turned = 0;
+            float turned = spin;
             if (going && up)
             {
                 float off = Vector3.SignedAngle(heading, want, Vector3.up), most = (kind == Beast.Cow ? 75 : kind == Beast.Hen || kind == Beast.Cat || kind == Beast.Dog ? 380 : 170) * dt;
@@ -334,6 +361,8 @@ namespace ProtectTheKing
             wash = Soft(wash, act == Act.Wash && sit > 0.9f ? 1 : 0, 2, dt);
             scrape = Soft(scrape, act == Act.Scrape && still ? 1 : 0, 4, dt);
             flap = Soft(flap, 0, 1.1f, dt);
+            bark = Soft(bark, 0, 4.5f, dt);
+            leap = Soft(leap, 0, 2.6f, dt);
             float soft = 1 - Mathf.Exp(-(hen ? 14 : 3) * dt);
             if (hen && act == Act.Look && Mathf.PerlinNoise(clock * 1.3f, seed) > 0.55f) yawTo = 60 * (Mathf.PerlinNoise(seed, Mathf.Floor(clock * 1.5f)) * 2 - 1);
             yaw = Mathf.Lerp(yaw, yawTo, soft);
@@ -343,8 +372,8 @@ namespace ProtectTheKing
 
             // The trunk: sits on its hindquarters, or lies on its belly.
             float span = f.fore - f.hind, belly = f.middle - f.down;
-            float pitch = hen ? e * 24 + scrape * 14 - flap * 6 : -Mathf.Atan2(f.high * 0.86f, span) * Mathf.Rad2Deg * s * 0.92f + slope * (1 - s);
-            Vector3 at = AnimalBody.Rest(kind, 0) + new Vector3(0, bob + lift / size + breath * f.high * 0.004f - s * f.high * 0.42f - l * (belly - 0.01f), 0);
+            float pitch = hen ? e * 24 + scrape * 14 - flap * 6 : -Mathf.Atan2(f.high * 0.86f, span) * Mathf.Rad2Deg * s * 0.92f + slope * (1 - s) - Mathf.Sin(leap * Mathf.PI) * 20;
+            Vector3 at = AnimalBody.Rest(kind, 0) + new Vector3(0, bob + lift / size + breath * f.high * 0.004f - s * f.high * 0.42f - l * (belly - 0.01f) + Mathf.Sin(leap * Mathf.PI) * 0.12f, Mathf.Sin(leap * Mathf.PI) * 0.3f);
             float roll = steps * Mathf.Sin(round * Mathf.PI * 2) * Mathf.Lerp(hen ? 5 : 1.6f, 1, quick) + l * (kind == Beast.Cat || hen ? 0 : (seed > 50 ? 7 : -7));
             var trunk = Quaternion.Euler(pitch, steps * Mathf.Sin(round * Mathf.PI * 2) * (hen ? 3 : 1.5f), roll);
             bones[0].SetLocalPositionAndRotation(at, trunk);
@@ -363,7 +392,7 @@ namespace ProtectTheKing
             float level = -pitch * 0.8f; // the head stays level
             float carried = quick * (hen ? 22 : kind == Beast.Dog || kind == Beast.Cat ? 26 : 14) + l * (kind == Beast.Cat ? 38 : 8);
             float bow = wash * 46;
-            var neck = Quaternion.Euler(level * 0.6f + graze * 0.72f + nod + carried + bow + breath * 0.8f, yaw * 0.5f * (1 - e), 0);
+            var neck = Quaternion.Euler(level * 0.6f + graze * 0.72f + nod + carried + bow + breath * 0.8f - Mathf.Sin(bark * Mathf.PI) * 30, yaw * 0.5f * (1 - e), 0);
             var head = Quaternion.Euler(level * 0.4f + graze * (hen ? 0.05f : -0.22f) + bite - carried * 0.8f + wash * (18 + 9 * Mathf.Sin(clock * 7)), yaw * 0.5f * (1 - e), (1 - e) * 5 * Mathf.Sin(clock * 0.37f + seed) + wash * 14);
             bones[1].localRotation = neck;
             bones[1].localPosition = f.neck - AnimalBody.Rest(kind, 0) + new Vector3(0, 0, forward);

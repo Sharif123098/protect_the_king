@@ -7,7 +7,7 @@ using Random = UnityEngine.Random;
 namespace ProtectTheKing
 {
     /// Decides who lives in the jungle tonight, and where. Lairs lie scattered beside the whole way, others in every game; their dwellers are really there, sleep, feed and wander, and find the escort with their own eyes and ears. What the commander finds and clears before the king comes does not attack him.
-    public sealed class Ambushes : MonoBehaviour
+    public sealed partial class Ambushes : MonoBehaviour
     {
         /// A walkable place behind a trunk or in the undergrowth. off: metres from the path, to the right of it if positive.
         [Serializable]
@@ -88,11 +88,13 @@ namespace ProtectTheKing
             internal Band Band = new Band();
         }
 
-        [SerializeField] Hideout[] hideouts = new Hideout[0];
+        [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("hideouts")] Hideout[] everywhere = new Hideout[0]; // beside all roads: at is one of all points of the RoyalPath
+        Hideout[] hideouts = new Hideout[0]; // those of tonight's road, counted along it
         [SerializeField] Creature[] pool = new Creature[0];
-        [Tooltip("The part of the way that lies in the forest: behind the village, before the castle walls")]
-        [SerializeField] Vector2 wild = new Vector2(0, 1);
-        public void Assign(Hideout[] places, Creature[] creatures, Vector2 forest) { hideouts = places; pool = creatures; wild = forest; }
+        [Tooltip("For each road the part of the way that lies in the forest: behind the place where it ends, before the castle walls")]
+        [SerializeField] Vector2[] forests = new Vector2[0];
+        Vector2 wild = new Vector2(0, 1);
+        public void Assign(Hideout[] places, Creature[] creatures, params Vector2[] forest) { everywhere = places; pool = creatures; forests = forest; }
 
         readonly List<Lair> lairs = new List<Lair>();
         /// All of tonight, those that are cleared or passed too, in the order of the way.
@@ -178,18 +180,34 @@ namespace ProtectTheKing
             sight = 40;
             Regalia.Prepare();
             Fury = Toughness = Thickness = 1;
-            if (RoyalPath.Instance != null) { if (!Game.Homeward) TurnRound(RoyalPath.Instance.Count); DrawUp(RoyalPath.Instance.Count, Journey.Began); }
+            RoyalPath.Changed += Replan;
+            Replan();
             movedAt = overAt = Time.time;
             restless = Random.Range(70f, 130f);
             omenAt = Time.time + Random.Range(30f, 90f);
         }
 
-        /// The hideouts were counted from the village. On the way out everything is counted from the castle, and left is right.
-        void TurnRound(int count)
+        void OnDestroy() => RoyalPath.Changed -= Replan;
+
+        /// Another road lies before the king, or the first one: whoever has taken his place at the old one goes, and everything is planned anew.
+        void Replan()
         {
-            Array.Reverse(hideouts);
-            for (int i = 0; i < hideouts.Length; i++) { hideouts[i].at = count - 1 - hideouts[i].at; hideouts[i].off = -hideouts[i].off; }
-            wild = new Vector2(1 - wild.y, 1 - wild.x);
+            var path = RoyalPath.Instance;
+            if (path == null) return;
+            foreach (var it in lairs) Empty(it);
+            lairs.Clear();
+            // Built beside all roads, as seen by one who comes from the far end: on the way out left is right.
+            var here = new List<Hideout>();
+            foreach (var one in everywhere)
+            {
+                int at = path.NumberOf(one.at);
+                if (at >= 0) here.Add(new Hideout { place = one.place, at = at, off = Game.Homeward ? one.off : -one.off });
+            }
+            here.Sort((a, b) => a.at.CompareTo(b.at));
+            hideouts = here.ToArray();
+            wild = forests.Length == 0 ? new Vector2(0, 1) : forests[Mathf.Min((int)Campaign.Road, forests.Length - 1)];
+            if (!Game.Homeward) wild = new Vector2(1 - wild.y, 1 - wild.x);
+            DrawUp(path.Count, Journey.Began);
         }
 
         /// How dangerous it is at a part of the way: the way out begins gently, the way home is the harder half.
@@ -531,10 +549,11 @@ namespace ProtectTheKing
             var path = RoyalPath.Instance;
             if (king == null || path == null || path.Count < 2) return;
             // Later on the way they are stronger, and against a full escort more so than against its remains.
-            float escort = Mathf.InverseLerp(6, 19, Guard.All.Count);
-            Fury = Mathf.Lerp(0.7f, 1.04f, Trouble(king.Progress)) * Mathf.Lerp(0.95f, 1.5f, escort) * Boons.Wrath;
+            float escort = Mathf.InverseLerp(6, 25, Guard.All.Count);
+            float trouble = Campaign.Travels ? Trouble(king.Progress) : AtHome;
+            Fury = Mathf.Lerp(0.7f, 1.04f, trouble) * Mathf.Lerp(0.95f, 1.5f, escort) * Boons.Wrath;
             Mercy = 0.9f / Mathf.Lerp(0.95f, 1.5f, escort);
-            Toughness = Mathf.Lerp(0.85f, 1.2f, Trouble(king.Progress)) * Boons.Wrath;
+            Toughness = Mathf.Lerp(0.85f, 1.2f, trouble) * Boons.Wrath;
             Thickness = 1 / Mathf.Lerp(1, 1.75f, escort);
             if (king.PathIndex != kingWas) { kingWas = king.PathIndex; movedAt = now; }
 
@@ -547,6 +566,7 @@ namespace ProtectTheKing
             }
             Vector3 friend = Eye != null ? eye.position + Vector3.down * 1.7f : king.Position;
             float near = 99;
+            if (!Campaign.Travels) { Judge(king, now, near); return; } // at home only what gets into the castle counts
             for (int i = lairs.Count - 1; i >= 0; i--)
             {
                 var it = lairs[i];
@@ -661,7 +681,7 @@ namespace ProtectTheKing
             {
                 if (!c.Met || c.Threat.Hidden || !c.Lives || c.State != CreatureState.Attacking) continue;
                 float away = Walker.Flat(c.Position - king.Position).magnitude, mine = Eye != null ? Walker.Flat(c.Position - eye.position).magnitude : 99;
-                if (Mathf.Min(away, mine) > 45) continue;
+                if (Mathf.Min(away, mine) > (CastleLife.Raided ? 90 : 45)) continue;
                 many++;
                 if (away < closest) { closest = away; where = c.Position; }
             }
@@ -669,7 +689,7 @@ namespace ProtectTheKing
             if (many > 0 && !Fighting)
             {
                 Fighting = true;
-                if (closest < 45) Tell(where, closest);
+                if (closest < 45 && !CastleLife.Raided) Tell(where, closest);
                 Sprung?.Invoke(where);
             }
             else if (many == 0 && Fighting && now > quietAt) Finish(now);

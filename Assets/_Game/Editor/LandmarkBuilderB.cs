@@ -161,7 +161,7 @@ namespace ProtectTheKing.EditorTools
             /// A point beside the path itself: some path points further on, and metres to the right (negative: left) of its centre.
             public Vector3 Beside(int on, float right, float lift = 0)
             {
-                int i = Mathf.Clamp(Index + on, 0, Route.Count - 1);
+                int i = Mathf.Clamp(Index + on, WayOf(Index).From, WayOf(Index).To);
                 var p = Route[i] + RightOf(PathDirection(i)) * right;
                 return new Vector3(p.x, Kit.GroundAt(p.x, p.y) + lift, p.y);
             }

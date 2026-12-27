@@ -202,7 +202,7 @@ namespace ProtectTheKing
             new[] { "They say the forest listens.", "Then stop talking." },
             new[] { "Got any bread left?", "Half a crust.", "Half of half a crust?" },
             new[] { "Look after the captain, will you?", "What do you think I'm doing?" },
-            new[] { "I counted nineteen of us.", "Keep counting. Every hour." },
+            new[] { "I counted every one of us.", "Keep counting. Every hour." },
             new[] { "My torch burns low.", "Then walk faster." },
             new[] { "Wasn't there a lamp here?", "Don't say such things." },
             new[] { "My father walked this road.", "And?", "He told me not to." },

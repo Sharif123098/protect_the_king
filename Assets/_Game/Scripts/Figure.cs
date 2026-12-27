@@ -6,7 +6,9 @@ namespace ProtectTheKing
 {
     public enum Gesture { Point, Attack, Block, Hit, Salute, Cheer, Die, LookAround, Kneel, Beckon, RaiseLight, Shoot, Reload, Nod, Halt, Wave, Hush, Bandage,
         // Of the people in castle and village. King and queen know them too.
-        Bow, Give, Take, Feed, Clap, Talk, Hammer, Sweep, Stir, Chop, Carry, Weep, Pray, Homage, Cower, WarmHands, CrossArms, Sow, Fork, Tend }
+        Bow, Give, Take, Feed, Clap, Talk, Hammer, Sweep, Stir, Chop, Carry, Weep, Pray, Homage, Cower, WarmHands, CrossArms, Sow, Fork, Tend,
+        // Of the alchemist and the monk.
+        Throw, Bless }
     public enum Stance { Easy, Wary, Crouched }
     public enum Role { King, Guard, Enemy, Dummy, Coachman, Queen, Lady, Worker, Villager, Peasant, Healer, Elder, Child, Patient }
     /// What somebody carries in his right hand.
@@ -95,6 +97,8 @@ namespace ProtectTheKing
         public void GetUp() { sits = false; if (motion != null) motion.GetUp(); }
 
         /// Where a fist is in the world, for reins and the like.
+        /// Between his eyes, wherever his bent back carries them.
+        public Vector3 Eyes => bones == null || bones.Length <= Bone.Head ? transform.position + Vector3.up * 1.6f : bones[Bone.Head].TransformPoint(0, 0.09f, 0);
         public Vector3 Hand(bool right) => bones == null || bones.Length <= Bone.HandR ? transform.position + Vector3.up : bones[right ? Bone.HandR : Bone.HandL].TransformPoint(0, -Bone.Grip, 0);
 
         /// Where the ball of a foot (0 left, 1 right) really is while it stands on the ground. For checks: it must not slide.
@@ -119,6 +123,11 @@ namespace ProtectTheKing
             Ready();
             if (motion != null) motion.Play(gesture);
         }
+
+        /// A drummer's stick comes down so many seconds after Beat.
+        public const float Upbeat = 0.19f;
+        /// One blow on his drum. Called for each of them; between them he holds the sticks over the skin.
+        public void Beat() { Ready(); if (motion != null) motion.Beat(); }
 
         /// Goes on with a gesture until Rest, also after others that come between. For work such as Hammer, Sweep, Talk or Weep.
         public void Work(Gesture gesture) { work = (int)gesture; Ready(); if (motion != null) motion.Loop(work); }
@@ -172,6 +181,8 @@ namespace ProtectTheKing
                 case Gesture.Take: return 1.9f; // has it in his hand
                 case Gesture.Feed: return 2; // it touches the lips
                 case Gesture.Homage: return 0.8f;
+                case Gesture.Throw: return 0.62f; // the flask leaves his hand
+                case Gesture.Bless: return 0.8f;
                 default: return 0.35f;
             }
         }
@@ -206,6 +217,8 @@ namespace ProtectTheKing
                 case Gesture.Hammer: case Gesture.Sweep: case Gesture.Stir: case Gesture.Chop: case Gesture.Carry: case Gesture.Fork: return 6;
                 case Gesture.Weep: case Gesture.Pray: case Gesture.Cower: case Gesture.WarmHands: case Gesture.CrossArms: case Gesture.Tend: return 5;
                 case Gesture.Sow: return 3;
+                case Gesture.Throw: return 1.45f;
+                case Gesture.Bless: return 3.2f;
                 default: return 3; // RaiseLight
             }
         }
@@ -384,7 +397,7 @@ namespace ProtectTheKing
             if (role == Role.Dummy) { body = Dress(frame.gameObject, Drawn("Dummy", 0, true), palette[0]); return; }
 
             bool guard = role == Role.Guard, folk = role >= Role.Queen;
-            int man = folk ? variant % FigureBody.Kinds(role) : guard ? variant % 11 : role == Role.Enemy ? variant % 2 : role == Role.Coachman ? 9 : 0;
+            int man = variant >= FigureBody.Own && (folk || guard) ? FigureBody.Own + (variant - FigureBody.Own) % 4 : folk ? variant % FigureBody.Kinds(role) : guard ? variant % 11 : role == Role.Enemy ? variant % 2 : role == Role.Coachman ? 9 : 0;
             string kind = folk ? role + " " + (man + 1) : guard ? "Guard " + duty + " " + (man + 1) : role == Role.Enemy ? "Enemy " + (man + 1) : role == Role.Coachman ? "Coachman" : "King";
             frame.localScale = Vector3.one * (folk ? FigureBody.Tall(role, variant) : role == Role.King ? 1.04f : guard ? 0.97f + variant * 5 % 6 * 0.012f : 1.03f);
             near = Drawn(kind, man, true);
@@ -409,7 +422,7 @@ namespace ProtectTheKing
             skin.sharedMesh = near;
             skin.bones = bones;
             skin.rootBone = frame;
-            bool tall = guard && (duty == Duty.Banner || duty == Duty.Outer || duty == Duty.Rider);
+            bool tall = guard && (duty == Duty.Banner || duty == Duty.Outer || duty == Duty.Rider || duty == Duty.Halberd || duty == Duty.Monk);
             skin.localBounds = new Bounds(new Vector3(0, tall ? 1.5f : 1.05f, -0.1f), new Vector3(2.4f, tall ? 3.4f : 2.5f, 3));
             skin.updateWhenOffscreen = false;
             skin.quality = SkinQuality.Bone2;

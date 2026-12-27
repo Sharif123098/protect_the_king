@@ -118,7 +118,7 @@ namespace ProtectTheKing
             home = at;
             refuge = null;
             grudge = null;
-            bound = false;
+            bound = raids = false;
             wary = downUntil = 0;
             slide = Vector3.zero;
             way = Walker.Flat(way);
@@ -267,7 +267,7 @@ namespace ProtectTheKing
                 if (State == CreatureState.Hidden) { if (now >= busyUntil) Reign(now); return; }
                 if (away > LostAt && Life.Nearest(Position, Alone) == null) { Flee(); return; }
             }
-            else if (!dwells && away > LostAt && refuge == null && Life.Nearest(Position, Alone) == null && !Ambushes.InView(Position, 1))
+            else if (!dwells && !raids && away > LostAt && refuge == null && Life.Nearest(Position, Alone) == null && !Ambushes.InView(Position, 1))
             {
                 if (home != null && !home.Passed && State == CreatureState.Attacking) GoHome(); else Sleep();
                 return;
@@ -286,6 +286,7 @@ namespace ProtectTheKing
             if (now < busyUntil) { if (IsChampion) body.Heart = Exposed ? 1 : 0; StayAt(); return; }
             if (IsChampion ? Tower(now) : Wits(now)) return;
             if (dwells && hiding == Hiding.Camp) { Dwell(king, now); return; }
+            if (raids && Raiding(king, now)) return;
             switch (Kind)
             {
                 case Kind.Crawler: Crawl(king, now); break;

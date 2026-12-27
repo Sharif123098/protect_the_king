@@ -165,10 +165,12 @@ namespace ProtectTheKing
             var bed = Sickbed.Instance;
             if (bed != null && (bed.transform.position - at).sqrMagnitude < 3600) for (int i = -1; i <= 1; i++) Take(bed, bed.transform.TransformPoint(i * 0.55f, 0, 0), 0.5f);
             foreach (var one in beasts) Take(one, one.transform.position, one.Girth);
+            foreach (var one in Sentry.All) Take(one, one.Position, 0.42f);
+            if (CastleLife.Home) CastleLife.Horses(at, Take);
             foreach (var guard in Guard.All)
             {
                 Vector3 place = guard.Position;
-                if ((place - at).sqrMagnitude < 3600) Take(guard, place, guard.Duty == Duty.Rider ? 1.1f : 0.42f);
+                if ((place - at).sqrMagnitude < 3600) Take(guard, place, guard.Mounted ? 1.1f : 0.42f);
             }
         }
 
@@ -221,7 +223,8 @@ namespace ProtectTheKing
         void Dangers(Vector3 at)
         {
             threats = 0;
-            if (!Guard.Alarmed) return;
+            if (!Guard.Alarmed && !CastleLife.Raided) return;
+            if (CastleLife.Raided && CastleLife.Loud) { dangers[threats++] = CastleLife.Front; dangers[threats++] = CastleGate.Place; }
             foreach (var one in Threat.All)
             {
                 if (threats >= dangers.Length) break;

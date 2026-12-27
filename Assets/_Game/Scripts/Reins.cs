@@ -48,6 +48,9 @@ namespace ProtectTheKing
             for (int i = 0; i < 2; i++)
             {
                 if (horses[i] == null) continue;
+                bool shown = cart == null || !cart.Loose(i);
+                if (straps[i * 2].gameObject.activeSelf != shown) { straps[i * 2].gameObject.SetActive(shown); straps[i * 2 + 1].gameObject.SetActive(shown); }
+                if (!shown) continue;
                 int side = i * 2 - 1;
                 Vector3 hand = mine ? body.TransformPoint(Hands + new Vector3(side * 0.11f, 0, 0)) : coachman.Hand(i == 1);
                 Vector3 ring = horses[i].transform.TransformPoint(new Vector3(side * Ring.x, Ring.y, Ring.z));

@@ -270,16 +270,16 @@ namespace ProtectTheKing
             float now = Time.time;
             if (now < nextSpy) return;
             nextSpy = now + Random.Range(0.8f, 1.3f);
-            if (king == null || opponent != null || (duty != Duty.Scout && duty != Duty.Outer && errand != Errand.With)) return;
-            float reach = (duty == Duty.Scout ? 14 : 9) * (crouched ? 1.2f : 1);
+            if (king == null || opponent != null || (duty != Duty.Scout && duty != Duty.Outer && duty != Duty.Hound && errand != Errand.With)) return;
+            float reach = Nose * (crouched ? 1.2f : 1);
             for (int i = known.Count - 1; i >= 0; i--) if (known[i] == null || !known[i].Alive || !known[i].Hidden) known.RemoveAt(i);
             foreach (var t in Threat.All)
             {
                 if (!t.Alive || !t.Hidden || !t.ScaresKing || known.Contains(t)) continue;
                 Vector3 off = Walker.Flat(t.Position - Position);
-                if (off.sqrMagnitude > reach * reach || Random.value > (Vector3.Dot(off.normalized, transform.forward) > 0.2f ? 0.3f : 0.08f)) continue;
+                if (off.sqrMagnitude > reach * reach || Random.value > (duty == Duty.Hound ? 0.35f : Vector3.Dot(off.normalized, transform.forward) > 0.2f ? 0.3f : 0.08f)) continue;
                 if (t.TryGetComponent<Creature>(out var one) && one.Home != null && one.Home.Found) { known.Add(t); continue; } // everybody has heard of it
-                if (one != null && one.Home != null && !one.Home.Roused && Random.value > 0.2f) continue; // seldom: lairs are for the commander to find
+                if (one != null && one.Home != null && !one.Home.Roused && Random.value > (duty == Duty.Hound ? 0.5f : 0.2f)) continue; // seldom: lairs are for the commander to find
                 Report(t, king);
                 return;
             }
@@ -294,11 +294,12 @@ namespace ProtectTheKing
             if (t.TryGetComponent<Creature>(out var dweller) && dweller.Home != null) Ambushes.Report(dweller.Home);
             spied = t;
             shown = false;
+            if (hound != null) hound.Smell(t);
             spyUntil = now + Random.Range(3.5f, 7);
             Vector3 off = Walker.Flat(t.Position - king.Position), way = king.Heading;
             float along = Vector3.Dot(off.normalized, way), aside = Vector3.Dot(off, new Vector3(way.z, 0, -way.x));
             string where = along > 0.8f ? "ahead of us" : along < -0.8f ? "behind us" : aside > 0 ? "on the right" : "on the left";
-            Speech.Say(this, Finds[Random.Range(0, Finds.Length)] + " " + where + "!", 0.85f);
+            Speech.Say(this, Of(hound != null ? scents : Finds) + " " + where + "!", 0.85f);
             Spied?.Invoke(this, t);
             int told = 0;
             foreach (var g in All) if (g != this && told < 4 && g.opponent == null && (g.Position - Position).sqrMagnitude < 196 && Random.value < 0.6f) { told++; g.Peek(t.Position - g.Position, Random.Range(0.4f, 1.8f), 2.5f); }

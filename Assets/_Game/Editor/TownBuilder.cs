@@ -9,7 +9,7 @@ namespace ProtectTheKing.EditorTools
 {
     /// Brings life into castle and village: people at their work, children, animals, the queen beside the carriage and the sickbed on the square.
     /// Everybody gets a place by what really stands there: smithies, wells, stalls, fires, stables and pens of the open scene.
-    static class TownBuilder
+    static partial class TownBuilder
     {
         const float Road = 3.1f, Reach = 41; // metres kept free beside the king's way, and how far the walkable ground goes
         const int Stop = 28; // the carriage stops so many points before the throne
@@ -62,9 +62,10 @@ namespace ProtectTheKing.EditorTools
 
             TownThings.Draw(out var things, out var shines);
             foreach (var mesh in things.Concat(shines)) if (mesh != null) Figure.Meshes[mesh.name] = mesh;
+            people.AddRange(PlacePeople.Fill(root, palette, circles, people)); // those at the end of the other roads
             town.Assign(people.ToArray(), animals.ToArray(), things, shines, palette[1]);
             TownThings.Glow = palette[1];
-            return "town: " + villagers + " people and " + beasts + " animals in the village, " + (people.Count - villagers) + " and " + (animals.Count - beasts) + " in the castle" + (missing.Count > 0 ? ", no place for: " + string.Join(", ", missing) : "");
+            return "town: " + villagers + " people and " + beasts + " animals in the village, " + (people.Count - villagers) + " and " + (animals.Count - beasts) + " in the castle" + ", " + Evening + (missing.Count > 0 ? ", no place for: " + string.Join(", ", missing) : "");
         }
 
         static Transform Child(Transform parent, string name) { var t = new GameObject(name).transform; t.SetParent(parent, false); return t; }
@@ -121,7 +122,7 @@ namespace ProtectTheKing.EditorTools
 
             // A pot of soup for all who wake tonight.
             var pot = Prop("Cauldron", Around(anchor, 11.5f), 0.55f, Cauldron, true);
-            if (pot != null) Work("Cook", Role.Worker, 4, Trade.Cook, Held.Ladle, pot.position, 0.86f, Around(pot.position, 3), 1);
+            if (pot != null) Work(inCastle ? "Cook" : "Village cook", Role.Worker, 4, Trade.Cook, Held.Ladle, pot.position, 0.86f, Around(pot.position, 3), 1);
 
             var first = Children(Around(anchor, 12), "Hanno", "Marthe", "Till");
 
@@ -207,12 +208,14 @@ namespace ProtectTheKing.EditorTools
             if (smithy != null)
             {
                 Work("Smith", Role.Worker, 0, Trade.Smith, Held.Hammer, smithy.TransformPoint(-1.5f, 0, -0.6f), 0.72f, smithy.TransformPoint(-2, 0, 2.6f), 1.2f);
+                if (people.Count > 0 && people[people.Count - 1].Title == "Smith" && Before(smithy.TransformPoint(-3.6f, 0, -0.4f), 0.8f, out var dip)) people[people.Count - 1].Also(dip, smithy.TransformPoint(-3.6f, 0, -0.4f));
                 Haul("Smith's boy", Role.Child, 2, Held.Bucket, Well(smithy.position), smithy.TransformPoint(-3.6f, 0, -0.4f));
             }
             var stable = Module("Castle_Stable");
             if (stable != null)
             {
                 Vector3 front = Toward(stable.position, Nearest(stable.position)), door = stable.position + front * 6;
+                Person("Rider", Role.Worker, Trade.Watch, Held.None, -1, new[] { door + front * 3 + new Vector3(front.z, 0, -front.x) * 8 }, new[] { stable.position }, 5, FigureBody.Own);
                 Person("Groom", Role.Worker, Trade.Fork, Held.Pitchfork, -1, new[] { door, door + new Vector3(front.z, 0, -front.x) * 3 }, new[] { stable.position, stable.position }, 3, 2);
                 Haul("Stable hand", Role.Worker, 5, Held.Bucket, Well(stable.position), door - new Vector3(front.z, 0, -front.x) * 2.5f);
                 Beast(ProtectTheKing.Beast.Cow, 1, door + front * 3, 5);
@@ -252,7 +255,7 @@ namespace ProtectTheKing.EditorTools
             var pot = Prop("Cauldron", Beside(stop - 22, 7.5f), 0.55f, Cauldron, true);
             if (pot != null)
             {
-                Work("Cook", Role.Worker, 4, Trade.Cook, Held.Ladle, pot.position, 0.86f, Around(pot.position, 3), 1);
+                Work(inCastle ? "Cook" : "Village cook", Role.Worker, 4, Trade.Cook, Held.Ladle, pot.position, 0.86f, Around(pot.position, 3), 1);
                 var block = Prop("Chopping Block", Around(pot.position, 4.2f), 0.4f, Block, false);
                 if (block != null) Work("Woodcutter", Role.Peasant, 2, Trade.Chop, Held.Axe, block.position, 0.85f, Around(block.position, 2.6f), 1);
             }
@@ -273,6 +276,7 @@ namespace ProtectTheKing.EditorTools
             Beast(ProtectTheKing.Beast.Dog, 2, Beside(stop - 40, 6), 6);
             Beast(ProtectTheKing.Beast.Cat, 1, steps + Vector3.right, 5);
             Beast(ProtectTheKing.Beast.Cat, 2, stores != null ? stores.position + Toward(stores.position, Nearest(stores.position)) * 6 : steps, 6);
+            FillEvening(stop, cart, ahead, beside);
         }
 
         // ---------------------------------------------------------------- Places
@@ -332,6 +336,7 @@ namespace ProtectTheKing.EditorTools
                     Vector3 at = wish + Quaternion.Euler(0, i * 30 + r * 50, 0) * Vector3.forward * r;
                     if (!NavMesh.SamplePosition(at, out var hit, 2.4f, NavMesh.AllAreas) || Walker.Flat(hit.position - at).sqrMagnitude > 0.09f) continue;
                     place = hit.position;
+                    if (inCastle && WorldLayout.CastleDistance(place.x, place.z) > -1.2f) continue; // that would be outside the wall, and the gate is shut
                     if (walks && FromRoad(place) < Road) continue;
                     Vector3 here = place;
                     if (taken.Any(t => Walker.Flat(t.place - here).magnitude < Mathf.Max(gap, t.wide) && Mathf.Abs(t.place.y - here.y) < 3)) continue;
@@ -346,7 +351,7 @@ namespace ProtectTheKing.EditorTools
             return false;
         }
 
-        static List<Transform> Modules(string name) => modules.Where(m => m.name.StartsWith(name) && FromRoad(m.position) < Reach - 3).OrderBy(m => (m.position - anchor).sqrMagnitude).ToList();
+        static List<Transform> Modules(string name) => modules.Where(m => m.name.StartsWith(name) && (inCastle || FromRoad(m.position) < Reach - 3)).OrderBy(m => (m.position - anchor).sqrMagnitude).ToList();
         static Transform Module(string name) => Modules(name).FirstOrDefault();
         static Vector3 Well(Vector3 near) { var well = modules.Where(m => m.name.StartsWith(inCastle ? "Castle_Well" : "Village_Well")).OrderBy(m => (m.position - near).sqrMagnitude).FirstOrDefault(); return well != null ? well.position : Around(near, 8); }
 
@@ -482,10 +487,12 @@ namespace ProtectTheKing.EditorTools
             taken.Add((place, 0.5f));
         }
 
-        static Transform Prop(string name, Vector3 wish, float wide, System.Func<Mesh> draw, bool burns, Vector3? towards = null)
+        static Transform Prop(string name, Vector3 wish, float wide, System.Func<Mesh> draw, bool burns, Vector3? towards = null, float reach = 2.2f)
         {
-            if (!Free(wish, 2.2f, wide + 0.45f, out var place)) { missing.Add(name); return null; }
-            place = Ground(place);
+            // reach 0: exactly there, whoever stands beside it
+            if (reach == 0 || reach < 1 && !Free(wish, reach, 0.3f, out _)) wish = On(wish);
+            else if (!Free(wish, reach, wide + 0.45f, out wish)) { missing.Add(name); return null; }
+            Vector3 place = Ground(wish);
             if (!Figure.Meshes.TryGetValue(name, out var mesh) || mesh == null) { mesh = draw(); mesh.name = name; Figure.Meshes[name] = mesh; }
             var go = new GameObject(name);
             go.transform.SetParent(group, false);

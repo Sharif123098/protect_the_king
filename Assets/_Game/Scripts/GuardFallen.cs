@@ -33,6 +33,7 @@ namespace ProtectTheKing
             blockAt = shotAt = reloadAt = lanceAt = 0;
             mark = null;
             EndPastime();
+            Rouse();
             EndErrand();
             spied = null;
             Unhorsed(Position + transform.forward * 3);
@@ -98,7 +99,8 @@ namespace ProtectTheKing
             var king = King.Instance;
             if (Fallen.Contains(this))
             {
-                bool left = king != null && (king.Position - Position).sqrMagnitude > TooFarOn * TooFarOn;
+                if (CastleLife.Home && now > fellAt + Patience && !CastleLife.Raided) { Life.Heal(Life.Full * Again); return; } // at home nobody is left lying
+                bool left = king != null && Campaign.Travels && (king.Position - Position).sqrMagnitude > TooFarOn * TooFarOn;
                 if (now < helpedAt + 2 || (now < fellAt + Patience && !left)) return;
                 Fallen.Remove(this);
                 if (carried != null) carried.Burn = 0;

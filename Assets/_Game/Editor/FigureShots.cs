@@ -122,9 +122,9 @@ namespace ProtectTheKing.EditorTools
             return null;
         });
 
-        static void Aim(Camera eye, Vector3 at, float far, float up) { eye.transform.position = at + new Vector3(0, up, -far); eye.transform.LookAt(at); }
+        internal static void Aim(Camera eye, Vector3 at, float far, float up) { eye.transform.position = at + new Vector3(0, up, -far); eye.transform.LookAt(at); }
 
-        static string Render(string file, int count, float angle, Func<int, Func<string, GameObject>, Camera, Material[], string> stage)
+        internal static string Render(string file, int count, float angle, Func<int, Func<string, GameObject>, Camera, Material[], string> stage)
         {
             var scene = EditorSceneManager.NewPreviewScene();
             var target = new RenderTexture(W, H, 24);

@@ -26,6 +26,7 @@ namespace ProtectTheKing
 
         Camera eye;
         Material lines;
+        Sprite[] faces; // a picture of each kind
         Mark[] pool;
         readonly int[] first = new int[ArmyPlan.Kinds]; // where a kind begins in the pool
         readonly List<ArmyPlan.Place> plan = new List<ArmyPlan.Place>();
@@ -50,8 +51,9 @@ namespace ProtectTheKing
 
         static Vector2 Middle => new Vector2(0, -0.3f);
 
-        internal void Setup(Camera eye, MenuMan[] men, Material lines, Action closed)
+        internal void Setup(Camera eye, MenuMan[] men, Material lines, Sprite[] faces, Action closed)
         {
+            this.faces = faces ?? new Sprite[0];
             this.eye = eye;
             this.lines = lines;
             this.closed = closed;
@@ -65,7 +67,7 @@ namespace ProtectTheKing
 
         internal void Begin()
         {
-            if (ground == null) { BuildGround(); BuildScreen(); }
+            if (ground == null) { BuildGround(); BuildScreen(); BuildFilms(); Films.Changed += OnFilms; }
             Take(ArmyPlan.Now);
             before.Clear();
             changed = sure = false;
@@ -75,7 +77,9 @@ namespace ProtectTheKing
             open = stale = true;
             ground.gameObject.SetActive(true);
             Muster(false);
+            Turn(0);
             Tell("");
+            Films.Prepare(); // so that nobody has to wait for one
         }
 
         void Close()
@@ -96,7 +100,14 @@ namespace ProtectTheKing
             if (ground.gameObject.activeSelf != seen) ground.gameObject.SetActive(seen);
         }
 
-        void OnDestroy() { foreach (var mesh in meshes) Destroy(mesh); }
+        void OnDestroy()
+        {
+            Films.Changed -= OnFilms;
+            foreach (var mesh in meshes) Destroy(mesh);
+            MenuKit.Drop(film);
+            MenuKit.Drop(bolt);
+            if (joy != null) Destroy(joy);
+        }
 
         // ---- The plan
 
@@ -172,7 +183,13 @@ namespace ProtectTheKing
         void More(int kind)
         {
             var duty = (Duty)kind;
-            if (ArmyPlan.Count(plan.ToArray(), duty) >= ArmyPlan.Most[kind]) return;
+            if (ArmyPlan.Count(plan, duty) >= ArmyPlan.Most[kind] || !Unlocks.Open(duty)) return;
+            if (plan.Count >= ArmyPlan.Slots)
+            {
+                Tell("All " + ArmyPlan.Slots + " places are taken. Send somebody away with -" + (Unlocks.MoreSlots ? ", or win one more place with a short film." : "."));
+                Sounds.Play(Noise.ShieldBlock, 0.3f);
+                return;
+            }
             Remember();
             plan.Add(new ArmyPlan.Place(duty, 0, 0));
             int i = plan.Count - 1;
@@ -197,6 +214,7 @@ namespace ProtectTheKing
         /// The nearest free place around another.
         Vector2 Free(int man, Vector2 wish)
         {
+            if (Crowd(man, new Vector2(-wish.x, wish.y)) < Crowd(man, wish)) wish.x = -wish.x; // on the side with fewer men
             for (int i = 0; i < 260; i++)
             {
                 float turn = i * 2.4f, far = 0.55f * Mathf.Sqrt(i);
@@ -204,6 +222,14 @@ namespace ProtectTheKing
                 if (Fits(man, at)) return at;
             }
             return ArmyPlan.Allowed(wish);
+        }
+
+        /// How many stand close to a place.
+        int Crowd(int man, Vector2 at)
+        {
+            int near = 0;
+            for (int i = 0; i < plan.Count; i++) if (i != man && (plan[i].At - at).sqrMagnitude < 7) near++;
+            return near;
         }
 
         /// The plan is kept in tenths of a metre.
@@ -294,7 +320,9 @@ namespace ProtectTheKing
             float dt = Time.unscaledDeltaTime, k = 1 - Mathf.Exp(-9 * dt);
             zoomNow = Mathf.Lerp(zoomNow, zoom, k);
             lookNow = Vector2.Lerp(lookNow, look, k);
-            if (fade.interactable) { Hands(); Keys(dt); }
+            Rejoice(dt);
+            if (Busy) { Answer(); holds = drags = pans = false; }
+            else if (fade.interactable) { Hands(); Keys(dt); }
             if (chosen >= 0) ringed.transform.localScale = Vector3.one * (1.06f + 0.06f * Mathf.Sin(Time.unscaledTime * 4));
         }
 

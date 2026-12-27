@@ -13,6 +13,10 @@ namespace ProtectTheKing.EditorTools
         public const string Folder = "Assets/_Game/Characters";
         const string AssetPath = Folder + "/WalkableGround.asset";
         const float Reach = 42;
+        /// Creatures of the other roads hide nearer to them, so their strip is narrower: this is what the walkable ground costs most.
+        static float Wide(int nearest, float x, float z) => nearest < Main || YardDistance(x, z) < 20 ? Reach : 30;
+        /// How far it is to the nearest road. The whole castle counts as one: there people walk everywhere.
+        static float Off(float x, float z, out int road, float more = 0) { float far = PathDistance(x, z, out road); return CastleDistance(x, z) < 3 + more ? 0 : far; }
         const int NotWalkable = 1, Chunk = 64;
 
         public static NavMeshData Bake()
@@ -68,7 +72,7 @@ namespace ProtectTheKing.EditorTools
             for (int cz = 0; cz < cells; cz += Chunk)
                 for (int cx = 0; cx < cells; cx += Chunk)
                 {
-                    if (PathDistance((cx + Chunk / 2) * step, (cz + Chunk / 2) * step, out _) > Reach + Chunk * step * 0.75f) continue;
+                    if (Off((cx + Chunk / 2) * step, (cz + Chunk / 2) * step, out _, Chunk * step * 0.75f) > Reach + Chunk * step * 0.75f) continue;
                     var points = new List<Vector3>();
                     var triangles = new List<int>();
                     for (int z = 0; z <= Chunk; z++)
@@ -78,7 +82,7 @@ namespace ProtectTheKing.EditorTools
                         for (int x = 0; x < Chunk; x++)
                         {
                             float wx = (cx + x + 0.5f) * step, wz = (cz + z + 0.5f) * step;
-                            if (PathDistance(wx, wz, out _) > Reach || WaterDistance(wx, wz) < 0) continue;
+                            if (Off(wx, wz, out int road) > Wide(road, wx, wz) || WaterDistance(wx, wz) < 0) continue;
                             int a = z * (Chunk + 1) + x, b = a + Chunk + 1;
                             triangles.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
                         }
@@ -102,7 +106,7 @@ namespace ProtectTheKing.EditorTools
                 if (c.transform.parent != null && c.transform.parent.name == "Map Edge Colliders") continue;
                 var near = c.bounds;
                 float size = new Vector2(near.extents.x, near.extents.z).magnitude;
-                if (PathDistance(Mathf.Clamp(near.center.x, 0, Size.x), Mathf.Clamp(near.center.z, 0, Size.z), out _) > Reach + size) continue;
+                if (Off(Mathf.Clamp(near.center.x, 0, Size.x), Mathf.Clamp(near.center.z, 0, Size.z), out _, size) > Reach + size) continue;
                 sources.Add(source);
             }
         }
@@ -115,7 +119,7 @@ namespace ProtectTheKing.EditorTools
             {
                 var trunk = trunks[tree.prototypeIndex];
                 var foot = Vector3.Scale(tree.position, Size);
-                if (trunk == null || PathDistance(foot.x, foot.z, out _) > Reach + 2) continue;
+                if (trunk == null || Off(foot.x, foot.z, out int road) > Wide(road, foot.x, foot.z) + 2) continue;
                 float radius = trunk.radius * tree.widthScale, height = Mathf.Max(trunk.height * tree.heightScale, radius * 2);
                 var centre = foot + new Vector3(0, trunk.center.y * tree.heightScale, 0);
                 sources.Add(new NavMeshBuildSource
@@ -136,13 +140,24 @@ namespace ProtectTheKing.EditorTools
             bool Find(Vector3 p, out NavMeshHit hit) => NavMesh.SamplePosition(p, out hit, 2, NavMesh.AllAreas);
             for (int i = 0; i < points.Length; i++)
                 if (!Find(points[i], out _)) { off++; if (off < 12) log.AppendLine("no walkable ground at " + i + " " + points[i]); }
-            for (int i = 0; i + 40 < points.Length; i += 40)
+            // Every road is walked from end to end, 80 m at a time.
+            for (int r = 0; r < Roads.Length; r++)
             {
-                int next = Mathf.Min(i + 40, points.Length - 1);
-                bool whole = Find(points[i], out var a) && Find(points[next], out var b) && NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete;
-                float length = 0;
-                if (whole) for (int k = 1; k < path.corners.Length; k++) length += Vector3.Distance(path.corners[k - 1], path.corners[k]);
-                if (!whole || length > 130) { cut++; log.AppendLine((whole ? "long way round " + length.ToString("0") + " m" : "cut off") + " between " + i + " " + points[i] + " and " + next + " " + points[next]); }
+                float walked = 0;
+                int broken = 0;
+                for (int i = 0; i < Roads[r].Length - 1; i += 40)
+                {
+                    Vector3 from = points[Roads[r][i]], to = points[Roads[r][Mathf.Min(i + 40, Roads[r].Length - 1)]];
+                    bool whole = Find(from, out var a) && Find(to, out var b) && NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete;
+                    float length = 0;
+                    if (whole) for (int k = 1; k < path.corners.Length; k++) length += Vector3.Distance(path.corners[k - 1], path.corners[k]);
+                    walked += length;
+                    if (whole && length <= 130) continue;
+                    cut++;
+                    broken++;
+                    log.AppendLine((Road)r + ": " + (whole ? "long way round " + length.ToString("0") + " m" : "cut off") + " between " + i + " " + from + " and " + to);
+                }
+                log.AppendLine((Road)r + ": " + Roads[r].Length * 2 + " m, walked " + walked.ToString("0") + " m, broken stretches " + broken);
             }
             return "walkable ground: " + points.Length + " path points, off the ground " + off + ", broken stretches " + cut + "\n" + log;
         }

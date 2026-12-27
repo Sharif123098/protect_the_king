@@ -18,7 +18,7 @@ namespace ProtectTheKing
         float shotAt, nextShot, reloadAt, chooseMarkAt, passUntil, remountAt, lanceAt;
         bool passing, rides;
 
-        bool Marksman => duty == Duty.Archer || duty == Duty.Gunner;
+        bool Marksman => duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Crossbow || duty == Duty.Alchemist;
         /// Sits on his horse.
         public bool Rides => rides;
 
@@ -27,6 +27,7 @@ namespace ProtectTheKing
         {
             if (Marksman) return Snipe(centre, reach + 8, onlyScary, stand);
             if (rides) return Charge(centre, reach + 7, onlyScary);
+            if (Serves) return Defend(Position, 0, true, 2.8f);
             return Defend(centre, reach, onlyScary);
         }
 
@@ -35,13 +36,14 @@ namespace ProtectTheKing
         /// Shoots from a safe place. Only what comes too near is met with the blade or the butt of the gun.
         bool Snipe(Vector3 centre, float reach, bool onlyScary, Vector3 stand)
         {
+            if (duty == Duty.Alchemist) return ThrowFire(centre, reach, onlyScary, stand);
             if (Defend(Position, 0, true, TooNear)) { shotAt = 0; mark = null; return true; }
-            float now = Time.time, range = duty == Duty.Archer ? BowRange : GunRange;
+            float now = Time.time, range = duty == Duty.Archer ? BowRange : duty == Duty.Crossbow ? BoltRange : GunRange;
             if (!Standing(mark) || (shotAt <= 0 && now >= chooseMarkAt)) { chooseMarkAt = now + 1.6f; mark = FindMark(centre, reach, range, onlyScary); }
             if (mark == null) { shotAt = 0; return false; }
             Vector3 way = Walker.Flat(mark.Position - Position);
             if (holdFireUntil < alarmBegan) holdFireUntil = alarmBegan + Random.Range(2.5f, 6.5f); // aims with care, and leaves the first blow to the commander
-            Say(now < nextShot && duty == Duty.Gunner && shotAt <= 0 ? "Loading" : "Shooting");
+            Say(now < nextShot && duty != Duty.Archer && shotAt <= 0 ? "Loading" : "Shooting");
             float away = Walker.Flat(stand - Position).magnitude;
             if (shotAt <= 0 && away > (resting ? 2.2f : 0.8f)) { resting = false; walker.Strafes = away < 4; Go(stand, Mathf.Clamp(1.5f + away * 0.5f, 1.8f, Run), 0.5f); walker.Face(way); return true; }
             resting = true;
@@ -59,7 +61,7 @@ namespace ProtectTheKing
                 return true;
             }
             shotAt = now + Figure.ImpactTime(Gesture.Shoot);
-            nextShot = now + (duty == Duty.Archer ? Random.Range(2.8f, 5.2f) : Random.Range(6.5f, 10));
+            nextShot = now + (duty == Duty.Archer ? Random.Range(2.8f, 5.2f) : duty == Duty.Crossbow ? Random.Range(5.2f, 7.5f) : Random.Range(6.5f, 10)) * Courage(Position);
             if (figure != null) { figure.LookAt(mark.Position + Vector3.up); figure.Play(Gesture.Shoot); }
             if (duty == Duty.Archer) Sounds.Play(Noise.BowDraw, Position + Vector3.up * 1.4f, 0.5f);
             return true;
@@ -76,7 +78,7 @@ namespace ProtectTheKing
                 if (far > range || off > reach && !Baneful(t) || far < 1.5f) continue;
                 int others = 0;
                 foreach (var g in All) if (g != this && g.mark == t) others++;
-                float worth = off + others * 3 + Random.Range(0f, 4f) + (t == playersMark && !inTrouble ? 9 : 0) - (Baneful(t) ? 12 : 0) - (duty == Duty.Gunner ? Mathf.Min(8, t.Full * 0.015f) : 0); // the big ones are for the guns
+                float worth = off + others * 3 + Random.Range(0f, 4f) + (t == playersMark && !inTrouble ? 9 : 0) - (Baneful(t) ? 12 : 0) - (duty == Duty.Gunner || duty == Duty.Crossbow ? Mathf.Min(8, t.Full * 0.015f) : 0); // the big ones are for the guns
                 if (worth < least) { least = worth; best = t; }
             }
             return best;
@@ -89,9 +91,15 @@ namespace ProtectTheKing
             if (!Standing(mark) || Volley.Instance == null) return;
             Vector3 from = Position + Vector3.up * 1.52f + transform.forward * 0.55f, to = mark.Position + Vector3.up * Mathf.Clamp(mark.Girth * 1.6f, 0.45f, 1.5f);
             float far = Vector3.Distance(from, to), spread = 0.05f + far * 0.022f;
-            if (mark.TryGetComponent<Walker>(out var runs)) to += runs.Velocity * (duty == Duty.Archer ? far / ArrowSpeed : 0.03f);
+            if (mark.TryGetComponent<Walker>(out var runs)) to += runs.Velocity * (duty == Duty.Archer ? far / ArrowSpeed : duty == Duty.Crossbow ? far / BoltSpeed : 0.03f);
             to += Random.insideUnitSphere * spread;
             if (duty == Duty.Archer) Volley.Instance.Shoot(from, Volley.Aim(from, to, ArrowSpeed), damage * Random.Range(1.3f, 1.8f));
+            else if (duty == Duty.Crossbow)
+            {
+                bolts++;
+                Volley.Instance.Bolt(from, Volley.Aim(from, to, BoltSpeed), damage * Random.Range(2.7f, 3.5f));
+                reloadAt = Time.time + 0.7f;
+            }
             else
             {
                 Volley.Instance.Fire(from + transform.forward * 0.6f, to - from, damage * Random.Range(3.4f, 4.6f));

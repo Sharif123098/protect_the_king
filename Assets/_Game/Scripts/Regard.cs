@@ -65,6 +65,7 @@ namespace ProtectTheKing
             if (movement == null) { player.TryGetComponent(out movement); Speech.Ready(); }
             if (playersLife == null) player.TryGetComponent(out playersLife);
             if (Journey.Over) return;
+            if (CastleLife.Home) { apart = false; stillSince = now; return; } // at home he may go where he likes
             KeepCatching();
             crouches = movement != null && movement.Crouching;
             runs = playerVelocity.sqrMagnitude > 3.4f * 3.4f;

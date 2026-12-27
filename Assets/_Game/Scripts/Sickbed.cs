@@ -36,7 +36,7 @@ namespace ProtectTheKing
             bones = skin != null ? skin.bones : null;
             bright = lamp != null ? lamp.intensity : 0;
             Now = State.Sick;
-            if (Game.Homeward) { Show(State.Well); lift = sit = 1; waveAt = Time.time + 2; }
+            if (Campaign.Now.Fever ? Game.Homeward : Campaign.Knows("fever")) { Show(State.Well); lift = sit = 1; waveAt = Time.time + 2; }
             else if (bones != null) Pose();
         }
 

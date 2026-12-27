@@ -171,10 +171,20 @@ namespace ProtectTheKing.EditorTools
                     typeof(Journey).GetProperty("Began").SetValue(null, int.Parse(with));
                     typeof(Journey).GetMethod("Reload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
                     break;
-                case "leg": // leg Home,1200: that way round, from that point on
+                case "castle": // an evening at home; with a number: after so many errands
+                    Game.Leg = Leg.Out; Campaign.Settle(Phase.Castle); if (with != "") Campaign.Done = int.Parse(with); Journey.StartAt(0, 0); Curtain.Load(Game.World); break;
+                case "errand": Note("errand " + with + ": " + Campaign.Pick(with) + ", road " + Campaign.Road + ", points " + RoyalPath.Instance.Count); break; // before "leg" or "ask"
+                case "ask": Summons.Instance.Send(); break;
+                case "answer": Note("answered: " + Summons.Instance.Answer(with)); break; // yes or no
+                case "home": Note(CastleLife.Instance.Test(with)); break; // home raid,Pack   home job,Hen   home at,king,4   home say: see CastleTest
+                case "hurry": CastleLife.Instance.Hurry(); break;
+                case "phase": Note("phase " + Campaign.Phase + ", errand " + Campaign.Now.Key + ", road " + Campaign.Road + ", points " + RoyalPath.Instance.Count + ", done " + Campaign.Done + ", asking " + Campaign.Asking + ", raided " + CastleLife.Raided + ", scene " + Story.Plays + ", summons " + Summons.Instance.Tells); break;
+                case "leg": // leg Home,1200: that way round, from that point on; negative: counted from the end
                     var legs = with.Split(',');
+                    Campaign.Settle(Phase.Road);
+                    if (legs[0] == "Home") Campaign.Homeward();
                     typeof(Game).GetProperty("Leg").SetValue(null, Enum.Parse(typeof(Leg), legs[0]));
-                    typeof(Journey).GetMethod("StartAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { legs.Length > 1 ? int.Parse(legs[1]) : 0, legs.Length > 2 ? int.Parse(legs[2]) : 0 });
+                    typeof(Journey).GetMethod("StartAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { legs.Length > 1 ? int.Parse(legs[1]) + (legs[1][0] == '-' ? RoyalPath.PointsOf(Campaign.Road) : 0) : 0, legs.Length > 2 ? int.Parse(legs[2]) : 0 });
                     typeof(Journey).GetMethod("Reload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
                     break;
                 case "click": // a button of the menu, by the words on it
@@ -194,6 +204,7 @@ namespace ProtectTheKing.EditorTools
                 case "immortal": foreach (var life in Life.All) if (life.Who != Who.Guard) { bool kings = life.Who == Who.King; life.Softens = (d, f) => { if (kings) kingHurt += d; else myHurt += d; return 0; }; } break;
                 case "lose": King.Instance.GetComponent<Life>().TakeHit(9999, King.Instance.Position + Vector3.forward); break;
                 case "again": Note("lost: " + Journey.Over); Journey.Instance.TryAgain(); break;
+                case "army": Note(ArmyProbe.Do(with)); break; // army hurt, army tally: see ArmyProbe
                 case "mood": UnityEngine.Object.FindFirstObjectByType<NightMoods>().Begin((NightMood)Enum.Parse(typeof(NightMood), with)); break;
                 case "slip": Note(MotionShots.Watch(with == "on")); break; // how fast standing feet slide
                 case "kill": var guard = Guard.All.First(g => g.Duty.ToString() == with); guard.Life.TakeHit(9999, guard.Position + Vector3.forward); break;
@@ -288,6 +299,23 @@ namespace ProtectTheKing.EditorTools
                 main.transform.LookAt(horse.position + Vector3.up * 1.2f);
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
+            else if (from.StartsWith("man,")) // the first man of a kind: man,Monk or man,Monk,side
+            {
+                var parts = from.Split(',');
+                var one = Guard.All.FirstOrDefault(g => g.Duty.ToString() == parts[1]);
+                if (one != null)
+                {
+                    main.transform.position = one.Position + Quaternion.Euler(0, parts.Length > 2 ? 90 : 35, 0) * one.transform.forward * 4 + Vector3.up * 1.7f;
+                    main.transform.LookAt(one.Position + Vector3.up * 1.1f);
+                }
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from == "fire" && Wonders.FireNear(king.Position, 60, out var burns))
+            {
+                main.transform.position = burns + Quaternion.Euler(0, 65, 0) * (king.Position - burns).normalized * 5 + Vector3.up * 2.4f;
+                main.transform.LookAt(burns + Vector3.up * 0.5f);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
             else if (from != "me")
             {
                 Vector3 ahead = king.Heading, right = new Vector3(ahead.z, 0, -ahead.x), middle = king.Position + ahead * 1.2f + Vector3.up * 1.2f;
@@ -303,6 +331,7 @@ namespace ProtectTheKing.EditorTools
             var mist = UnityEngine.Object.FindFirstObjectByType<MistField>();
             if (mist != null) mist.DrawFor(main, Time.time); // what was drawn for the frame before is gone
             if (Adventures.Instance != null) Adventures.Instance.Draw();
+            Wonders.DrawAgain();
             main.Render();
             main.targetTexture = before;
             main.transform.SetPositionAndRotation(at, way);

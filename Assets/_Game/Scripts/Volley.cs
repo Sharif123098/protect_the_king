@@ -9,7 +9,7 @@ namespace ProtectTheKing
         const int MostArrows = 40, MostPuffs = 24, MostStreaks = 6;
         const float Fall = 9.8f, Sticks = 14, FlashTime = 0.09f, StreakTime = 0.07f, Farthest = 70;
 
-        struct Arrow { public Vector3 at, speed; public float damage, until; public bool flies, mine; public Transform host; public Quaternion way; }
+        struct Arrow { public Vector3 at, speed; public float damage, until; public bool flies, mine, heavy; public Threat first; public Transform host; public Quaternion way; }
         struct Puff { public Vector3 at, drift; public float born, lasts, size; public Color colour; }
         struct Streak { public Vector3 from, to; public float born; }
 
@@ -21,6 +21,7 @@ namespace ProtectTheKing
         public Mesh Disc => disc;
         /// Painted things that need no light of their own: arrows, splinters.
         public Material Solid => body;
+        public Material Shine => glow;
 
         readonly Arrow[] arrows = new Arrow[MostArrows];
         readonly Puff[] puffs = new Puff[MostPuffs];
@@ -119,6 +120,13 @@ namespace ProtectTheKing
             Sounds.Play(Noise.BowShot, from, mine ? 1 : 0.7f);
         }
 
+        /// The heavy bolt of a crossbow: whoever it strikes reels, and it goes on through the first one.
+        public void Bolt(Vector3 from, Vector3 speed, float damage)
+        {
+            Shoot(from, speed, damage);
+            arrows[(nextArrow + MostArrows - 1) % MostArrows].heavy = true;
+        }
+
         /// The speed an arrow needs to come down on a place.
         public static Vector3 Aim(Vector3 from, Vector3 to, float pace)
         {
@@ -166,14 +174,14 @@ namespace ProtectTheKing
         }
 
         /// The first enemy on a stretch. No physics: they are upright forms of a known girth.
-        static Threat Struck(Vector3 from, Vector3 step, out float part, float wide, bool mine)
+        static Threat Struck(Vector3 from, Vector3 step, out float part, float wide, bool mine, Threat except = null)
         {
             Threat first = null;
             part = 1;
             float flat = step.x * step.x + step.z * step.z;
             foreach (var t in Threat.All)
             {
-                if (!t.Strikeable(mine)) continue;
+                if (!t.Strikeable(mine) || t == except) continue;
                 Vector3 to = t.Position - from;
                 float k = flat > 1e-6f ? Mathf.Clamp01((to.x * step.x + to.z * step.z) / flat) : 0;
                 if (k >= part) continue;
@@ -225,7 +233,7 @@ namespace ProtectTheKing
                 Vector3 at = a.at;
                 var way = a.way;
                 if (a.host != null) { if (!a.host.gameObject.activeInHierarchy) { a.until = 0; continue; } at = a.host.TransformPoint(a.at); way = a.host.rotation * a.way; }
-                Draw(arrow, body, Matrix4x4.TRS(at, way, Vector3.one), null);
+                Draw(arrow, body, Matrix4x4.TRS(at, way, a.heavy ? new Vector3(1.9f, 1.9f, 0.75f) : Vector3.one), null);
             }
 
             float lit = now - flashed;
@@ -261,11 +269,22 @@ namespace ProtectTheKing
             a.speed.y -= Fall * dt;
             float length = step.magnitude;
             bool wall = Physics.Raycast(a.at, step / length, out var hit, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            var struck = Struck(a.at, wall ? hit.point - a.at : step, out float part, a.mine ? 0.15f : 0.14f, a.mine);
+            var struck = Struck(a.at, wall ? hit.point - a.at : step, out float part, a.mine ? 0.15f : 0.14f, a.mine, a.first);
             a.way = Quaternion.LookRotation(step);
             if (struck != null)
             {
                 Vector3 place = a.at + step * part;
+                if (a.heavy) Guard.Reels(struck, a.at - step, 0.85f);
+                if (a.heavy && a.first == null)
+                {
+                    a.first = struck;
+                    a.at += step;
+                    a.speed *= 0.85f;
+                    Sounds.Play(Noise.Slash, place, 0.7f);
+                    struck.TakeHit(a.damage, place + step.normalized * 0.26f, step.normalized, Weapon.Bow, false);
+                    a.damage *= 0.7f;
+                    return;
+                }
                 a.flies = false;
                 a.until = now + 25;
                 a.host = struck.transform;

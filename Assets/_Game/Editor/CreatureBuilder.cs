@@ -26,9 +26,11 @@ namespace ProtectTheKing.EditorTools
             jungle.SetParent(escort, false);
             var creatures = Pool.Select(p => Make(jungle, p.kind, p.variant, palette)).ToArray();
             var hideouts = FindHideouts(points, realWorld ? Forest() : Things());
-            jungle.gameObject.AddComponent<Ambushes>().Assign(hideouts, creatures, realWorld ? Wild(points) : new Vector2(0, 0.95f));
-            foreach (var mesh in CreatureBody.Meshes.Values.Distinct()) AssetDatabase.CreateAsset(mesh, Looks + "/" + mesh.name + ".asset");
-            return creatures.Length + " creatures asleep, " + hideouts.Length + " hideouts" + (realWorld ? ", forest from " + Wild(points).ToString("0.000") + " of the way" : "");
+            jungle.gameObject.AddComponent<Ambushes>().Assign(hideouts, creatures, realWorld ? WorldLayout.Roads.Select(r => Wild(r.Select(i => points[i]).ToArray())).ToArray() : new[] { new Vector2(0, 0.95f) });
+            AssetDatabase.StartAssetEditing(); // all in one go, that is much faster
+            try { foreach (var mesh in CreatureBody.Meshes.Values.Distinct()) AssetDatabase.CreateAsset(mesh, Looks + "/" + mesh.name + ".asset"); }
+            finally { AssetDatabase.StopAssetEditing(); }
+            return creatures.Length + " creatures asleep, " + hideouts.Length + " hideouts" + "";
         }
 
         static Creature Make(Transform parent, Kind kind, int variant, Material[] palette)
@@ -54,7 +56,7 @@ namespace ProtectTheKing.EditorTools
         /// From where to where the path leads through the forest, as parts of the whole way.
         static Vector2 Wild(Vector3[] points)
         {
-            int from = System.Array.FindIndex(points, p => WorldLayout.VillageDistance(p.x, p.z) > 25), to = System.Array.FindLastIndex(points, p => WorldLayout.CastleDistance(p.x, p.z) > 20);
+            int from = System.Array.FindIndex(points, p => WorldLayout.VillageDistance(p.x, p.z) > 25 && WorldLayout.YardDistance(p.x, p.z) > 14), to = System.Array.FindLastIndex(points, p => WorldLayout.CastleDistance(p.x, p.z) > 20);
             return new Vector2(from, to) / points.Length;
         }
 

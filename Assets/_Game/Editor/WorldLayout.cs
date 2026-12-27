@@ -6,7 +6,7 @@ namespace ProtectTheKing.EditorTools
 {
     /// The map: hills, rivers, lakes, the king's path, and the outlines of village and castle. All builders read from here.
     /// Everything is drawn by hand and then bent by noise, so nothing repeats. Safe to call from several threads.
-    static class WorldLayout
+    static partial class WorldLayout
     {
         public static readonly Vector3 Size = new Vector3(2000, 340, 2000);
         public static readonly Vector2 Village = new Vector2(430, 330), Castle = new Vector2(1570, 1700);
@@ -48,7 +48,9 @@ namespace ProtectTheKing.EditorTools
         public struct Bridge { public int RouteIndex; public float HalfSpan, Deck, Water; }
         public static readonly List<Bridge> Bridges = new List<Bridge>();
 
-        public static readonly List<Vector2> Route = new List<Vector2>();   // about 2 m apart
+        /// All roads, about 2 m between two points: first the Forest road from the village to the throne (Main points), then the other ways one after the other (Ways), each from its far end towards the castle.
+        public static readonly List<Vector2> Route = new List<Vector2>();
+        public static readonly int Main;
         public static readonly float[] PathHeights;
 
         public enum Biome { Broadleaf, Pine, Dead, Swamp, Meadow, Rocky, Thicket, Burnt, Graves, Ruined }
@@ -154,7 +156,12 @@ namespace ProtectTheKing.EditorTools
             Route.AddRange(Wander(Curve(RouteControls, 2, 2)));
             var raw = new float[Route.Count];
             for (int i = 0; i < raw.Length; i++) raw[i] = Ground(Route[i].x, Route[i].y);
-            PathHeights = PathProfile(raw);
+            var heights = new List<float>(PathProfile(raw));
+            Main = Route.Count;
+            Ways.Add(new Way { From = 0, To = Main - 1 });
+            AddWays(heights);
+            PathHeights = heights.ToArray();
+            Roads = AllRoads();
             NearPath = Buckets(Route.ToArray(), -1);
             AroundPath = Buckets(Route.ToArray(), PathReach);
 
@@ -162,7 +169,7 @@ namespace ProtectTheKing.EditorTools
             var seeds = new System.Random(77);
             var types = new[] { Biome.Broadleaf, Biome.Pine, Biome.Broadleaf, Biome.Rocky, Biome.Pine, Biome.Meadow, Biome.Thicket, Biome.Dead, Biome.Pine };
             BiomeSeeds = Enumerable.Range(0, 60).Select(i => (at: new Vector2((float)seeds.NextDouble() * Size.x, (float)seeds.NextDouble() * Size.z), biome: types[seeds.Next(types.Length)]))
-                .Where(b => PathDistance(b.at.x, b.at.y, out _) > 115).Concat(Stretches.Select(t => (new Vector2(t.x, t.z), t.biome))).ToArray();
+                .Where(b => PathDistance(b.at.x, b.at.y, out _) > 115).Concat(Stretches.Concat(FarStretches).Select(t => (new Vector2(t.x, t.z), t.biome))).ToArray();
         }
 
         // ---------------------------------------------------------------- building blocks
@@ -193,7 +200,7 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// Trails never bend evenly: they sidestep, hesitate and cut corners. Straight only at gates, bridges and inside the walls.
-        static List<Vector2> Wander(List<Vector2> path)
+        static List<Vector2> Wander(List<Vector2> path, System.Func<Vector2, float> freedom = null)
         {
             var bent = new List<Vector2>();
             for (int i = 0; i < path.Count; i++)
@@ -203,6 +210,7 @@ namespace ProtectTheKing.EditorTools
                 float river = RiverDistance(p.x, p.y, out _, out float half) - half;
                 foreach (var lake in Lakes) river = Mathf.Min(river, ShoreDistance(lake, p.x, p.y));
                 float free = Smooth(14, 60, river) * Smooth(22, 70, VillageDistance(p.x, p.y)) * Smooth(22, 70, CastleDistance(p.x, p.y));
+                if (freedom != null) free *= freedom(p);
                 float calm = 0.3f + 0.7f * Smooth(0.35f, 0.65f, Noise(p.x, p.y, 0.006f, 700));
                 bent.Add(p + new Vector2(-dir.y, dir.x) * (free * calm * ((Noise(p.x, p.y, 0.016f, 710) - 0.5f) * 58 + (Noise(p.x, p.y, 0.042f, 720) - 0.5f) * 17)));
             }
@@ -245,10 +253,8 @@ namespace ProtectTheKing.EditorTools
             return new River { Points = points.ToArray(), HalfWidths = widths.ToArray(), Falls = falls.ToArray() };
         }
 
-        /// The path follows the land but is never steeper than about 13 degrees, and is level on bridges and inside the castle gates.
-        static float[] PathProfile(float[] raw)
+        static float[] Evened(float[] raw)
         {
-            const float grade = 0.23f * 2;
             int n = raw.Length;
             var h = new float[n];
             for (int i = 0; i < n; i++)
@@ -257,22 +263,37 @@ namespace ProtectTheKing.EditorTools
                 for (int k = -7; k <= 7; k++) sum += raw[Mathf.Clamp(i + k, 0, n - 1)];
                 h[i] = sum / 15;
             }
+            return h;
+        }
+
+        /// The path follows the land but is never steeper than about 13 degrees, and is level on bridges and inside the castle gates.
+        static float[] PathProfile(float[] raw)
+        {
+            int n = raw.Length;
+            var h = Evened(raw);
             var held = new List<(int from, int to, float height)> { (0, 6, VillageGround(Village.x, Village.y)) };
             void Hold(Vector2 at, int around, float height) { int i = NearestIndex(at); held.Add((Mathf.Max(0, i - around), Mathf.Min(n - 1, i + around), height)); }
             Hold(OuterGate.Position, 6, LowerWard);
             Hold(InnerGate.Position, 5, UpperWard);
             int keep = NearestIndex(KeepDoor.Position);
             held.Add((keep - 12, n - 1, UpperWard));
+            return Levelled(h, held, 0);
+        }
 
+        /// Fits heights to what is held at a level, to the bridges the way needs, and to the steepest grade. offset: where its points begin in Route.
+        static float[] Levelled(float[] h, List<(int from, int to, float height)> held, int offset)
+        {
+            const float grade = 0.23f * 2;
+            int n = h.Length;
             foreach (var river in Rivers)
                 for (int r = 0; r < river.Points.Length - 1; r++)
                     for (int i = 0; i < n - 1; i++)
                     {
-                        Vector2 a = Route[i], b = Route[i + 1], c = new Vector2(river.Points[r].x, river.Points[r].z), d = new Vector2(river.Points[r + 1].x, river.Points[r + 1].z);
+                        Vector2 a = Route[offset + i], b = Route[offset + i + 1], c = new Vector2(river.Points[r].x, river.Points[r].z), d = new Vector2(river.Points[r + 1].x, river.Points[r + 1].z);
                         if ((a - c).sqrMagnitude > 100 || !Cross(a, b, c, d)) continue;
                         float sin = Mathf.Abs(Vector3.Cross((b - a).normalized, (d - c).normalized).z);
                         float span = (river.HalfWidths[r] * 1.25f + 1.5f) / Mathf.Max(0.5f, sin);
-                        Bridges.Add(new Bridge { RouteIndex = i, HalfSpan = span, Water = river.Points[r].y, Deck = river.Points[r].y + 2.6f });
+                        Bridges.Add(new Bridge { RouteIndex = offset + i, HalfSpan = span, Water = river.Points[r].y, Deck = river.Points[r].y + 2.6f });
                         int around = Mathf.CeilToInt(span / 2) + 2;
                         held.Add((i - around, i + around, river.Points[r].y + 2.6f));
                     }
@@ -401,7 +422,8 @@ namespace ProtectTheKing.EditorTools
             }
             float result = Mathf.Sqrt(best);
             var p = new Vector2(x, z);
-            for (int i = Mathf.Max(0, index - 1); i <= Mathf.Min(index, Route.Count - 2); i++)
+            var way = WayOf(index);
+            for (int i = Mathf.Max(way.From, index - 1); i <= Mathf.Min(index, way.To - 1); i++)
             {
                 Vector2 a = Route[i], ab = Route[i + 1] - a;
                 float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
@@ -410,8 +432,11 @@ namespace ProtectTheKing.EditorTools
             return result;
         }
 
-        public static Vector2 PathDirection(int i) =>
-            (Route[Mathf.Min(i + 2, Route.Count - 1)] - Route[Mathf.Max(i - 2, 0)]).normalized;
+        public static Vector2 PathDirection(int i)
+        {
+            var way = WayOf(i);
+            return (Route[Mathf.Min(i + 2, way.To)] - Route[Mathf.Max(i - 2, way.From)]).normalized;
+        }
 
         /// Half the width of the trodden path: a broad road here, a narrow trail there.
         public static float PathHalfWidth(int i) => 1.4f + 2 * Noise(Route[i].x, Route[i].y, 0.02f, 210);
@@ -489,7 +514,7 @@ namespace ProtectTheKing.EditorTools
         {
             var tint = FormAt(x, z, 9).Tint;
             float shade = 0.82f + 0.36f * Noise(x, z, 0.05f, 540), warm = (Noise(x, z, 0.022f, 550) - 0.5f) * 0.24f;
-            float inside = 1 - Smooth(-6, 14, Mathf.Min(VillageDistance(x, z), CastleDistance(x, z)));
+            float inside = 1 - Smooth(-6, 14, Mathf.Min(VillageDistance(x, z), CastleDistance(x, z), YardDistance(x, z) + 6));
             var result = new Color(tint.r * shade * (1 + warm), tint.g * shade, tint.b * shade * (1 - warm), tint.a * Smooth(0.3f, 0.6f, Noise(x, z, 0.06f, 560)));
             return Color.Lerp(result, new Color(1, 1, 1, 0), inside);
         }
@@ -500,6 +525,8 @@ namespace ProtectTheKing.EditorTools
             if (d < 4 || d > PathReach) return h;
             float free = Smooth(4, 11, d) * (1 - Smooth(44, PathReach, d)) * Smooth(5, 22, WaterDistance(x, z)) * Smooth(14, 42, VillageDistance(x, z)) * Smooth(16, 44, CastleDistance(x, z));
             for (int i = 0; i < Built.Length && free > 0; i += 2) free *= Smooth(18, 34, Mathf.Sqrt((Built[i] - x) * (Built[i] - x) + (Built[i + 1] - z) * (Built[i + 1] - z)));
+            for (int i = 0; i < FarBuilt.Length && free > 0; i += 2) free *= Smooth(18, 34, Mathf.Sqrt((FarBuilt[i] - x) * (FarBuilt[i] - x) + (FarBuilt[i + 1] - z) * (FarBuilt[i + 1] - z)));
+            foreach (var yard in Yards) free *= Smooth(yard.Radius + 6, yard.Radius + 34, Vector2.Distance(yard.At, new Vector2(x, z)));
             foreach (var b in Bridges) free *= Smooth(b.HalfSpan + 8, b.HalfSpan + 24, Vector2.Distance(Route[b.RouteIndex], new Vector2(x, z)));
             if (free <= 0.001f) return h;
             var form = FormAt(x, z, 16);
@@ -575,6 +602,11 @@ namespace ProtectTheKing.EditorTools
             if (village < 90) { float g = VillageGround(x, z); h = Mathf.Lerp(g, h, Smooth(6, 26 + 1.5f * Mathf.Abs(h - g), village)); }
             float castle = CastleDistance(x, z);
             if (castle < 90) { float g = CastleGround(x, z); h = Mathf.Lerp(g, h, Smooth(7, 20 + 1.1f * Mathf.Abs(h - g), castle)); }
+            foreach (var yard in Yards)
+            {
+                float away = Vector2.Distance(yard.At, new Vector2(x, z)) - yard.Radius;
+                if (away < 90) h = Mathf.Lerp(yard.Height + (Noise(x, z, 0.03f, 1300) - 0.5f) * 0.7f, h, Smooth(0, 9 + 1.2f * Mathf.Abs(h - yard.Height), away));
+            }
             return h;
         }
 

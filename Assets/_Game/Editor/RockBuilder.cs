@@ -38,22 +38,30 @@ namespace ProtectTheKing.EditorTools
             parentRoot = Kit.Group("Rocks", parent);
             MakeShapes();
 
-            limit = 250;
+            limit = 420;
+            (searchFrom, searchTo) = (20, Main - 20);
             Gorge();
             Gap(); Gap();
             Arch();
             LeaningSlab(); LeaningSlab();
             BalancingRock();
             BoulderField();
+            OnWay(5); Gap(); Gap(); LeaningSlab(); BoulderField(); // the gorge of the miners
+            OnWay(4); Arch(); LeaningSlab();
+            OnWay(6); Gap(); BoulderField();
+            OnWay(3); Gap();
             int special = rocks;
-            limit = special + 500;
-            CliffRows(54);
-            limit = rocks + 140;
-            Rapids(13);
-            limit = Mathf.Min(1000, rocks + 260);
-            BoulderClusters(30);
+            limit = special + 1150;
+            CliffRows(130);
+            limit = rocks + 200;
+            Rapids(20);
+            limit = rocks + 520;
+            BoulderClusters(72);
 
-            for (int i = 0; i < Cells.Count; i++) Finish(Cells[i], "Rock_Cell_" + i);
+            // All in one go: otherwise Unity looks through the whole project after every single mesh.
+            AssetDatabase.StartAssetEditing();
+            try { for (int i = 0; i < Cells.Count; i++) Finish(Cells[i], "Rock_Cell_" + i); }
+            finally { AssetDatabase.StopAssetEditing(); }
             Kit.Clearings.AddRange(Big);
             Debug.Log("Rocks: " + rocks + " (" + special + " at special places), " + Cells.Count + " groups, " + triangles + " triangles");
         }
@@ -70,7 +78,7 @@ namespace ProtectTheKing.EditorTools
         /// Everything except the path: village, castle, clearings, bridges, waterfalls, water.
         static bool Allowed(float x, float z, float radius, bool inRiver = false)
         {
-            if (EdgeDistance(x, z) < radius + 5 || Kit.InClearing(x, z, -radius) || VillageDistance(x, z) < 8 + radius || CastleDistance(x, z) < 10 + radius) return false;
+            if (EdgeDistance(x, z) < radius + 5 || Kit.InClearing(x, z, -radius) || VillageDistance(x, z) < 8 + radius || CastleDistance(x, z) < 10 + radius || YardDistance(x, z) < 1 + radius) return false;
             if (!inRiver && WaterDistance(x, z) < radius * 0.6f) return false;
             var p = new Vector2(x, z);
             foreach (var b in Bridges) if (Vector2.Distance(Route[b.RouteIndex], p) < b.HalfSpan + radius + 3) return false;
@@ -198,9 +206,9 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// A random place at some distance from a random part of the path.
-        static Vector2 NearPathPoint(float from, float to)
+        static Vector2 NearPathPoint(float from, float to, int among = 0)
         {
-            int i = Random.Range(0, Route.Count);
+            int i = Random.Range(0, among > 0 ? among : Route.Count);
             return Route[i] + Right(i) * (Random.value < 0.5f ? -1 : 1) * Random.Range(from, to) + Random.insideUnitCircle * 5;
         }
 
@@ -208,11 +216,11 @@ namespace ProtectTheKing.EditorTools
         static void CliffRows(int wanted)
         {
             var starts = new List<Vector2>();
-            for (int tries = 0; tries < 9000 && starts.Count < wanted && rocks < limit; tries++)
+            for (int tries = 0; tries < 24000 && starts.Count < wanted && rocks < limit; tries++)
             {
                 var p = NearPathPoint(7, 90);
                 if (EdgeDistance(p.x, p.y) < 20) continue;
-                float least = BiomeAt(p.x, p.y) == Biome.Rocky ? 21 : tries < 5000 ? 30 : 25;
+                float least = BiomeAt(p.x, p.y) == Biome.Rocky ? 21 : tries < 14000 ? 30 : 25;
                 if (Steepness(p) < least || starts.Count(s => (s - p).sqrMagnitude < 55 * 55) > 1) continue;
                 float size = Random.Range(0.55f, 1.2f); // Low ledges here, tall walls there.
                 if (!Face(p, size)) continue;
@@ -258,7 +266,7 @@ namespace ProtectTheKing.EditorTools
 
         static void BoulderClusters(int wanted)
         {
-            for (int tries = 0, done = 0; tries < 4000 && done < wanted && rocks < limit; tries++)
+            for (int tries = 0, done = 0; tries < 11000 && done < wanted && rocks < limit; tries++)
             {
                 var p = NearPathPoint(4, 65);
                 if (EdgeDistance(p.x, p.y) < 20) continue;
@@ -309,14 +317,17 @@ namespace ProtectTheKing.EditorTools
         static float Bend(int i) => Vector2.Angle(PathDirection(Mathf.Max(0, i - 4)), PathDirection(Mathf.Min(Route.Count - 1, i + 4)));
 
         /// The free part of the path that suits a special place best, far from the other ones.
+        static int searchFrom, searchTo;
+        static void OnWay(int way) => (searchFrom, searchTo) = (Ways[way].From + 20, Ways[way].To - 20);
+
         static int Spot(Func<int, float> score, float room = 12)
         {
             int best = -1;
             float most = float.MinValue;
-            for (int i = 20; i < Route.Count - 20; i++)
+            for (int i = searchFrom; i < searchTo; i++)
             {
                 var p = Route[i];
-                if (!Allowed(p.x, p.y, room) || VillageDistance(p.x, p.y) < 35 || CastleDistance(p.x, p.y) < 30) continue;
+                if (!Allowed(p.x, p.y, room) || VillageDistance(p.x, p.y) < 35 || CastleDistance(p.x, p.y) < 30 || YardDistance(p.x, p.y) < 25) continue;
                 if (Spots.Any(s => Vector2.Distance(Route[s], p) < 110)) continue;
                 float value = score(i) + Random.Range(0f, 2.5f);
                 if (value > most) { most = value; best = i; }
@@ -417,7 +428,7 @@ namespace ProtectTheKing.EditorTools
             float most = float.MinValue;
             for (int k = 0; k < 4000; k++)
             {
-                var p = NearPathPoint(12, 60);
+                var p = NearPathPoint(12, 60, Main);
                 if (EdgeDistance(p.x, p.y) < 25) continue;
                 float h = Kit.GroundAt(p.x, p.y), away = PathDistance(p.x, p.y, out int i), value = Mathf.Min(16, h - PathHeights[i]) * 0.4f;
                 if (away < 9) continue;

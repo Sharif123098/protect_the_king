@@ -55,6 +55,9 @@ namespace ProtectTheKing.EditorTools
             Part("Castle", CastleBuilder.Build);
             Part("Landmarks A", LandmarkBuilderA.Build);
             Part("Landmarks B", LandmarkBuilderB.Build);
+            RoadLights.Reset();
+            Part("Places", PlaceBuilder.Build);
+            Part("Sights", PlaceBuilder.Sights);
             Part("Rocks", RockBuilder.Build);
             Part("Wilds", WildsBuilder.Build);
             OpenViews();
@@ -75,7 +78,7 @@ namespace ProtectTheKing.EditorTools
                 var filters = world.GetChild(i).GetComponentsInChildren<MeshFilter>().Where(f => f.sharedMesh).ToArray();
                 log.AppendLine("  " + world.GetChild(i).name + ": " + filters.Length + " renderers, " + filters.Sum(f => (long)f.sharedMesh.triangles.Length / 3) + " triangles, " + world.GetChild(i).GetComponentsInChildren<Light>().Length + " lights");
             }
-            log.AppendLine("path length ~" + Route.Count * 2 + " m, trees and plants " + terrain.terrainData.treeInstanceCount +
+            log.AppendLine("all roads ~" + Route.Count * 2 + " m, trees and plants " + terrain.terrainData.treeInstanceCount +
                            ", renderers " + Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length +
                            ", lamps " + Kit.Lights.Count + ", bridges " + Bridges.Count);
             long triangles = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Where(f => f.sharedMesh)
@@ -129,16 +132,19 @@ namespace ProtectTheKing.EditorTools
                 {
                     var foot = river.Points[Mathf.Min(f + 2, river.Points.Length - 1)];
                     var fall = new Vector2(foot.x, foot.z);
-                    int near = NearestIndex(fall);
-                    if (Vector2.Distance(Route[near], fall) > 135) continue;
-                    foreach (int i in new[] { near - 9, near + 2 })
+                    foreach (var way in Ways)
                     {
-                        var from = Route[Mathf.Clamp(i, 0, Route.Count - 1)];
-                        float length = Vector2.Distance(from, fall);
-                        for (float d = 4; d < length; d += 5)
+                        int near = Enumerable.Range(way.From, way.To - way.From + 1).OrderBy(i => (Route[i] - fall).sqrMagnitude).First();
+                        if (Vector2.Distance(Route[near], fall) > 135) continue;
+                        foreach (int i in new[] { near - 9, near + 2 })
                         {
-                            var p = Vector2.Lerp(from, fall, d / length);
-                            Kit.Clearings.Add(new Vector3(p.x, p.y, 3.5f + 6 * d / length));
+                            var from = Route[Mathf.Clamp(i, way.From, way.To)];
+                            float length = Vector2.Distance(from, fall);
+                            for (float d = 4; d < length; d += 5)
+                            {
+                                var p = Vector2.Lerp(from, fall, d / length);
+                                Kit.Clearings.Add(new Vector3(p.x, p.y, 3.5f + 6 * d / length));
+                            }
                         }
                     }
                 }
@@ -186,7 +192,7 @@ namespace ProtectTheKing.EditorTools
             volume.isGlobal = true;
             volume.sharedProfile = profile;
 
-            root.gameObject.AddComponent<FogWeather>().Assign(FogZones, FogDensity, RenderSettings.fogColor);
+            root.gameObject.AddComponent<FogWeather>().Assign(FogZones.Concat(FarFog()).ToArray(), FogDensity, RenderSettings.fogColor);
             var (mist, quad) = WaterBuilder.MistAssets();
             root.gameObject.AddComponent<MistField>().Assign(WaterBuilder.MistBanks(), mist, quad);
             var lamps = Kit.Lights.Where(l => l != null).ToArray();

@@ -9,7 +9,7 @@ namespace ProtectTheKing
         {
             if (Application.isMobilePlatform) Application.targetFrameRate = 30;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            Curtain.Load(Game.Menu, "Protect the King", "A king, nineteen men, and a road that nobody travels by night.");
+            Curtain.Load(Game.Menu, "Protect the King", "A king, a handful of men, and a road that nobody travels by night.");
         }
     }
 }

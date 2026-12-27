@@ -27,8 +27,33 @@ namespace ProtectTheKing
                 case Noise.Scrape: Scrape(v); break;
                 case Noise.ManTalk: ManTalk(v, version); break;
                 case Noise.ManShout: ManShout(v, version); break;
+                case Noise.Drum: FieldDrum(v, version); break;
+                case Noise.Bark: Bark(v, version); break;
                 default: MakeAdventure(noise, v, version); break;
             }
+        }
+
+        /// A skin drum carried on a belt: deep, with the rattle of its strings.
+        void FieldDrum(float v, int version)
+        {
+            Thud(0, 1, 185 * v, 84 * v, 0.085f, 0.5f);
+            Air(0.004f, 0.11f, version == 1 ? 0.2f : 0.32f, new Line(0, 2100, 0.11f, 1300), 1.1f, new Line(0, 1, 0.03f, 0.5f, 0.11f, 0), 0.6f, 90);
+            if (version == 2) Thud(0.045f, 0.5f, 190 * v, 88 * v, 0.06f, 0.4f); // a grace note
+            Finish(0.36f);
+        }
+
+        /// A big dog, once or twice.
+        void Bark(float v, int version)
+        {
+            float t = 0;
+            for (int i = 0; i < (version == 2 ? 2 : 1); i++)
+            {
+                float l = Dice(0.15f, 0.2f);
+                Throat(t, l, 1, new Voice { Size = 1.02f * v, Edge = 0.8f, Rough = 0.12f, Breath = 0.3f, Drive = 2.4f, Growl = 0.35f, GrowlRate = 60 },
+                    new Line(0, 210 * v, 0.03f, 420 * v, l * 0.5f, 360 * v, l, 170 * v), new Line(0, 0.1f, 0.05f, 1, l, 0.25f), new Line(0, 0, 0.012f, 1, l * 0.55f, 0.75f, l, 0));
+                t += l + Dice(0.09f, 0.14f);
+            }
+            Finish(0.36f);
         }
 
         // ---------------------------------------------------------------- Blows that tell, and what is heard from a lair

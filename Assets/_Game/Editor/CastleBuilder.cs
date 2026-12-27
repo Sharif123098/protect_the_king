@@ -182,7 +182,7 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// Round tower from quarter pieces: radius 8 (large) or 5, with a battlement ring and a foundation.
-        static void Tower(Transform root, Vector3 centre, bool large, int floors, bool battlements = true)
+        internal static void Tower(Transform root, Vector3 centre, bool large, int floors, bool battlements = true)
         {
             string wall = Walls + (large ? "Tower/tower" : "Tower/tower_small");
             for (int q = 0; q < 4; q++)
@@ -674,7 +674,7 @@ namespace ProtectTheKing.EditorTools
         });
 
         /// Flat-roofed wooden shed around the origin, open to -z, with 6.1 m bays. The posts reach half a metre into the ground.
-        static void Shed(Transform root, int bays)
+        internal static void Shed(Transform root, int bays)
         {
             for (int i = 0; i <= bays; i++)
                 foreach (float z in new[] { -3.7f, 3.6f }) Kit.Put("Columns/wood_column.001", root, V((i - bays / 2f) * 6.05f, -0.6f, z)).localScale = V(1, 1.18f, 1);

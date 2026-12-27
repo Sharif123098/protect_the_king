@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using UnityEngine;
@@ -18,24 +19,29 @@ namespace ProtectTheKing
             public Vector2 At => new Vector2(right, ahead);
         }
 
-        /// So many men march, no more and no less.
-        public const int Men = 19;
+        /// So many men march at least. How many at most, the player has earned: see Slots.
+        public const int Fewest = 10;
+        /// So many men may march now: fifteen, and one more for each place he has opened.
+        public static int Slots => Unlocks.Slots;
         /// How far from the carriage a home may lie.
         public const float Wide = 14, Front = 30, Back = -18;
         /// The carriage with its horses fills this much ground around its middle: nobody can stand there.
         public const float CartSide = 1.75f, CartNose = 6.8f, CartTail = -3.7f;
 
         /// The most and the fewest of each kind, in the order of Duty. The world holds Most of each ready.
-        public static readonly int[] Most = { 4, 6, 4, 3, 1, 4, 4, 4, 3 }, Least = { 1, 0, 1, 0, 0, 0, 0, 0, 0 };
-        public const int Kinds = 9;
+        public static readonly int[] Most = { 4, 6, 4, 3, 1, 4, 4, 4, 3, 3, 4, 2, 2, 1, 2 }, Least = { 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        public const int Kinds = 15;
+        /// The first so many kinds serve the king from the beginning, the others have to be won for him.
+        public const int FreeKinds = 9;
 
         static readonly string[][] names =
         {
             new[] { "Aldric", "Bram", "Tancred", "Ulric" }, new[] { "Edmund", "Falk", "Garrick", "Hale", "Wystan", "Yorick" }, new[] { "Cedric", "Doran", "Lambert", "Piers" },
             new[] { "Ivo", "Jarek", "Kester" }, new[] { "Osric" }, new[] { "Konrad", "Leofric", "Rafe", "Sewal" }, new[] { "Merek", "Norbert", "Gervase", "Hugo" },
-            new[] { "Oswin", "Penn", "Torben", "Wulf" }, new[] { "Quentin", "Roland", "Baldwin" }
+            new[] { "Oswin", "Penn", "Torben", "Wulf" }, new[] { "Quentin", "Roland", "Baldwin" },
+            new[] { "Anselm", "Corbin", "Drogo" }, new[] { "Eckhart", "Gunther", "Ortwin", "Volker" }, new[] { "Hob", "Tam" }, new[] { "Brother Luke", "Brother Simon" }, new[] { "Perkin" }, new[] { "Zacharias", "Balthasar" }
         };
-        static readonly string[] kinds = { "Shield guard", "Outer guard", "Torchbearer", "Scout", "Banner bearer", "Archer", "Musketeer", "Axeman", "Lancer" };
+        static readonly string[] kinds = { "Shield guard", "Outer guard", "Torchbearer", "Scout", "Banner bearer", "Archer", "Musketeer", "Axeman", "Lancer", "Crossbowman", "Halberdier", "Hound keeper", "Monk", "Drummer", "Alchemist" };
 
         /// The name of the k-th man of a kind.
         public static string NameOf(Duty duty, int k) => names[(int)duty][k];
@@ -73,17 +79,19 @@ namespace ProtectTheKing
         /// What is wrong with a plan, in words for the player, or null.
         public static string Fault(Place[] plan)
         {
-            if (plan == null || plan.Length != Men) return "The escort needs " + Men + " men";
+            if (plan == null || plan.Length < Fewest) return "The king does not travel with fewer than " + Fewest + " men";
+            if (plan.Length > Slots) return "Only " + Slots + " men may march";
             for (int i = 0; i < Kinds; i++)
             {
                 int n = Count(plan, (Duty)i);
                 if (n < Least[i]) return "The king needs at least " + Least[i] + ": " + kinds[i];
+                if (n > 0 && !Unlocks.Open((Duty)i)) return "He does not serve the king yet: " + kinds[i];
                 if (n > Most[i]) return "Only " + Most[i] + " of this kind serve the king: " + kinds[i];
             }
             return null;
         }
 
-        public static int Count(Place[] plan, Duty duty) { int n = 0; foreach (var one in plan) if (one.duty == duty) n++; return n; }
+        public static int Count(IList<Place> plan, Duty duty) { int n = 0; foreach (var one in plan) if (one.duty == duty) n++; return n; }
 
         /// The nearest place that is allowed: not in the carriage, and not too far off.
         public static Vector2 Allowed(Vector2 at)
@@ -97,14 +105,45 @@ namespace ProtectTheKing
             return at;
         }
 
-        /// As the marshal draws them up when nobody tells him otherwise.
-        public static Place[] Usual() => new[]
+        /// As the marshal draws them up when nobody tells him otherwise. The first fifteen are a whole escort, the others make it stronger one by one.
+        static readonly Place[] marshals =
         {
             new Place(Duty.Shield, -2, 1.1f), new Place(Duty.Shield, 2, 0.6f), new Place(Duty.Banner, 0.4f, 8.2f), new Place(Duty.Torch, -1.3f, 10.2f), new Place(Duty.Torch, 1.4f, -5),
-            new Place(Duty.Outer, -8.5f, 7), new Place(Duty.Outer, 9, 5), new Place(Duty.Outer, -7.5f, -6), new Place(Duty.Outer, 8, -8), new Place(Duty.Scout, -2, 26), new Place(Duty.Scout, 2.6f, 21),
-            new Place(Duty.Archer, -1.6f, -7), new Place(Duty.Archer, 2.4f, -8), new Place(Duty.Gunner, -2.3f, 4.6f), new Place(Duty.Gunner, 2.3f, 4), new Place(Duty.Axeman, -2.4f, -2.2f), new Place(Duty.Axeman, 2.5f, -2.6f),
-            new Place(Duty.Rider, -1.8f, 16), new Place(Duty.Rider, 1.6f, -12)
+            new Place(Duty.Outer, -8.5f, 7), new Place(Duty.Outer, 9, 4), new Place(Duty.Outer, -7.5f, -6), new Place(Duty.Scout, -2, 26), new Place(Duty.Scout, 2.6f, 21),
+            new Place(Duty.Archer, -1.6f, -7), new Place(Duty.Archer, 2.4f, -8), new Place(Duty.Gunner, 2.3f, 4), new Place(Duty.Axeman, -2.4f, -2.2f), new Place(Duty.Rider, -1.8f, 16),
+            new Place(Duty.Outer, 8, -8), new Place(Duty.Gunner, -2.3f, 4.6f), new Place(Duty.Axeman, 2.5f, -2.6f), new Place(Duty.Rider, 1.6f, -12), new Place(Duty.Torch, 5.4f, 9.4f),
+            new Place(Duty.Shield, 0.2f, -4.6f), new Place(Duty.Outer, -10.5f, 0.6f), new Place(Duty.Archer, -3.4f, 7.4f), new Place(Duty.Axeman, 2.2f, 12.6f), new Place(Duty.Scout, -5.2f, 20)
         };
+        public static Place[] Usual() => Usual(Unlocks.FreeSlots);
+        public static Place[] Usual(int men) => Best(marshals, men);
+        /// The first so many of a plan.
+        public static Place[] Best(Place[] plan, int men) { var some = new Place[Mathf.Clamp(men, 1, plan.Length)]; Array.Copy(plan, some, some.Length); return some; }
+
+        /// Cuts a plan to what is allowed: who does not serve the king yet, and whoever is one too many. Those furthest from the carriage go first.
+        static Place[] Cut(Place[] plan)
+        {
+            var men = new List<Place>(plan);
+            men.RemoveAll(p => !Unlocks.Open(p.duty));
+            for (int i = 0; i < Kinds; i++) while (Count(men, (Duty)i) > Most[i]) Drop(men, (Duty)i);
+            while (men.Count > Slots && Drop(men, null)) { }
+            return men.ToArray();
+        }
+
+        static bool Drop(List<Place> men, Duty? only)
+        {
+            int last = -1;
+            float most = -1;
+            for (int i = 0; i < men.Count; i++)
+            {
+                var duty = men[i].duty;
+                float far = men[i].At.sqrMagnitude;
+                if (only.HasValue && duty != only.Value || far <= most || Count(men, duty) <= Least[(int)duty]) continue;
+                most = far;
+                last = i;
+            }
+            if (last >= 0) men.RemoveAt(last);
+            return last >= 0;
+        }
 
         public static string Write(Place[] plan)
         {
@@ -113,7 +152,7 @@ namespace ProtectTheKing
             return words.ToString();
         }
 
-        /// Null if the words are no plan, or one that breaks the rules.
+        /// Null if the words are no plan. One with too many men, from the time when nineteen marched, is cut to what is allowed.
         public static Place[] Read(string words)
         {
             var men = words.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
@@ -125,6 +164,7 @@ namespace ProtectTheKing
                 var at = Allowed(new Vector2(right, ahead));
                 plan[i] = new Place((Duty)duty, at.x, at.y);
             }
+            if (Fault(plan) != null) plan = Cut(plan);
             return Fault(plan) == null ? plan : null;
         }
     }

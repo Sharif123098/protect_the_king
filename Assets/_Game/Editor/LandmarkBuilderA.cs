@@ -154,7 +154,8 @@ namespace ProtectTheKing.EditorTools
         {
             int step = metres < 0 ? -1 : 1, i = index;
             float left = Mathf.Abs(metres);
-            while (i + step > 0 && i + step < Route.Count - 1 && Vector2.Distance(Route[i], Route[i + step]) < left) { left -= Vector2.Distance(Route[i], Route[i + step]); i += step; }
+            var way = WayOf(index);
+            while (i + step > way.From && i + step < way.To && Vector2.Distance(Route[i], Route[i + step]) < left) { left -= Vector2.Distance(Route[i], Route[i + step]); i += step; }
             direction = PathDirection(i);
             return Vector2.MoveTowards(Route[i], Route[i + step], left);
         }

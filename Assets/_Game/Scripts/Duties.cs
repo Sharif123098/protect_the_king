@@ -62,8 +62,14 @@ namespace ProtectTheKing
                 case Duty.Outer: Roam(king); break;
                 case Duty.Scout: GoAhead(king); break;
                 case Duty.Archer:
+                case Duty.Crossbow:
+                case Duty.Alchemist:
                 case Duty.Gunner: if (aware) Ready(king); else MarchArmed(king); break;
                 case Duty.Axeman: if (aware) WatchOut(king, 2, 6); else MarchHeavy(king); break;
+                case Duty.Halberd: if (aware) Keep(InLine(king), king.Heading, king.Velocity.magnitude, DangerPlace - Position, Run, 0.7f, "Holding the line"); else MarchHeavy(king); break;
+                case Duty.Monk:
+                case Duty.Drummer: if (aware) Keep(AtHull(king, Quaternion.Euler(0, duty == Duty.Monk ? 100 : -100, 0) * ToDanger(king), 1.3f), king.Heading, king.Velocity.magnitude, DangerPlace - Position, Run, 1.2f, duty == Duty.Monk ? "Praying" : "Drumming"); else MarchArmed(king); break;
+                case Duty.Hound: if (aware) WatchOut(king, 3, 8); else MarchArmed(king); break;
                 case Duty.Rider: if (!rides) Roam(king); else if (aware) WatchOut(king, 5, 11); else Patrol(king); break;
             }
         }
@@ -72,7 +78,7 @@ namespace ProtectTheKing
 
         void LookForDanger()
         {
-            float now = Time.time, sight = duty == Duty.Scout || Order == Order.Scout ? 21 : 18;
+            float now = Time.time, sight = duty == Duty.Hound ? 24 : duty == Duty.Scout || Order == Order.Scout ? 21 : 18;
             sees = Threat.Nearest(Position, sees != null ? sight + 3 : sight, true);
             if (sees != null)
             {

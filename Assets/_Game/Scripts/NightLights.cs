@@ -43,6 +43,12 @@ public class NightLights : MonoBehaviour
         gusts.Add(new Gust { place = place, reach = reach, start = Time.time, end = Time.time + seconds });
     }
 
+    /// Somebody lights them again.
+    public static void Relight(Vector3 place, float within)
+    {
+        for (int i = 0; i < gusts.Count; i++) { var g = gusts[i]; if ((g.place - place).sqrMagnitude > within * within) continue; g.end = Mathf.Min(g.end, Time.time + 1.5f); gusts[i] = g; }
+    }
+
     /// How much of a light at a place is left, from 0.04 to 1.
     public static float Left(Vector3 place)
     {
@@ -179,7 +185,7 @@ public class NightLights : MonoBehaviour
         float on = LightRange + 2;
         for (int i = 0; i < lights.Length; i++)
         {
-            if (lights[i] == null) continue;
+            if (lights[i] == null || !lights[i].gameObject.activeInHierarchy) continue; // some are lit only later
             float away = (places[i] - eye).sqrMagnitude;
             bool wanted = away < on * on;
             if (lights[i].enabled != wanted)

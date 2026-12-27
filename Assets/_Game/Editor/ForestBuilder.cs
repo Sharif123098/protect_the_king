@@ -70,7 +70,7 @@ namespace ProtectTheKing.EditorTools
         static List<Vector3> bare;      // Circles (x, z, radius) where the canopy is open: under giants and where trees fell.
         const float HashCell = 4, WidestRoom = 3.6f;
         static List<Vector3>[] taken;   // Spatial hash of x, z, room.
-        static int hashSize, first, last; // first..last: path points between the village and the castle
+        static int hashSize;
 
         public static void Build(Terrain terrain, Transform parent)
         {
@@ -80,9 +80,6 @@ namespace ProtectTheKing.EditorTools
             bare = new List<Vector3>();
             hashSize = Mathf.CeilToInt(Size.x / HashCell);
             taken = new List<Vector3>[hashSize * hashSize];
-            bool InForest(int i) => VillageDistance(Route[i].x, Route[i].y) > 12 && CastleDistance(Route[i].x, Route[i].y) > 14;
-            first = Enumerable.Range(0, Route.Count).First(InForest);
-            last = Enumerable.Range(0, Route.Count).Last(InForest);
 
             Physics.SyncTransforms(); // so OpenGround sees everything built before
             BuildLamps(parent);
@@ -136,16 +133,15 @@ namespace ProtectTheKing.EditorTools
             terrain.terrainData.RefreshPrototypes();
 
             PlantInsideWalls();
-            PlantGiants(75);
-            Grow(0, 45, 17500);   // what the player walks through
-            Understorey(4200);
-            HangIvy(1500);
-            Grow(45, 110, 14500);
-            Grow(110, 190, 6000);
-            Grow(190, 2000, 4000);
+            PlantGiants(More(75));
+            Grow(0, 45, More(17500));   // what the player walks through
+            Understorey(More(4200));
+            HangIvy(More(1500));
+            Grow(45, 110, 15000);
+            Grow(110, 2000, 3000); // nobody comes near enough to see them through the fog
             int trees = planted.Count;
-            PlantShores(3200);
-            GrowPlants(22000);
+            PlantShores(4200);
+            GrowPlants(More(22000));
 
             terrain.terrainData.SetTreeInstances(planted.ToArray(), true);
             terrain.gameObject.AddComponent<ForestRenderer>().Assign(prefabs, Lean);
@@ -166,7 +162,7 @@ namespace ProtectTheKing.EditorTools
         static void Grow(float from, float to, int target)
         {
             target += planted.Count;
-            for (int tries = 0; tries < 700000 && planted.Count < target; tries++)
+            for (int tries = 0; tries < 1500000 && planted.Count < target; tries++)
             {
                 float x = Random.Range(8, Size.x - 8), z = Random.Range(8, Size.z - 8), path = PathDistance(x, z, out _);
                 if (path < from || path >= to) continue;
@@ -206,10 +202,10 @@ namespace ProtectTheKing.EditorTools
         static void Understorey(int target)
         {
             target += planted.Count;
-            for (int tries = 0; tries < 200000 && planted.Count < target; tries++)
+            for (int tries = 0; tries < 600000 && planted.Count < target; tries++)
             {
                 float reach = Random.value;
-                var p = Route[Random.Range(first, last + 1)] + Random.insideUnitCircle.normalized * (4 + 30 * reach);
+                var p = Route[AnyPoint()] + Random.insideUnitCircle.normalized * (4 + 30 * reach);
                 var biome = BiomeAt(p.x, p.y);
                 if (Random.value > Density(p.x, p.y, biome)) continue;
                 int kind = Pick(TreeMix[biome]);
@@ -224,7 +220,7 @@ namespace ProtectTheKing.EditorTools
         {
             int trees = planted.Count;
             target += trees;
-            for (int tries = 0; tries < 90000 && planted.Count < target; tries++)
+            for (int tries = 0; tries < 300000 && planted.Count < target; tries++)
             {
                 var tree = planted[Random.Range(0, trees)];
                 if (tree.prototypeIndex > Skeleton || tree.heightScale < 0.75f) continue;
@@ -243,9 +239,9 @@ namespace ProtectTheKing.EditorTools
         /// Lone giants on bare ground, with saplings waiting around them.
         static void PlantGiants(int target)
         {
-            for (int tries = 0, done = 0; tries < 4000 && done < target; tries++)
+            for (int tries = 0, done = 0; tries < 12000 && done < target; tries++)
             {
-                var p = Route[Random.Range(first, last + 1)] + Random.insideUnitCircle * 95;
+                var p = Route[AnyPoint()] + Random.insideUnitCircle * 95;
                 float path = PathDistance(p.x, p.y, out _), radius = Random.Range(6, 13f);
                 if (path < 5 || bare.Any(b => Vector2.Distance(new Vector2(b.x, b.y), p) < b.z + radius)) continue;
                 var biome = BiomeAt(p.x, p.y);
@@ -311,10 +307,10 @@ namespace ProtectTheKing.EditorTools
         static void GrowPlants(int target)
         {
             target += planted.Count;
-            for (int tries = 0; tries < 300000 && planted.Count < target; tries++)
+            for (int tries = 0; tries < 900000 && planted.Count < target; tries++)
             {
                 float reach = Random.value;
-                var p = Route[Random.Range(first, last + 1)] + Random.insideUnitCircle.normalized * (3 + 42 * reach * reach);
+                var p = Route[AnyPoint()] + Random.insideUnitCircle.normalized * (3 + 42 * reach * reach);
                 if (Noise(p.x, p.y, 0.04f, 860) < Random.Range(0.2f, 0.5f)) continue; // a few gaps between the patches
                 int kind = Pick(PlantMix[BiomeAt(p.x, p.y)]);
                 bool heavy = kind == RootMat || kind == HangingRoot || kind == Fruit || kind >= RootDirt;
@@ -373,7 +369,7 @@ namespace ProtectTheKing.EditorTools
             path = 0;
             if (EdgeDistance(x, z) < 8) return false;
             path = PathDistance(x, z, out _);
-            if (path < 3.6f) return false;
+            if (path < 3.6f || YardDistance(x, z) < -1.5f + 4 * Noise(x, z, 0.09f, 885)) return false;
             float strip = 6 + 9 * Noise(x, z, 0.04f, 880);
             if (Inside(x, z, Village, 220) && VillageDistance(x, z) < strip || Inside(x, z, Castle, 220) && CastleDistance(x, z) < strip + 4) return false;
             return !Kit.InClearing(x, z);
@@ -603,9 +599,9 @@ namespace ProtectTheKing.EditorTools
 
             // Trunks reaching into the path from one side; the other side stays free.
             int done = 0;
-            for (int tries = 0; tries < 600 && done < 6; tries++)
+            for (int tries = 0; tries < 1800 && done < 16; tries++)
             {
-                int i = Random.Range(first + 10, last - 10);
+                int i = AnyPoint();
                 if (PathHalfWidth(i) < 2.35f) continue;
                 var dir = PathDirection(i);
                 var side = new Vector2(dir.y, -dir.x) * (Random.value < 0.5f ? 1 : -1);
@@ -621,9 +617,9 @@ namespace ProtectTheKing.EditorTools
 
             // Others anywhere in the woods, each in the gap it tore.
             done = 0;
-            for (int tries = 0; tries < 900 && done < 13; tries++)
+            for (int tries = 0; tries < 2700 && done < 33; tries++)
             {
-                var p = Route[Random.Range(first, last + 1)] + Random.insideUnitCircle.normalized * Random.Range(6, 42f);
+                var p = Route[AnyPoint()] + Random.insideUnitCircle.normalized * Random.Range(6, 42f);
                 float roll = Random.value, scale = Random.Range(0.8f, 1.25f), angle = Random.Range(0, 360f);
                 var model = roll < 0.22f ? green : roll < 0.42f ? dead : roll < 0.62f ? trunk : roll < 0.82f ? mossy : split;
                 bool whole = model == green || model == dead;
@@ -636,7 +632,7 @@ namespace ProtectTheKing.EditorTools
 
             // Natural bridges over the streams, away from the path.
             done = 0;
-            for (int tries = 0; tries < 900 && done < 4; tries++)
+            for (int tries = 0; tries < 1500 && done < 7; tries++)
             {
                 var river = Rivers[Random.Range(0, Rivers.Length)];
                 int i = Random.Range(3, river.Points.Length - 3);
@@ -650,9 +646,9 @@ namespace ProtectTheKing.EditorTools
             }
 
             done = 0;
-            for (int tries = 0; tries < 300 && done < 9; tries++)
+            for (int tries = 0; tries < 900 && done < 22; tries++)
             {
-                var p = Route[Random.Range(first, last + 1)] + Random.insideUnitCircle.normalized * Random.Range(4.5f, 24);
+                var p = Route[AnyPoint()] + Random.insideUnitCircle.normalized * Random.Range(4.5f, 24);
                 if (Stump(group, stump, p)) done++;
             }
         }
@@ -671,7 +667,7 @@ namespace ProtectTheKing.EditorTools
                 raise = Mathf.Max(raise, -gap);
                 air = Mathf.Max(air, gap);
                 if (PathDistance(p.x, p.y, out _) < pathMargin || EdgeDistance(p.x, p.y) < 10 || Kit.InClearing(p.x, p.y) || !bridge && WaterDistance(p.x, p.y) < 1) return false;
-                if (VillageDistance(p.x, p.y) < 7 || CastleDistance(p.x, p.y) < 10 || !Fits(p.x, p.y, 0.7f)) return false;
+                if (VillageDistance(p.x, p.y) < 7 || CastleDistance(p.x, p.y) < 10 || YardDistance(p.x, p.y) < 5 || !Fits(p.x, p.y, 0.7f)) return false;
                 if (!bridge && !OpenGround(p.x, p.y)) return false;
             }
             if (raise + air > mostAir || raise > 0.9f) return false;
@@ -723,75 +719,97 @@ namespace ProtectTheKing.EditorTools
             [Biome.Graves] = new[] { (LampKind.Street, Tone.Ghost, 0.24f), (LampKind.Crooked, Tone.Violet, 0.16f), (LampKind.Candles, Tone.Violet, 0.24f), (LampKind.Candles, Tone.Candle, 0.14f), (LampKind.Wisp, Tone.Ghost, 0.22f) },
             [Biome.Ruined] = new[] { (LampKind.Torch, Tone.Violet, 0.26f), (LampKind.Torch, Tone.Ghost, 0.22f), (LampKind.Bowl, Tone.Violet, 0.16f), (LampKind.Torch, Tone.Amber, 0.18f), (LampKind.Wisp, Tone.Violet, 0.08f), (LampKind.Candles, Tone.Moon, 0.1f) }
         };
+        /// What people of each of the Ways have hung up besides: candles for the pilgrims, cold miners' lamps, watch fires, fishermen's lanterns, and the last lamps of the avenue.
+        static readonly Dictionary<int, (LampKind kind, Tone tone, float share)[]> OwnLamps = new Dictionary<int, (LampKind, Tone, float)[]>
+        {
+            [3] = new[] { (LampKind.Street, Tone.Moon, 0.24f), (LampKind.Tall, Tone.Amber, 0.18f), (LampKind.Torch, Tone.Violet, 0.2f), (LampKind.Crooked, Tone.Candle, 0.16f), (LampKind.Bowl, Tone.Moon, 0.22f) },
+            [4] = new[] { (LampKind.Candles, Tone.Candle, 0.44f), (LampKind.Hook, Tone.Candle, 0.26f), (LampKind.Post, Tone.Candle, 0.2f), (LampKind.Bowl, Tone.Candle, 0.1f) },
+            [5] = new[] { (LampKind.Hook, Tone.Ghost, 0.4f), (LampKind.Post, Tone.Moon, 0.34f), (LampKind.Stump, Tone.Ghost, 0.16f), (LampKind.Brazier, Tone.Ember, 0.1f) },
+            [6] = new[] { (LampKind.Brazier, Tone.Ember, 0.6f), (LampKind.Cage, Tone.Ember, 0.25f), (LampKind.Stump, Tone.Ember, 0.15f) },
+            [7] = new[] { (LampKind.Hook, Tone.Bog, 0.4f), (LampKind.Post, Tone.Bog, 0.24f), (LampKind.Wisp, Tone.Bog, 0.24f), (LampKind.Stump, Tone.Candle, 0.12f) }
+        };
         static bool Small(LampKind k) => k == LampKind.Candles || k == LampKind.Pumpkin || k == LampKind.Wisp || k == LampKind.Stump || k == LampKind.Bowl || k == LampKind.Hook || k == LampKind.Pumpkins;
+
+        /// How dark each of the Ways is, 1 as the Forest road: the way in the east and the old war road have few lamps left.
+        static readonly float[] Lonely = { 1, 0.8f, 1.1f, 1, 0.9f, 1.05f, 1.45f, 1 };
 
         /// Lights that lead through the fog, never evenly: a few small ones close together, then some lamps, then a long way with nothing
         /// but the torches of the guards. After each dark stretch a stronger light shows where the road goes on.
         static void BuildLamps(Transform parent)
         {
             var group = Kit.Group("Path Lamps", parent);
-            RoadLights.Reset();
             var others = Kit.Lights.Where(l => l != null && l.range > 8).Select(l => new Vector2(l.transform.position.x, l.transform.position.z)).ToList();
-            float metres = Vector2.Distance(Route[first], Route[first + 1]);
-            int lamps = 0, left = 3, mode = 1, darks = 0; // mode 0 = cluster of small lights, 1 = lamps, 2 = dark
-            float at0 = first;
-            bool beacon = false;
-            for (float at = first + 4; at < last - 3;)
+            int lamps = 0, darks = 0;
+            for (int way = 0; way < Ways.Count; way++)
             {
-                if (left-- <= 0)
+                var own = Open.Where(i => i >= Ways[way].From && i <= Ways[way].To).ToList();
+                LampsAlong(own[0], own[own.Count - 1], Lonely[way], way);
+            }
+            Debug.Log("Path lamps: " + lamps + ", planned dark stretches " + darks);
+
+            void LampsAlong(int first, int last, float lonely, int number)
+            {
+                float metres = Vector2.Distance(Route[first], Route[first + 1]);
+                int left = 3, mode = 1; // mode 0 = cluster of small lights, 1 = lamps, 2 = dark
+                float at0 = first;
+                bool beacon = false;
+                for (float at = first + 4; at < last - 3;)
                 {
-                    float roll = Random.value;
-                    mode = mode == 2 ? roll < 0.45f ? 0 : 1 : roll < 0.46f ? 2 : roll < 0.7f ? 0 : 1;
-                    left = mode == 0 ? Random.Range(2, 5) : mode == 1 ? Random.Range(1, 4) : 0;
-                    if (mode == 2)
-                    {
-                        at = Mathf.Max(at, at0 + Random.Range(36, 60f) / metres);
-                        beacon = true;
-                        darks++;
-                        continue;
-                    }
-                }
-                int wanted = (int)at;
-                bool placed = !beacon && others.Any(o => Vector2.Distance(o, Route[wanted]) < (mode == 0 ? 4 : 11)); // some other light already shows the way here
-                for (int tries = 0; tries < 90 && !placed; tries++)
-                {
-                    int i = Mathf.Clamp(wanted + Mathf.RoundToInt(Random.Range(-1, 1f) * (2 + tries * 0.12f)), first, last);
-                    var dir = PathDirection(i);
-                    var side = new Vector2(dir.y, -dir.x) * (Random.value < 0.5f ? 1 : -1);
-                    bool hard = tries > 45; // a tight spot: take what there is
-                    var p = Route[i] + side * Random.Range(3.7f, hard ? 9 : mode == 0 ? 7.5f : 5.2f);
-                    if (PathDistance(p.x, p.y, out _) < 3.6f || WaterDistance(p.x, p.y) < 1.5f || Steepness(p.x, p.y) > (hard ? 45 : 32) || !OpenGround(p.x, p.y)) continue;
-                    if (Bridges.Any(b => Mathf.Abs(b.RouteIndex - i) < b.HalfSpan / 2 + 3)) continue;
-                    if (Physics.CheckSphere(new Vector3(p.x, Kit.GroundAt(p.x, p.y) + 1.6f, p.y), hard ? 0.5f : 0.8f, ~0, QueryTriggerInteraction.Ignore)) continue;
-                    var mix = LampMix[BiomeAt(p.x, p.y)];
-                    var pick = mix[0];
-                    for (int again = 0; again < 14; again++)
+                    if (left-- <= 0)
                     {
                         float roll = Random.value;
-                        foreach (var m in mix) if ((roll -= m.share) < 0) { pick = m; break; }
-                        if (Small(pick.kind) == (mode == 0) && !beacon || beacon && !Small(pick.kind)) break;
+                        mode = mode == 2 ? roll < 0.45f ? 0 : 1 : roll < 0.46f * lonely ? 2 : roll < 0.7f ? 0 : 1;
+                        left = mode == 0 ? Random.Range(2, 5) : mode == 1 ? Random.Range(1, 4) : 0;
+                        if (mode == 2)
+                        {
+                            at = Mathf.Max(at, at0 + Random.Range(36, 60f) * lonely / metres);
+                            beacon = true;
+                            darks++;
+                            continue;
+                        }
                     }
-                    float yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg - 90 + Random.Range(-28, 28f);
-                    var foot = new Vector3(p.x, Kit.GroundAt(p.x, p.y) - 0.08f, p.y);
-                    RoadLights.Place(pick.kind, pick.tone, group, foot, yaw, beacon ? 1.5f : Random.Range(0.6f, 1.2f));
-                    Take(p.x, p.y, RoadLights.Room(pick.kind) + 0.2f);
-                    others.Add(p);
-                    lamps++;
-                    placed = true;
-                    beacon = false;
+                    int wanted = (int)at;
+                    bool placed = !beacon && others.Any(o => Vector2.Distance(o, Route[wanted]) < (mode == 0 ? 4 : 11)); // some other light already shows the way here
+                    for (int tries = 0; tries < 90 && !placed; tries++)
+                    {
+                        int i = Mathf.Clamp(wanted + Mathf.RoundToInt(Random.Range(-1, 1f) * (2 + tries * 0.12f)), first, last);
+                        var dir = PathDirection(i);
+                        var side = new Vector2(dir.y, -dir.x) * (Random.value < 0.5f ? 1 : -1);
+                        bool hard = tries > 45; // a tight spot: take what there is
+                        var p = Route[i] + side * Random.Range(3.7f, hard ? 9 : mode == 0 ? 7.5f : 5.2f);
+                        if (PathDistance(p.x, p.y, out _) < 3.6f || WaterDistance(p.x, p.y) < 1.5f || Steepness(p.x, p.y) > (hard ? 45 : 32) || !OpenGround(p.x, p.y)) continue;
+                        if (Bridges.Any(b => Mathf.Abs(b.RouteIndex - i) < b.HalfSpan / 2 + 3)) continue;
+                        if (Physics.CheckSphere(new Vector3(p.x, Kit.GroundAt(p.x, p.y) + 1.6f, p.y), hard ? 0.5f : 0.8f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        var mix = Random.value < 0.6f && OwnLamps.TryGetValue(number, out var theirs) ? theirs : LampMix[BiomeAt(p.x, p.y)];
+                        var pick = mix[0];
+                        for (int again = 0; again < 14; again++)
+                        {
+                            float roll = Random.value;
+                            foreach (var m in mix) if ((roll -= m.share) < 0) { pick = m; break; }
+                            if (Small(pick.kind) == (mode == 0) && !beacon || beacon && !Small(pick.kind)) break;
+                        }
+                        float yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg - 90 + Random.Range(-28, 28f);
+                        var foot = new Vector3(p.x, Kit.GroundAt(p.x, p.y) - 0.08f, p.y);
+                        RoadLights.Place(pick.kind, pick.tone, group, foot, yaw, beacon ? 1.5f : Random.Range(0.6f, 1.2f));
+                        Take(p.x, p.y, RoadLights.Room(pick.kind) + 0.2f);
+                        others.Add(p);
+                        lamps++;
+                        placed = true;
+                        beacon = false;
+                    }
+                    if (placed) at0 = at;
+                    at += placed ? (mode == 0 ? Random.Range(4, 10f) : Random.Range(16, 33f) * lonely) / metres : 2;
                 }
-                if (placed) at0 = at;
-                at += placed ? (mode == 0 ? Random.Range(4, 10f) : Random.Range(16, 33f)) / metres : 2;
-            }
 
-            // Stretches of the road without any light, as a check.
-            float dark = 0, longest = 0;
-            for (int i = first; i < last; i++)
-            {
-                dark = others.Any(o => Vector2.Distance(o, Route[i]) < 12) ? 0 : dark + Vector2.Distance(Route[i], Route[i + 1]);
-                longest = Mathf.Max(longest, dark);
+                // Stretches of the road without any light, as a check.
+                float dark = 0, longest = 0;
+                for (int i = first; i < last; i++)
+                {
+                    dark = others.Any(o => Vector2.Distance(o, Route[i]) < 12) ? 0 : dark + Vector2.Distance(Route[i], Route[i + 1]);
+                    longest = Mathf.Max(longest, dark);
+                }
+                Debug.Log("Lamps from " + first + " to " + last + ": longest dark stretch " + longest.ToString("0") + " m");
             }
-            Debug.Log("Path lamps: " + lamps + ", planned dark stretches " + darks + ", longest " + longest.ToString("0") + " m");
         }
 
         // ---------------------------------------------------------------- undergrowth
@@ -852,7 +870,7 @@ namespace ProtectTheKing.EditorTools
                         maps[Roll() < 0.86f ? 0 : Roll() < 0.6f ? 1 : 4][iz, ix] = 1;
                         continue;
                     }
-                    if (path < 2.9f || path > 48 || Kit.InClearing(x, z, 2) || WaterDistance(x, z) < 0.8f) continue;
+                    if (path < 2.9f || path > 48 || YardDistance(x, z) < -4 && Roll() < 0.8f || Kit.InClearing(x, z, 2) || WaterDistance(x, z) < 0.8f) continue;
                     // Grass creeps onto the edge of the trodden path here and there.
                     if (path < 3.8f && Noise(x, z, 0.15f, 905) < 0.56f) continue;
                     int hx = Mathf.Clamp((int)(x / Size.x * (heightRes - 1)), 1, heightRes - 2), hz = Mathf.Clamp((int)(z / Size.z * (heightRes - 1)), 1, heightRes - 2);

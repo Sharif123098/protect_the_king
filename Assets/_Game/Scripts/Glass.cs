@@ -3,13 +3,13 @@ using UnityEngine.UI;
 
 namespace ProtectTheKing
 {
-    /// The buttons on the glass of a phone. The left thumb walks: wherever it lands, there is the stick; pushed far ahead he runs.
+    /// The buttons on the glass of a phone. The left thumb walks on a stick that always stays in its corner; pushed far ahead he runs.
     /// The right thumb looks around on the free glass, and also while it holds a button, so that a bow is drawn and aimed with one thumb.
     /// It only presses the buttons of Controls; nothing else in the game knows about fingers.
     [DefaultExecutionOrder(-1100)]
     public sealed partial class Glass : MonoBehaviour
     {
-        const float High = 720, StickReach = 78, RunAt = 1.12f, Taught = 45;
+        const float High = 720, StickReach = 78, StickField = 2.4f, RunAt = 1.12f, Taught = 45;
         const int Fingers = 10;
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Gold = new Color(0.92f, 0.72f, 0.36f), Night = new Color(0.02f, 0.03f, 0.045f, 0.42f);
@@ -144,7 +144,7 @@ namespace ProtectTheKing
             }
         }
 
-        /// What lies under a new finger. Buttons are a little larger than they look; the left part of the glass is the stick.
+        /// What lies under a new finger. Buttons are a little larger than they look; the stick may be missed by a thumb's width.
         Part Find(Vector2 at)
         {
             if (menuOpen || Journey.Over || Story.Plays || Choices.Open) return Part.Menu;
@@ -158,7 +158,7 @@ namespace ProtectTheKing
                 if (d < closest) { closest = d; best = b; }
             }
             if (best != null) return best.Part;
-            return at.x < size.x * 0.42f && at.y < size.y * 0.8f ? Part.Stick : Part.Look;
+            return (at - Rest).sqrMagnitude < StickReach * StickReach * StickField * StickField ? Part.Stick : Part.Look;
         }
 
         Button Of(Part part) { foreach (var b in buttons) if (b.Part == part) return b; return null; }
@@ -168,9 +168,7 @@ namespace ProtectTheKing
             switch (f.On)
             {
                 case Part.Stick:
-                    // The stick lies where the thumb lands, but never half outside.
-                    f.From = new Vector2(Mathf.Max(f.At.x, safe.xMin / unit + StickReach), Mathf.Max(f.At.y, StickReach + 10));
-                    stickBase.anchoredPosition = f.From;
+                    f.From = Rest; // the stick itself never moves
                     Stick(ref f);
                     return;
                 case Part.Pause: OpenMenu(true); return;
@@ -223,7 +221,6 @@ namespace ProtectTheKing
         {
             Vector2 off = (f.At - f.From) / StickReach;
             float far = off.magnitude;
-            if (far > RunAt * 1.25f) { f.From += off.normalized * ((far - RunAt * 1.25f) * StickReach); stickBase.anchoredPosition = f.From; } // it follows the thumb
             Vector2 move = far < 0.14f ? Vector2.zero : off / Mathf.Max(1, far);
             var cart = Cart.Instance;
             bool drives = cart != null && cart.Driving;
@@ -318,8 +315,8 @@ namespace ProtectTheKing
             }
             bool walks = false;
             foreach (var f in fingers) walks |= f.On == Part.Stick;
-            if (!walks) { stickTop.anchoredPosition = Vector2.MoveTowards(stickTop.anchoredPosition, Vector2.zero, dt * 900); stickBase.anchoredPosition = Rest; }
-            float stick = !plays ? 0 : walks ? 1 : 0.4f;
+            if (!walks) { stickTop.anchoredPosition = Vector2.MoveTowards(stickTop.anchoredPosition, Vector2.zero, dt * 900); }
+            float stick = !plays ? 0 : walks ? 1 : 0.6f;
             if (stickFade.alpha != stick) stickFade.alpha = Mathf.MoveTowards(stickFade.alpha, stick, dt * 5);
             stickRing.color = Controls.Held(Act.Run) ? Gold : new Color(Bone.r, Bone.g, Bone.b, 0.5f);
             bool teaches = plays && Time.unscaledTime < began + Taught && Journey.Began == 0;

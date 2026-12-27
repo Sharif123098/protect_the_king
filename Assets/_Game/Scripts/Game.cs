@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
-    /// Out: from the castle to the village, with the medicine. Home: from the village back to the castle.
+    /// Out: from the castle to where the king is needed. Home: back to the castle.
     public enum Leg { Out, Home }
 
     /// The whole game, seen from outside of the world: a new one, the saved one, the way back to the menu. What must outlive a change of scene lies here.
@@ -15,12 +15,12 @@ namespace ProtectTheKing
         public static Leg Leg { get; internal set; }
         public static bool Homeward => Leg == Leg.Home;
 
-        const string LongKey = "ptk.long", SaveKey = "ptk.save";
-        /// The long night plays every stretch of the road, about two and a half hours. The short night leaves some out, others in every game: about an hour and a quarter.
-        public static bool LongNight { get => PlayerPrefs.GetInt(LongKey, 0) == 1; set { PlayerPrefs.SetInt(LongKey, value ? 1 : 0); PlayerPrefs.Save(); } }
+        const string LongKey = "ptk.longnight", SaveKey = "ptk.save";
+        /// The long night, which is the usual one, plays every stretch of the road, about two and a half hours. The short night leaves some out, others in every game: about an hour and a quarter.
+        public static bool LongNight { get => PlayerPrefs.GetInt(LongKey, 1) == 1; set { PlayerPrefs.SetInt(LongKey, value ? 1 : 0); PlayerPrefs.Save(); } }
 
         [Serializable]
-        sealed class Saved { public int leg, at, score, renown, skip; public string saga; }
+        sealed class Saved { public int leg, at, score, renown, skip; public string saga, errand; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => Leg = Leg.Out;
@@ -34,12 +34,20 @@ namespace ProtectTheKing
             get
             {
                 var s = Read();
-                return s == null ? "" : ((Leg)s.leg == Leg.Out ? "On the way to the village" : "On the way home") + "   Score " + s.score;
+                return s == null ? "" : Where(s) + "   Score " + s.score;
             }
+        }
+        static string Where(Saved s)
+        {
+            var parts = (s.errand ?? "").Split(';');
+            if (parts.Length != 4) return (Leg)s.leg == Leg.Out ? "On the way to the village" : "On the way home";
+            if (parts[1] != "2") return "In the castle, errands done: " + parts[2];
+            foreach (var one in Campaign.Errands) if (one.Key == parts[0]) return one.Title + ((Leg)s.leg == Leg.Out ? ", on the way" : ", on the way home");
+            return "On the road";
         }
         public static int BestScore => Score.Best;
 
-        /// Sets out from the castle.
+        /// A new reign: an evening in the castle, where sooner or later somebody brings the first errand.
         public static void Begin()
         {
             Forget();
@@ -48,7 +56,8 @@ namespace ProtectTheKing
             Renown.Clear();
             Score.Clear();
             Saga.Fresh();
-            Curtain.Load(World, "The Grey Fever", "In the village at the end of the forest road a girl is dying. Her mother once saved the king's life. Tonight he brings the medicine himself.");
+            Campaign.Begin();
+            Curtain.Load(World, "The King's Evening", "The king is at home, the gates are shut, and for the moment all is quiet. Look around in the castle. Sooner or later somebody will need him.");
         }
 
         /// Goes on from the last resting place.
@@ -57,20 +66,41 @@ namespace ProtectTheKing
             var s = Read();
             if (s == null) { Begin(); return; }
             Leg = (Leg)s.leg;
-            Journey.StartAt(s.at, s.skip);
+            Campaign.Read(s.errand, Homeward);
+            Journey.StartAt(s.at, Campaign.Travels ? s.skip : -1);
             Renown.Set(s.renown);
             Score.Set(s.score);
             Saga.Restore(s.saga);
-            Curtain.Load(World, Homeward ? "The Way Home" : "The Grey Fever", Homeward ? "The girl lives. Now the king has to get home before those who hate him close the road." : "The medicine must reach the village before dawn.");
+            if (Campaign.AtCastle) Curtain.Load(World, "The King's Evening", "The fires burn, the gates are shut, and the king walks up and down as he always does when nobody needs him.");
+            else Curtain.Load(World, Homeward ? "The Way Home" : Campaign.Now.Title, Homeward ? Campaign.Now.Turning : Campaign.Now.Reason);
         }
+
+        /// The king has slept at home, and life in the castle goes on. Points and renown stay.
+        internal static void NextEvening()
+        {
+            Leg = Leg.Out;
+            Journey.StartAt(0);
+            Saga.Fresh();
+            Campaign.Settle(Phase.Castle);
+            Curtain.Load(World, Campaign.Done % 3 == 2 ? "A Week Later" : "The Next Evening", evenings[Campaign.Done % evenings.Length]);
+        }
+
+        static readonly string[] evenings =
+        {
+            "The horses have rested, the wounds are bandaged, and in the kitchen they still tell each other how it was. Each time it is a little more dangerous.",
+            "It has rained all day. Now the fog comes up from the forest and lays its hands on the walls.",
+            "The king has slept until noon. The queen says that he talked in his sleep, and that he gave orders to a captain.",
+            "The smith has worked through the day, and the men have new straps and old jokes. The gate is shut before dark now.",
+            "Somebody has scratched a sign into the outer gate during the night. They have planed it off, and nobody talks about it."
+        };
 
         public static void ToMenu() => Curtain.Load(Menu);
 
         // ---- For the journey
 
-        internal static void Save(int at, int skip)
+        internal static void Save(int at, int skip, bool home = false)
         {
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, score = Score.Points, renown = Renown.Points, saga = Saga.Write() }));
+            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home) }));
             PlayerPrefs.Save();
         }
 

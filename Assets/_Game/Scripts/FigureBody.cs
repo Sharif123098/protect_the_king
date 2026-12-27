@@ -43,14 +43,14 @@ namespace ProtectTheKing
 
         FigureBody(Role role, Duty duty, int man, bool fine)
         {
-            this.role = role; this.duty = duty; this.man = man;
+            this.role = role; this.duty = duty; castle = role == Role.Guard && man >= Own; this.man = castle ? man - Own : man;
             guard = role == Role.Guard; king = role == Role.King; enemy = role == Role.Enemy; coachman = role == Role.Coachman;
             s = new Shape(fine);
         }
 
-        public static bool Sheathed(Role role, Duty duty) => role == Role.King || role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Archer);
+        public static bool Sheathed(Role role, Duty duty) => role == Role.King || role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Archer || duty == Duty.Hound || duty == Duty.Monk || duty == Duty.Alchemist);
         public static bool HasShield(Role role, Duty duty) => role == Role.Guard && (duty == Duty.Shield || duty == Duty.Outer || duty == Duty.Rider);
-        public static int Count(Role role, Duty duty) => role != Role.Guard || duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Axeman ? 20 : duty == Duty.Banner ? 22 : 21;
+        public static int Count(Role role, Duty duty) => role != Role.Guard || duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Axeman || (int)duty >= ArmyPlan.FreeKinds && duty != Duty.Monk ? 20 : duty == Duty.Banner || duty == Duty.Monk ? 22 : 21;
 
         /// Rest place and turn of a bone in the space of the figure.
         public static void Rest(Role role, Duty duty, int bone, out Vector3 place, out Quaternion turn)
@@ -59,6 +59,7 @@ namespace ProtectTheKing
             turn = Quaternion.identity;
             if (bone == Bone.Weapon && Sheathed(role, duty)) { place = Bone.Sheath; turn = Bone.SheathTurn; }
             if (bone >= Bone.Extra && role == Role.Guard && duty == Duty.Banner) place += new Vector3(0, bone == Bone.Extra2 ? -Bone.FlagHalf : 0, Bone.PoleHead);
+            if (bone >= Bone.Extra && role == Role.Guard && duty == Duty.Monk) place += new Vector3(0, bone == Bone.Extra2 ? -0.4f : -0.2f, MonkHead - 0.02f);
             if (bone == Bone.Extra && role == Role.Guard && duty == Duty.Scout) place += new Vector3(0, 0, Bone.LanternArm);
         }
 
@@ -107,6 +108,8 @@ namespace ProtectTheKing
             Ink sleeve = coachman ? Ink.Umber : king ? Ink.Violet : enemy ? Ink.Rag : axeman ? Ink.Skin : archer ? Ink.Sack : gunner ? tunic : heavy || outer || banner ? Ink.Mail : scout ? Ink.Umber : torch ? Ink.Hide : Ink.Cloth;
             float stout = king ? 1.06f : enemy ? 0.96f : heavy ? 1.05f : scout || archer ? 0.92f : axeman ? 1.12f : 0.97f + man * 7 % 5 * 0.02f;
 
+            if (More) { (tunic, trousers, sleeve, stout) = MoreInks(); gowned = duty == Duty.Monk; }
+
             for (int side = -1; side <= 1; side += 2)
             {
                 Leg(side, trousers, enemy ? Ink.Hide : king ? Ink.Leather : Ink.Boot, heavy);
@@ -114,7 +117,7 @@ namespace ProtectTheKing
             }
             Torso(tunic, stout);
             Head();
-            if (king) DressKing(); else if (coachman) DressCoachman(stout); else if (enemy) DressEnemy(); else if (archer) DressArcher(tunic, stout); else if (gunner) DressGunner(tunic, stout); else if (axeman) DressAxeman(stout); else if (rider) DressRider(tunic); else if (heavy) DressShield(tunic); else if (outer) DressOuter(tunic, stout); else if (torch) DressTorch(tunic, stout); else if (scout) DressScout(tunic, stout); else DressBanner(tunic, stout);
+            if (king) DressKing(); else if (castle) DressCastle(stout); else if (More) DressMore(tunic, stout); else if (coachman) DressCoachman(stout); else if (enemy) DressEnemy(); else if (archer) DressArcher(tunic, stout); else if (gunner) DressGunner(tunic, stout); else if (axeman) DressAxeman(stout); else if (rider) DressRider(tunic); else if (heavy) DressShield(tunic); else if (outer) DressOuter(tunic, stout); else if (torch) DressTorch(tunic, stout); else if (scout) DressScout(tunic, stout); else DressBanner(tunic, stout);
         }
 
         void Leg(int side, Ink trousers, Ink boot, bool heavy)
@@ -178,7 +181,7 @@ namespace ProtectTheKing
             s.On(side < 0 ? Bone.HandL : Bone.HandR);
             bool folk = role >= Role.Queen;
             if (!king && !enemy && !folk) s.Loft(8, hand, new[] { new Ring(0.835f, 0.035f), new Ring(0.905f, 0.05f) }, true);
-            bool open = king || folk || guard && (duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Torch || duty == Duty.Archer) && side > 0 || enemy && side < 0;
+            bool open = king || folk || guard && (duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Hound || duty == Duty.Monk || duty == Duty.Alchemist) && side > 0 || enemy && side < 0;
             s.Ball(V(0, 0.835f, 0), V(0.024f, 0.045f, 0.042f), hand, -90, 8, 4);
             float inner = -side;
             for (int i = 0; i < (s.Fine ? 4 : 1); i++)
@@ -207,7 +210,7 @@ namespace ProtectTheKing
             Vector4 Under(Vector3 p) => new Vector4(0, 0, 0, -0.18f * Part(0.12f, 0.17f, Mathf.Abs(p.x)) * Part(1.42f, 1.36f, p.y));
             s.Loft(14, ink, new[] { new Ring(0.86f, 0.12f, 0.09f, 0.1f), new Ring(0.94f, 0.15f * stout, 0.105f, 0.122f), new Ring(1.02f, 0.142f * stout, 0.106f, 0.106f), new Ring(1.09f, 0.133f * stout, 0.104f, 0.094f, 0, -0.06f), new Ring(1.18f, 0.147f * stout, 0.116f, 0.102f),
                 new Ring(1.29f, 0.17f * stout, 0.128f, 0.118f, 0, 0.05f), new Ring(1.37f, 0.18f, 0.118f, 0.122f, 0, 0.04f), new Ring(1.42f, 0.166f, 0.1f, 0.115f), new Ring(1.46f, 0.12f, 0.08f, 0.092f), new Ring(1.485f, 0.07f, 0.066f, 0.07f) }, false, 0, 2.3f, Under);
-            s.Loft(10, king ? Ink.Tan : role >= Role.Queen ? flesh : enemy ? Ink.DarkRag : guard && duty == Duty.Scout ? Ink.DeepMoss : guard && duty == Duty.Axeman ? Ink.Skin : guard && (duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner) ? Ink.Cloth : Ink.Mail, new[] { new Ring(1.45f, 0.07f, 0.06f, 0.068f), new Ring(1.5f, 0.058f, 0.056f, 0.06f, 0, -0.12f), new Ring(1.6f, 0.056f, 0.052f, 0.06f, 0, -0.12f) });
+            s.Loft(10, king ? Ink.Tan : role >= Role.Queen ? flesh : enemy ? Ink.DarkRag : guard && duty == Duty.Scout ? Ink.DeepMoss : guard && duty == Duty.Axeman ? Ink.Skin : guard && (duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner || More && duty != Duty.Halberd && duty != Duty.Crossbow) ? Ink.Cloth : Ink.Mail, new[] { new Ring(1.45f, 0.07f, 0.06f, 0.068f), new Ring(1.5f, 0.058f, 0.056f, 0.06f, 0, -0.12f), new Ring(1.6f, 0.056f, 0.052f, 0.06f, 0, -0.12f) });
         }
 
         void Belt(float stout, Ink strap = Ink.Leather, Ink buckle = Ink.Gold, bool pouch = true, float grow = 0)

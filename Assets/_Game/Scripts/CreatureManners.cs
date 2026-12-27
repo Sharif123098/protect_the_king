@@ -198,7 +198,7 @@ namespace ProtectTheKing
         {
             // It does not play with them for ever, and is not lured away from him.
             float bold = Mathf.Clamp01((now - metAt - 8) / 18);
-            if (!bound && bold > 0 && prey != null && prey.Who == Who.Guard && Walker.Flat(king.Position - Position).sqrMagnitude > 24 * 24) { bound = true; prey = null; }
+            if (!bound && !raids && bold > 0 && prey != null && prey.Who == Who.Guard && Walker.Flat(king.Position - Position).sqrMagnitude > 24 * 24) { bound = true; prey = null; }
             if (act == Act.Scatter)
             {
                 walker.GoTo(goal, Rush * 0.8f, 0.8f);

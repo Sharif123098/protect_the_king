@@ -69,6 +69,7 @@ namespace ProtectTheKing.EditorTools
                         mud = Mathf.Max(mud, 1 - Smooth(1.6f, 3.4f, LaneDistance(x, z) + wobble));
                         mud = Mathf.Max(mud, 1 - Smooth(17, 24, Vector2.Distance(new Vector2(x, z), Village) + wobble * 3));
                     }
+                    mud = Mathf.Max(mud, 0.92f * (1 - Smooth(-9, 1, YardDistance(x, z) + wobble * 3)));
                     if (castle < 1) mud = Mathf.Max(mud, 0.75f * Smooth(0.4f, 0.62f, Noise(x, z, 0.045f, 60)));
                     mud = Mathf.Max(mud, 1 - Smooth(0.5f, 3.5f, water + wobble));
                     var biome = BiomeAt(x, z);

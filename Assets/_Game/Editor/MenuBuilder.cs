@@ -135,6 +135,7 @@ namespace ProtectTheKing.EditorTools
                         horse.Build(palette[0]);
                     }
                     if (duty == Duty.Torch) figure.gameObject.AddComponent<CarriedLight>().Setup(true); // the lanterns of the scouts only glow: every real light costs
+                    if (duty == Duty.Hound) Hound.Make(figure.transform, k + 1, palette[0]).gameObject.AddComponent<MenuHound>();
                     var man = figure.gameObject.AddComponent<MenuMan>();
                     man.Assign(duty, k, figure, horse);
                     men.Add(man);
@@ -157,7 +158,7 @@ namespace ProtectTheKing.EditorTools
             lines.name = "Menu Lines";
             lines.renderQueue = 3005;
             AssetDatabase.CreateAsset(lines, Own + "/MenuLines.mat");
-            new GameObject("Menu").AddComponent<MenuScreen>().Assign(eye, men.ToArray(), coachman, moon, fog, lines);
+            new GameObject("Menu").AddComponent<MenuScreen>().Assign(eye, men.ToArray(), coachman, moon, fog, lines, MenuFaces.Take(Own, palette));
             return "menu: " + men.Count + " men, " + plants + " plants, " + made + " meshes added, " + lamps.Length + " lamp";
         }
 

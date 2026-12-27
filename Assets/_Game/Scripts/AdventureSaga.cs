@@ -206,7 +206,7 @@ namespace ProtectTheKing
             if (Game.LongNight && page.rests % 2 == 0 || step > 6 && !Game.Homeward) return new[] { Aside() };
             switch (step)
             {
-                case 1: return new[] { which == 0 ? "King: \"The fever came out of a poisoned well, captain. That water was meant for me.\"" : "King: \"They found my double this morning, dead in my bed.\"", "King: \"Somebody broke my seal to forge my hand. Find its three pieces, captain.\"" };
+                case 1: return new[] { which == 0 ? "King: \"There was poison in the well last week, captain. That water was meant for me.\"" : "King: \"They found my double this morning, dead in my bed.\"", "King: \"Somebody broke my seal to forge my hand. Find its three pieces, captain.\"" };
                 case 2: return new[] { which == 0 ? "King: \"These beasts do not hunt. They are sent.\"" : "King: \"The dead rise where a seal like mine is burned. Somebody pays for this.\"", page.pieces > 0 ? "King: \"" + Cap(Mark) + " on the seal... I know that mark. Let me think.\"" : "King: \"Look beside the road, captain. Whoever carried the seal did not get far.\"" };
                 case 3: return new[] { "King: \"" + Him.Why + "\"", which == 0 ? "King: \"But that is no proof. I will accuse nobody without proof.\"" : "King: \"No. Forget that I said that.\"" };
                 case 4: return new[] { which == 0 ? "A guard: \"I saw a rider behind us. He wore no colours, but he looked for ours.\"" : "A guard: \"There were hoof marks beside the last grave. Fresh ones.\"", "King: \"Half of the way. He gets nervous now.\"" };
@@ -216,18 +216,8 @@ namespace ProtectTheKing
             }
         }
 
-        static readonly string[] outward =
-        {
-            "King: \"Her mother went out on the ice for me. I was nine, and nobody in particular.\"", "King: \"I have the flask here with me. It is warm. As if it knew.\"",
-            "King: \"The queen brewed it three nights long. She burned both her hands, and said nothing.\"", "King: \"Do you have children, captain? No. Do not tell me. Walk.\""
-        };
-        static readonly string[] homeward =
-        {
-            "King: \"She asked me whether kings are allowed to cry. What should I have said?\"", "King: \"The queen will wait up for us. She says she sleeps. She never does.\"",
-            "King: \"They gave me a loaf for the road. The last flour in the village, captain.\"", "King: \"Strange. The way home is always the longer one.\""
-        };
         /// What else goes through the king's head.
-        static string Aside() { var lines = Game.Homeward ? homeward : outward; return lines[(page.told + page.rests / 2) % lines.Length]; }
+        static string Aside() { var lines = Game.Homeward ? Campaign.Now.OnTheWayHome : Campaign.Now.OnTheWay; return "King: \"" + lines[(page.told + page.rests / 2) % lines.Length] + "\""; }
 
         static string Cap(string words) => char.ToUpper(words[0]) + words.Substring(1);
 

@@ -98,7 +98,7 @@ namespace ProtectTheKing
             if (player == null) { var found = GameObject.FindWithTag("Player"); if (found == null) return; player = found.transform; }
             if (now >= next)
             {
-                bool calm = !Guard.Alarmed && king.State == KingState.Walking && (Ambushes.Instance == null || !Ambushes.Instance.Fighting) && !Adventures.Busy && !Choices.Open;
+                bool calm = Campaign.Travels && !Guard.Alarmed && king.State == KingState.Walking && (Ambushes.Instance == null || !Ambushes.Instance.Fighting) && !Adventures.Busy && !Choices.Open;
                 next = now + (calm ? Random.Range(55f, 130f) : 6);
                 if (calm) Begin(king);
             }

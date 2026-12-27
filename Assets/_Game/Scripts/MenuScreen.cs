@@ -27,6 +27,7 @@ namespace ProtectTheKing
         [SerializeField] Light moon;
         [SerializeField] MenuMist mist;
         [SerializeField] Material lines;
+        [SerializeField] Sprite[] faces;
 
         ArmyDesigner designer;
         EventSystem events;
@@ -41,8 +42,8 @@ namespace ProtectTheKing
         Color sky, side, low;
         float moonlight;
 
-        /// For the builder of the scene. men: the whole pool, kind after kind.
-        public void Assign(Camera eye, MenuMan[] men, Figure coachman, Light moon, MenuMist mist, Material lines) { this.eye = eye; this.men = men; this.coachman = coachman; this.moon = moon; this.mist = mist; this.lines = lines; }
+        /// For the builder of the scene. men: the whole pool, kind after kind. faces: a picture of each kind.
+        public void Assign(Camera eye, MenuMan[] men, Figure coachman, Light moon, MenuMist mist, Material lines, Sprite[] faces) { this.faces = faces; this.eye = eye; this.men = men; this.coachman = coachman; this.moon = moon; this.mist = mist; this.lines = lines; }
 
         void Start()
         {
@@ -60,7 +61,7 @@ namespace ProtectTheKing
             SoundPlayer.Create(eye.transform); // wind and crickets, and the sounds of the world are ready earlier
             events = MenuKit.Events(transform);
             designer = gameObject.AddComponent<ArmyDesigner>();
-            designer.Setup(eye, men, lines, () => { events.sendNavigationEvents = true; Write(); if (!Controls.Touch) design.Select(); });
+            designer.Setup(eye, men, lines, faces, () => { events.sendNavigationEvents = true; Write(); if (!Controls.Touch) design.Select(); });
             Build();
             Write();
             Look(0);

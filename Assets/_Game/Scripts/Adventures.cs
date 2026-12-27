@@ -121,14 +121,24 @@ namespace ProtectTheKing
 
         void OnEnable() { Journey.Rested += OnRested; Journey.Ended += OnEnded; }
         void OnDisable() { Journey.Rested -= OnRested; Journey.Ended -= OnEnded; }
-        void OnDestroy() { if (Instance == this) Instance = null; Choice.Close(); }
+        void OnDestroy() { RoyalPath.Changed -= Replan; if (Instance == this) Instance = null; Choice.Close(); }
 
         void Start()
         {
-            if (RoyalPath.Instance != null) DrawUp(RoyalPath.Instance.Count, Journey.Began);
+            RoyalPath.Changed += Replan;
+            Replan();
             calmSince = Time.time;
             helloAt = Time.time + (Journey.Began > 0 ? 3 : 7);
             boonAt = Time.time + 6;
+        }
+
+        /// Another road lies before the king, or the first one.
+        void Replan()
+        {
+            if (RoyalPath.Instance == null) return;
+            foreach (var one in running) one.Clear();
+            running.Clear();
+            DrawUp(RoyalPath.Instance.Count, Journey.Began);
         }
 
         /// The big moments first, then the rest between them at irregular distances.
@@ -140,13 +150,17 @@ namespace ProtectTheKing
             var fancy = new float[kinds.Length];
             for (int i = 0; i < fancy.Length; i++) fancy[i] = Random.Range(0.45f, 1.55f);
             // Six to eight, about every six to ten minutes (the column makes some thirty points in one). The first comes early, before anybody thinks that he has seen it all.
+            // A shorter road has fewer, but never less than two.
+            int many = Mathf.Clamp(Mathf.RoundToInt(count / 300f), 2, 8);
             float at = Random.Range(0.06f, 0.1f);
             var big = new List<int>();
-            for (int i = 0; i < 8 && at < 0.84f; i++) { big.Add(Mathf.RoundToInt(at * count)); at += Random.Range(0.08f, 0.135f); }
+            if (many < 7) for (int i = 0; i < many; i++) big.Add(Mathf.RoundToInt(Mathf.Lerp(0.1f, 0.86f, (i + Random.Range(0.12f, 0.8f)) / many) * count));
+            else for (int i = 0; i < 8 && at < 0.84f; i++) { big.Add(Mathf.RoundToInt(at * count)); at += Random.Range(0.08f, 0.135f); }
             foreach (int place in big) if (place > first + 20) Add(Sort.Big, place);
 
-            int mark = first + Random.Range(0, 30), stage = Mathf.Max(20, count / 8);
+            int mark = first + Random.Range(0, 30), stage = Journey.StageOf(count);
             bool meeting = Random.value < 0.5f;
+            float room = Mathf.Lerp(2.1f, 1, Mathf.InverseLerp(700, 1600, count)); // a short road is not crammed: five to seven to the mine
             while (mark < last)
             {
                 int near = int.MaxValue;
@@ -156,7 +170,7 @@ namespace ProtectTheKing
                 if (Mathf.Abs(mark - rest) < 9) mark = rest + 10;
                 Add(meeting ? Sort.Meeting : Sort.Find, mark);
                 meeting = Random.value < (meeting ? 0.22f : 0.62f);
-                mark += Mathf.RoundToInt(Mathf.Lerp(32, 86, Random.value * Random.value * 0.6f + Random.value * 0.4f));
+                mark += Mathf.RoundToInt(Mathf.Lerp(32, 86, Random.value * Random.value * 0.6f + Random.value * 0.4f) * room);
             }
             plan.Sort((a, b) => a.at.CompareTo(b.at));
             // The pieces of the seal that are still missing lie in different parts of what is left of the way.
@@ -169,6 +183,9 @@ namespace ProtectTheKing
                 foreach (var slot in plan) if (slot.kind.holds && !slot.holds && slot.at >= low && slot.at < high && Random.Range(0, ++n) == 0) best = slot;
                 if (best != null) best.holds = true; else PassOn(0);
             }
+#if UNITY_EDITOR
+            Debug.Log("Adventures on " + count + " points: " + plan.FindAll(s => s.kind.sort == Sort.Big).Count + " big, " + plan.FindAll(s => s.kind.sort != Sort.Big).Count + " small, " + Report());
+#endif
 
             void Add(Sort sort, int place)
             {
@@ -208,7 +225,7 @@ namespace ProtectTheKing
                     int far = (slot.at - king.PathIndex) * 2 / 50 * 50;
                     return "\"Some " + far + " paces on" + Hint(slot.kind.name) + (slot.holds ? " Somebody hid half a golden thing there." : "") + "\"";
                 }
-            return Game.Homeward ? "\"The castle is near. Do not trust the last trees.\"" : "\"The village is near. Its bell rings for the sick.\"";
+            return Game.Homeward ? "\"The castle is near. Do not trust the last trees.\"" : "\"It is not far any more. They are waiting for him there.\"";
         }
 
         static string Hint(string name)
@@ -344,6 +361,7 @@ namespace ProtectTheKing
             bool calm = Calm;
             if (!calm) calmSince = now;
             Gifts(now);
+            if (!Campaign.Travels) { helloAt = now + 7; return; }
 
             if (Story.Plays) { if (helloAt > 0) helloAt = now + 3; return; }
             if (helloAt > 0 && now > helloAt && calm) { helloAt = 0; Hello(); }
@@ -411,12 +429,12 @@ namespace ProtectTheKing
         void Hello()
         {
             if (Journey.Began > 0) { AdventureScreen.Aim(Task()); return; }
-            AdventureScreen.Tell(Game.Homeward ? "The girl lives. Now bring the king home. Somebody wants him dead tonight." : "Bring the king and the medicine to the village before dawn.", 5.5f);
+            AdventureScreen.Tell(Game.Homeward ? "Now bring the king home. Somebody wants him dead tonight." : Campaign.Now.Task + ".", 5.5f);
             if (Saga.Best > 0) AdventureScreen.Tell("Journeys won: " + Saga.Won + "    Best renown: " + Saga.Best + "    Old relics: " + Saga.Relics + " of " + Saga.AllRelics, 5);
             AdventureScreen.Aim("Look beside the road: lights and sounds are worth a few steps");
         }
 
-        static string Task() => Saga.Pieces >= Saga.AllPieces ? Game.Homeward ? "The seal is whole. Bring it to the castle." : "The seal is whole. First the medicine, then the traitor." : "Pieces of the broken seal: " + Saga.Pieces + " of " + Saga.AllPieces;
+        static string Task() => Saga.Pieces >= Saga.AllPieces ? Game.Homeward ? "The seal is whole. Bring it to the castle." : "The seal is whole. First the errand, then the traitor." : "Pieces of the broken seal: " + Saga.Pieces + " of " + Saga.AllPieces;
 
         void OnRested()
         {

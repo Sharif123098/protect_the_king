@@ -97,9 +97,10 @@ namespace ProtectTheKing
             king = role == Role.King; enemy = role == Role.Enemy; coachman = role == Role.Coachman;
             bool guard = role == Role.Guard;
             shielded = FigureBody.HasShield(role, duty); sheathed = FigureBody.Sheathed(role, duty);
-            torch = guard && duty == Duty.Torch; scout = guard && duty == Duty.Scout; outer = guard && duty == Duty.Outer; banner = guard && duty == Duty.Banner;
-            archer = guard && duty == Duty.Archer; gunner = guard && duty == Duty.Gunner; axeman = guard && duty == Duty.Axeman; rider = guard && duty == Duty.Rider;
+            torch = guard && duty == Duty.Torch; scout = guard && duty == Duty.Scout; outer = guard && (duty == Duty.Outer || duty == Duty.Halberd); banner = guard && (duty == Duty.Banner || duty == Duty.Monk);
+            archer = guard && duty == Duty.Archer; gunner = guard && (duty == Duty.Gunner || duty == Duty.Crossbow); axeman = guard && duty == Duty.Axeman; rider = guard && duty == Duty.Rider;
             bearer = torch || scout || banner;
+            if (guard) Learn(duty);
             size = frame.localScale.y;
             dice = (uint)(man * 7919 + (int)role * 104729 + (int)duty * 1299709 + (enemy ? root.GetInstanceID() : 0)) | 1;
             for (int i = 0; i < 4; i++) Next();
@@ -163,7 +164,7 @@ namespace ProtectTheKing
             if (act != None && (actTime += dt) > actLength) { act = None; habitAt = clock + Next(4, 14); }
             Again();
             Habits(dt);
-            var p = Usual();
+            var p = Usual(dt);
             if (folk) Manner(ref p);
             if (act != None) Perform(ref p);
             if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / 0.16f; }
@@ -461,7 +462,7 @@ namespace ProtectTheKing
         }
 
         /// How he holds himself: his duty, his stance and the swing of his walk.
-        Pose Usual()
+        Pose Usual(float dt)
         {
             var p = new Pose { touchAim = Vector3.forward };
             float breath = Mathf.Sin(clock * 1.55f), wave = Mathf.Cos(phase * Mathf.PI * 2 - 0.38f) * moving, calm = Mathf.Sin(clock * 0.73f) * (1 - moving), W = wary * (1 - 0.35f * run);
@@ -563,6 +564,7 @@ namespace ProtectTheKing
                 p.shrug += 0.008f;
             }
             Carry(ref p, ref right, ref left, W);
+            if (drummer || alchemist) Keep(ref p, ref right, ref left, W, dt);
             p.right = right;
             p.left = left;
             return p;
@@ -579,7 +581,9 @@ namespace ProtectTheKing
             {
                 case (int)Gesture.Attack: Attack(ref p, t, l); break;
                 case (int)Gesture.Shoot: Shoot(ref p, t, l); break;
-                case (int)Gesture.Reload: Reload(ref p, t, l); break;
+                case (int)Gesture.Reload: if (bolter) Span(ref p, t, l); else Reload(ref p, t, l); break;
+                case (int)Gesture.Throw: Throw(ref p, t, l); break;
+                case (int)Gesture.Bless: Bless(ref p, t, l); break;
 
                 case (int)Gesture.Block:
                     k = Ease(0, 0.11f, t) * (1 - Ease(l - 0.3f, l, t));
@@ -813,7 +817,7 @@ namespace ProtectTheKing
         /// Draws the bow to his cheek and lets go, or raises the gun and is thrown back by the shot. Impact time: 0.95 s.
         void Shoot(ref Pose p, float t, float l)
         {
-            float k = Ease(0, 0.35f, t) * (1 - Ease(l - 0.4f, l, t)), draw = Ease(0.35f, 0.85f, t), shot = Ease(0.94f, 0.99f, t), kick = shot * (1 - Ease(1, 1.4f, t));
+            float k = Ease(0, 0.35f, t) * (1 - Ease(l - 0.4f, l, t)), draw = Ease(0.35f, 0.85f, t), shot = Ease(0.94f, 0.99f, t), kick = shot * (1 - Ease(1, 1.4f, t)) * (bolter ? 0.35f : 1);
             float up = LooksAt ? Mathf.Clamp(-gazePitch * Rad, -0.5f, 0.5f) : 0;
             if (archer)
             {
@@ -846,8 +850,10 @@ namespace ProtectTheKing
         void Attack(ref Pose p, float t, float l)
         {
             float k = Ease(0, 0.17f, t) * (1 - Ease(0.52f, l, t)), hit = Ease(0.19f, 0.36f, t), arc = Mathf.Sin(hit * Mathf.PI) * 0.16f, turn;
-            Arm from, to;
-            if (rider)
+            Arm from = default, to = default;
+            turn = 0;
+            if (Hew(ref from, ref to, ref turn, ref arc)) { }
+            else if (rider)
             {
                 // The lance comes down past the neck of the horse.
                 from = new Arm(0.3f, 0.2f, -0.2f, 1, 0.1f, -0.5f, -0.05f, -0.1f, 1);
@@ -1071,7 +1077,7 @@ namespace ProtectTheKing
             if (sheathed)
             {
                 bool strike = act == (int)Gesture.Attack || act == (int)Gesture.Block;
-                bool want = fallen <= 0 && (strike || !king && wary > 0.45f && crouch < 0.5f || inHand && act != None && act < OverShoulder);
+                bool want = fallen <= 0 && (strike || !king && !alchemist && !monk && wary > 0.45f && crouch < 0.5f || inHand && act != None && act < OverShoulder && act < (int)Gesture.Throw);
                 if (strike) drawn = Mathf.Max(drawn, 0.98f);
                 drawn = Mathf.MoveTowards(drawn, want ? 1 : 0, dt * 2.2f);
                 bool now = drawn > 0.5f;
@@ -1124,12 +1130,13 @@ namespace ProtectTheKing
             }
 
             // The other hand on what needs two of them.
-            if ((gunner || axeman) && fallen <= 0 && aimR.sqrMagnitude > 0.05f)
+            if ((gunner || axeman || halberd) && fallen <= 0 && aimR.sqrMagnitude > 0.05f)
             {
                 Vector3 along = aimR.normalized;
-                float far = axeman ? -0.3f : 0.4f;
-                if (gunner && act == (int)Gesture.Reload) far = 0.72f + 0.16f * Mathf.Sin(actTime * 9) * Ease(0.3f, 0.6f, actTime);
-                float held = 1 - p.loose;
+                float far = axeman ? -0.3f : halberd ? 0.52f : 0.4f;
+                if (bolter && act == (int)Gesture.Reload) far = Pulls;
+                else if (gunner && act == (int)Gesture.Reload) far = 0.72f + 0.16f * Mathf.Sin(actTime * 9) * Ease(0.3f, 0.6f, actTime);
+                float held = (1 - p.loose) * Grips;
                 handL = Vector3.Lerp(handL, handR + along * far, held);
                 aimL = Vector3.Lerp(aimL, act == (int)Gesture.Reload ? Vector3.up * 0.3f : along, held);
                 left.elbow = Vector3.Lerp(left.elbow, new Vector3(-0.8f, -1, axeman ? -0.2f : 0.1f), held);
@@ -1166,6 +1173,7 @@ namespace ProtectTheKing
                 bones[Bone.Extra].localRotation = Quaternion.Inverse(turnL) * hang;
                 Burn(Quaternion.Euler(-hangPitch.at * 0.6f, 0, -hangRoll.at * 0.6f));
             }
+            else if (Swings(turnL, spread)) { }
             else if (banner)
             {
                 float wind = Mathf.Sin(clock * 1.7f) * 3 + Mathf.Sin(clock * 2.9f + 1) * 2, press = Mathf.Clamp(hangPitch.at, -24, 9);

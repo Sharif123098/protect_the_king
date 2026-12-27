@@ -17,7 +17,6 @@ namespace ProtectTheKing.EditorTools
     {
         static Material stone, wood, earth, bone, dark;
         static readonly List<Vector3> Used = new List<Vector3>(); // x, z, radius
-        static int first, last;
 
         public static void Build(Transform parent)
         {
@@ -28,14 +27,11 @@ namespace ProtectTheKing.EditorTools
             earth = Paint("Earth", new Color(0.13f, 0.095f, 0.07f));
             dark = Paint("Dark", new Color(0.01f, 0.01f, 0.012f));
             bone = Paint("Bone", new Color(0.55f, 0.5f, 0.4f));
-            bool Wild(int i) => VillageDistance(Route[i].x, Route[i].y) > 14 && CastleDistance(Route[i].x, Route[i].y) > 16;
-            first = Enumerable.Range(0, Route.Count).First(Wild);
-            last = Enumerable.Range(0, Route.Count).Last(Wild);
 
-            int pools = Pools(Kit.Group("Bog Pools", parent), 34);
-            int ruins = Ruins(Kit.Group("Ruins", parent), 74);
-            int graves = Graves(Kit.Group("Graves", parent), 54);
-            int odd = Oddments(Kit.Group("Oddments", parent), 330);
+            int pools = Pools(Kit.Group("Bog Pools", parent), 70);
+            int ruins = Ruins(Kit.Group("Ruins", parent), More(66));
+            int graves = Graves(Kit.Group("Graves", parent), More(47));
+            int odd = Oddments(Kit.Group("Oddments", parent), More(280));
             int paving = Paving(Kit.Group("Old Paving", parent));
             Debug.Log("Wilds: " + pools + " pools, " + ruins + " ruins, " + graves + " graves, " + odd + " other things, " + paving + " pieces of old road");
         }
@@ -118,7 +114,7 @@ namespace ProtectTheKing.EditorTools
         {
             ground = 0;
             if (EdgeDistance(p.x, p.y) < 12 || PathDistance(p.x, p.y, out _) < radius + 2.9f || WaterDistance(p.x, p.y) < radius + 1) return false;
-            if (VillageDistance(p.x, p.y) < radius + 7 || CastleDistance(p.x, p.y) < radius + 9 || Kit.InClearing(p.x, p.y, -radius * 0.5f)) return false;
+            if (VillageDistance(p.x, p.y) < radius + 7 || CastleDistance(p.x, p.y) < radius + 9 || YardDistance(p.x, p.y) < radius + 6 || Kit.InClearing(p.x, p.y, -radius * 0.5f)) return false;
             foreach (var u in Used) if ((u.x - p.x) * (u.x - p.x) + (u.y - p.y) * (u.y - p.y) < (u.z + radius) * (u.z + radius)) return false;
             float low = float.MaxValue, high = float.MinValue;
             for (int i = 0; i <= 8; i++)
@@ -135,7 +131,7 @@ namespace ProtectTheKing.EditorTools
         /// A random place beside the path, more often near than far.
         static Vector2 Beside(float nearest, float farthest, out int index)
         {
-            index = Random.Range(first, last + 1);
+            index = AnyPoint();
             var d = PathDirection(index);
             float roll = Random.value;
             return Route[index] + new Vector2(d.y, -d.x) * ((Random.value < 0.5f ? -1 : 1) * Mathf.Lerp(nearest, farthest, roll * roll)) + d * Some(2);
@@ -278,7 +274,7 @@ namespace ProtectTheKing.EditorTools
                 }), 5.6f, 0.14f)
             };
             int done = 0;
-            for (int tries = 0; tries < 9000 && done < target; tries++)
+            for (int tries = 0; tries < 27000 && done < target; tries++)
             {
                 float roll = Random.value;
                 var p = Beside(7.5f, 34, out _);
@@ -290,6 +286,7 @@ namespace ProtectTheKing.EditorTools
                 foreach (var k in from) if ((roll -= k.share) < 0) { kind = k; break; }
                 float scale = Random.Range(0.85f, 1.12f), radius = kind.radius * scale;
                 if (!Free(p, radius, 0.24f, out float ground)) continue;
+                if (!temple && PathDistance(p.x, p.y, out _) < radius + 7.6f) continue; // walls reach further than their rubble
                 // Sunk to its lowest corner, so nothing hangs in the air.
                 float centre = Kit.GroundAt(p.x, p.y);
                 Kit.Place(kind.model, group, new Vector3(p.x, Mathf.Lerp(ground, centre, 0.35f) - Random.Range(0, 0.35f), p.y), FacePath(p) + Some(38), scale).Rotate(Some(3), 0, Some(3));
@@ -381,7 +378,7 @@ namespace ProtectTheKing.EditorTools
             var fences = FenceModules();
 
             int graves = 0, done = 0;
-            for (int tries = 0; tries < 9000 && done < clusters; tries++)
+            for (int tries = 0; tries < 27000 && done < clusters; tries++)
             {
                 // From two forgotten graves to a whole sunken burial ground.
                 float size = Random.value < 0.22f ? Random.Range(6.5f, 9) : Random.Range(2.4f, 5);
@@ -703,7 +700,7 @@ namespace ProtectTheKing.EditorTools
                 [Biome.Ruined] = new[] { (arch, 0.3f), (statue, 0.24f), (fallen, 0.16f), (standing, 0.12f), (circle, 0.1f), (roots, 0.08f) }
             };
             int done = 0;
-            for (int tries = 0; tries < 16000 && done < target; tries++)
+            for (int tries = 0; tries < 48000 && done < target; tries++)
             {
                 var p = Beside(3.9f, 25, out _);
                 var mix = found[BiomeAt(p.x, p.y)];
@@ -753,7 +750,7 @@ namespace ProtectTheKing.EditorTools
         {
             var water = AssetDatabase.LoadAssetAtPath<Material>(Kit.Generated + "/Materials/Water.mat");
             int done = 0;
-            for (int tries = 0; tries < 5000 && done < target; tries++)
+            for (int tries = 0; tries < 16000 && done < target; tries++)
             {
                 float radius = Random.Range(2.2f, 5.5f);
                 var p = Beside(radius + 4.6f, 24, out _);
@@ -824,9 +821,9 @@ namespace ProtectTheKing.EditorTools
                 }
             }, false, 0.02f)).ToArray();
             int done = 0;
-            for (float at = first + 6; at < last - 6;)
+            for (float at = 6; at < Open.Count - 6;)
             {
-                int i = (int)at;
+                int i = Open[(int)at];
                 var biome = BiomeAt(Route[i].x, Route[i].y);
                 var kind = biome == Biome.Ruined ? Any(cobble, cobble, loose) : biome == Biome.Graves ? Any(cobble, loose) : biome == Biome.Rocky ? Any(flat, loose) : biome == Biome.Swamp ? Any(logs) : biome == Biome.Pine ? flat : null;
                 if (kind == null || Bridges.Any(b => Mathf.Abs(b.RouteIndex - i) < b.HalfSpan / 2 + 4) || Noise(Route[i].x, Route[i].y, 0.03f, 970) < (biome == Biome.Swamp ? 0.47f : 0.36f)) { at += 3; continue; }

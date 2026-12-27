@@ -65,7 +65,7 @@ namespace ProtectTheKing
             if (drawnFor == number) return;
             drawnFor = number;
             var temper = Temper;
-            bool heavy = duty == Duty.Shield || duty == Duty.Axeman || duty == Duty.Gunner, light = duty == Duty.Scout || duty == Duty.Archer;
+            bool heavy = duty == Duty.Shield || duty == Duty.Axeman || duty == Duty.Gunner || duty == Duty.Halberd || duty == Duty.Drummer, light = duty == Duty.Scout || duty == Duty.Archer || duty == Duty.Hound;
             own = Random.Range(0.9f, 1.12f);
             steady = Mathf.Clamp01(Random.value * 0.7f + (temper == Temper.Stern ? 0.3f : temper == Temper.Grim ? 0.18f : temper == Temper.Merry ? -0.15f : 0.05f));
             roves = Random.Range(0.75f, 1.3f) * Mathf.Lerp(1.25f, 0.75f, steady) * (temper == Temper.Timid ? 0.75f : 1);

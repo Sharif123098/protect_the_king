@@ -39,6 +39,7 @@ namespace ProtectTheKing
         void Folk()
         {
             gowned = Woman(role, man) && role != Role.Patient || role == Role.Elder;
+            if (man >= Own) { Special(); s.AtFeet(); return; }
             switch (role)
             {
                 case Role.Queen: Queen(); break;

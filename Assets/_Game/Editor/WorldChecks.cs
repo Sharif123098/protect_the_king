@@ -28,15 +28,16 @@ namespace ProtectTheKing.EditorTools
             var log = new StringBuilder();
             int blocked = 0, steep = 0;
             float previous = float.NaN, worst = 0;
-            var route = new List<Vector2>(Route);
+            var route = Route;
             for (int i = 0; i < route.Count; i++)
             {
+                if (Ways.Any(w => w.From == i)) previous = float.NaN; // another way begins
                 var p = route[i];
                 float ground = Kit.Ground.SampleHeight(new Vector3(p.x, 0, p.y));
                 if (!Physics.Raycast(new Vector3(p.x, ground + 5, p.y), Vector3.down, out var hit, 12)) { log.AppendLine("no floor at " + p); continue; }
                 var foot = hit.point + Vector3.up * 0.35f;
                 // The path is 5 m wide, so it counts as open if there is room anywhere across its middle.
-                var dir = PathDirection(Mathf.Min(i, Route.Count - 1));
+                var dir = PathDirection(i);
                 var side = new Vector3(dir.y, 0, -dir.x);
                 bool open = new[] { 0f, 0.8f, -0.8f, 1.6f, -1.6f }.Any(s =>
                     !Physics.CheckCapsule(foot + side * s + Vector3.up * 0.4f, foot + side * s + Vector3.up * 1.6f, 0.4f));
@@ -56,6 +57,18 @@ namespace ProtectTheKing.EditorTools
             return "walk: " + route.Count + " points, blocked " + blocked + ", too steep " + steep + ", steepest " + worst.ToString("0") + " degrees\n" + log;
         }
 
+        /// Can the king and his men walk every road from end to end on the baked ground?
+        [BridgeCommand("ways")]
+        public static string WalkWays()
+        {
+            var surface = Object.FindFirstObjectByType<Unity.AI.Navigation.NavMeshSurface>();
+            if (surface == null || surface.navMeshData == null) return "ERROR no walkable ground in the scene";
+            if (Kit.Ground == null) Kit.Ground = Terrain.activeTerrain;
+            var loaded = UnityEngine.AI.NavMesh.AddNavMeshData(surface.navMeshData);
+            try { return EscortGround.Report(); }
+            finally { loaded.Remove(); }
+        }
+
         /// Would the king's carriage scrape along something? Sweeps its box over the way as it lies in the escort.
         [BridgeCommand("cartway")]
         public static string CartWay()
@@ -66,28 +79,35 @@ namespace ProtectTheKing.EditorTools
             Physics.SyncTransforms();
             var names = new Dictionary<string, int>();
             var log = new StringBuilder();
-            int touched = 0, last = Mathf.Min(cart.LastStop, path.Count - 1);
+            int touched = 0, counted = 0, swept = 0;
+            var done = new HashSet<Vector3>();
             float middle = (CartBody.Tail + CartBody.Nose) * 0.5f, length = CartBody.Nose - CartBody.Tail;
-            for (int i = 6; i < last; i++)
+            foreach (Road road in System.Enum.GetValues(typeof(Road)))
+            {
+                path.Use(road);
+                for (int i = 28; i < path.Count - 11; i++) if (done.Add(path[i])) { swept++; Sweep(i, road); }
+            }
+            path.Use(Road.Forest);
+            void Sweep(int i, Road road)
             {
                 var way = path.Direction(i);
                 float rise = (path[i + 1].y - path[i - 1].y) / Mathf.Max(1, Vector2.Distance(new Vector2(path[i + 1].x, path[i + 1].z), new Vector2(path[i - 1].x, path[i - 1].z)));
                 var lie = Quaternion.LookRotation(new Vector3(way.x, rise, way.z));
                 var hits = Physics.OverlapBox(path[i] + lie * new Vector3(0, 2.05f, middle), new Vector3(1.15f, 1.15f, length * 0.5f), lie, ~0, QueryTriggerInteraction.Ignore).Where(c => !(c is TerrainCollider) && !(c is CharacterController)).ToArray();
-                if (hits.Length == 0) continue;
+                if (hits.Length == 0) return;
                 touched++;
                 foreach (var c in hits) names[c.name] = names.TryGetValue(c.name, out int n) ? n + 1 : 1;
-                if (touched <= 40) log.AppendLine(i + " " + path[i] + ": " + string.Join(", ", hits.Select(c => c.transform.parent != null ? c.transform.parent.name + "/" + c.name : c.name).Distinct().Take(4)));
+                if (touched <= 40) log.AppendLine(road + " " + i + " " + path[i] + ": " + string.Join(", ", hits.Select(c => c.transform.parent != null ? c.transform.parent.name + "/" + c.name : c.name).Distinct().Take(4)));
             }
             // Trees belong to the terrain, which the sweep leaves out: their trunks are measured one by one.
             var data = Terrain.activeTerrain.terrainData;
             var trunks = data.treePrototypes.Select(p => p.prefab != null ? p.prefab.GetComponentInChildren<CapsuleCollider>() : null).ToArray();
-            int grazed = 0, counted = 0;
+            int grazed = 0;
             float least = 99;
             foreach (var tree in data.treeInstances)
             {
                 var foot = Vector3.Scale(tree.position, data.size) + Terrain.activeTerrain.transform.position;
-                if (PathDistance(foot.x, foot.z, out int at) > 6 || at >= last) continue;
+                if (PathDistance(foot.x, foot.z, out int at) > 6 || CastleDistance(foot.x, foot.z) < 0) continue;
                 var trunk = trunks[tree.prototypeIndex];
                 float room = PathDistance(foot.x, foot.z, out _) - (trunk != null ? trunk.radius * tree.widthScale : 0.1f);
                 counted++;
@@ -97,7 +117,7 @@ namespace ProtectTheKing.EditorTools
                 if (grazed <= 15) log.AppendLine("tree " + data.treePrototypes[tree.prototypeIndex].prefab.name + " at " + at + " " + foot + " leaves " + room.ToString("0.00"));
             }
             log.Insert(0, "trees within 6 m: " + counted + ", too near " + grazed + ", least room beside the middle of the road " + least.ToString("0.0") + " m\n");
-            return "cartway: " + last + " points, touched " + touched + "\n" + string.Join(", ", names.OrderByDescending(n => n.Value).Take(25).Select(n => n.Key + " " + n.Value)) + "\n" + log;
+            return "cartway: " + swept + " points, touched " + touched + "\n" + string.Join(", ", names.OrderByDescending(n => n.Value).Take(25).Select(n => n.Key + " " + n.Value)) + "\n" + log;
         }
 
         /// Draws 1080p frames without a pause at 16 places along the route, as a running game does.

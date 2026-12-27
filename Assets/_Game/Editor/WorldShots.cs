@@ -37,6 +37,34 @@ namespace ProtectTheKing.EditorTools
         [BridgeCommand("shots2")]
         public static string MoreShots() => InTheNight(() => Render(Enumerable.Range(0, 24).Select(i => Along(6 + (i + 0.5f) * (Route.Count - 22) / 24f, 0.4f, i % 2 == 0 ? 38 : -38)).ToArray(), Target("side"), true));
 
+        /// Pictures of any places, for checks. Temp/ptk_looks.txt: first line "night" or "bright", then one view in each line: "road n point turn" (as one walks there, from the far end) or "x height z  x height z" (eye and target, over the ground).
+        [BridgeCommand("looks")]
+        public static string Looks()
+        {
+            if (Kit.Ground == null) Kit.Ground = Terrain.activeTerrain;
+            var lines = File.ReadAllLines("Temp/ptk_looks.txt").Where(l => l.Trim() != "").ToArray();
+            float F(string s) => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+            var views = lines.Skip(1).Select(l => l.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries)).Select(p =>
+                p[0] == "road" ? Along(Roads[(int)F(p[1])][Mathf.Clamp((int)F(p[2]), 0, Roads[(int)F(p[1])].Length - 1)], 0.4f, F(p[3])) : Look(F(p[0]), F(p[1]), F(p[2]), F(p[3]), F(p[4]), F(p[5]))).ToArray();
+            if (lines[0].Trim() == "night") return InTheNight(() => Render(views, Target("looks"), true));
+            var sun = RenderSettings.sun;
+            float light = sun.intensity, fog = RenderSettings.fogDensity;
+            Color sky = RenderSettings.ambientSkyColor, side = RenderSettings.ambientEquatorColor, low = RenderSettings.ambientGroundColor;
+            try
+            {
+                sun.intensity = 5;
+                RenderSettings.ambientSkyColor = RenderSettings.ambientEquatorColor = RenderSettings.ambientGroundColor = new Color(0.5f, 0.55f, 0.65f);
+                RenderSettings.fogDensity = 0.0012f;
+                return Render(views, Target("looks"));
+            }
+            finally
+            {
+                sun.intensity = light;
+                RenderSettings.fogDensity = fog;
+                (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (sky, side, low);
+            }
+        }
+
         /// The moods and the lamps change the scene's light, so everything is put back afterwards.
         static string InTheNight(System.Func<string> render)
         {

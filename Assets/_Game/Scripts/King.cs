@@ -6,7 +6,7 @@ namespace ProtectTheKing
 
     /// Walks the royal path by himself. Stops on the commander's word, when he is left alone, or when danger is near; then he keeps behind his shields.
     [RequireComponent(typeof(Walker))]
-    public sealed class King : MonoBehaviour
+    public sealed partial class King : MonoBehaviour
     {
         const float Fear = 18, Calm = 3, Greeting = 12; // metres, seconds, metres
         const float Close = 6.5f, Lurking = 11, Courage = 15; // metres, metres, seconds
@@ -190,6 +190,7 @@ namespace ProtectTheKing
         {
             if (Acting) return;
             if (!HasPath) { Stand(KingState.Waiting, "Waiting"); return; }
+            if (CastleLife.Home && !Rides) { ThinkAtHome(); return; }
             var path = RoyalPath.Instance;
             if (!onPath)
             {
@@ -202,7 +203,7 @@ namespace ProtectTheKing
             if (State == KingState.Arrived) return;
             if (Rides && PathIndex >= cart.LastStop)
             {
-                if (!Game.Homeward) { Driven = false; Stand(KingState.Waiting, "At the village"); return; } // the story goes on from here
+                if (!Game.Homeward) { Driven = false; Stand(KingState.Waiting, "Arrived at " + Campaign.Now.Place); return; } // the story goes on from here
                 GetOut();
             }
             if (!Rides && !Game.Homeward) { Stand(KingState.Waiting, "Among his people"); return; }
@@ -228,13 +229,15 @@ namespace ProtectTheKing
             State = KingState.Walking;
             Vector3 danger = Guard.DangerPlace - Position;
             bool careful = Guard.Alarmed && danger.sqrMagnitude < 3600 && Vector3.Dot(danger, heading) > 0;
-            Doing = Rides ? careful ? "Driving carefully" : Game.Homeward ? "Driving home" : "Driving to the village" : careful ? "Walking carefully" : "Walking to his throne";
+            Doing = Rides ? careful ? "Driving carefully" : Game.Homeward ? "Driving home" : drives ??= "Driving to " + Campaign.Now.Place : careful ? "Walking carefully" : "Walking to his throne";
             // Never the same pace for long: now they stroll, now they step out, and they slow down where the scouts have seen something.
             float mood = careful ? 0.55f : (0.85f + 0.3f * Mathf.PerlinNoise(Time.time * 0.045f, 3.7f) + 0.16f * Mathf.PerlinNoise(Time.time * 0.21f, 8.1f)) * Guard.MarchPace;
             manner = Mathf.MoveTowards(manner, mood, 0.025f);
             walker.Face(Vector3.zero);
             walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Pace.At(Position, heading) * manner * Mathf.Lerp(0.55f, 1, company) * Strung() * Boons.Tread);
         }
+
+        string drives;
 
         /// The carriage goes as the commander drives it, whatever the king thinks of it.
         void GoDriven(RoyalPath path, bool afraid)

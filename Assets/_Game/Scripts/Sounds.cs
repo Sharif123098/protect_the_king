@@ -10,7 +10,7 @@ namespace ProtectTheKing
         WoodHit, Parry, Step, Heartbeat, Breath, Owl, FarCall, Sting, Release,
         ZombieCall, ZombieAttack, ZombieHurt, ZombieDie, BowDraw, BowShot, ArrowHit, GunShot, GunLoad, HorseCall, Hoof, CartRoll, Thunder,
         Crunch, Slash, Gnaw, Snore, Scrape,
-        Bell, Song, Sob, Choir, ChestOpen, TreeFall, HugeStep, Chime, FireUp, ManTalk, ManShout
+        Bell, Song, Sob, Choir, ChestOpen, TreeFall, HugeStep, Chime, FireUp, ManTalk, ManShout, Drum, Bark
     }
 
     /// Plays every sound of the game. Anyone may call it at any time; it costs nothing when nobody could hear it.

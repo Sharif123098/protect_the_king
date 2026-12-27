@@ -318,6 +318,17 @@ namespace ProtectTheKing
             return false;
         }
 
+        /// The roll of a drum close by: crawlers and stalkers shrink back from it once.
+        internal void Startle(Vector3 from)
+        {
+            float now = Time.time;
+            if (Kind != Kind.Crawler && Kind != Kind.Stalker || State != CreatureState.Attacking || raging || IsChampion || now < startledAt || act == Act.Strike) return;
+            startledAt = now + Random.Range(6f, 11f);
+            shyUntil = now + Random.Range(0.6f, 1);
+            goal = Away(from, 7, 40);
+            Cry(wounds, 0.8f);
+        }
+
         /// One of them has fallen: some shrink back, some lose their heads.
         static void Mourn(Creature dead)
         {
