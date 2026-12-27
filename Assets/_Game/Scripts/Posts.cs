@@ -102,7 +102,7 @@ namespace ProtectTheKing
                 float need = CartSide(king) + (rides ? 1.4f : 0.65f), left = Mathf.Min(RoomAt(king, 0, -1), RoomAt(king, 8, -1)), right = Mathf.Min(RoomAt(king, 0, 1), RoomAt(king, 8, 1));
                 int hand = Mathf.Abs(b.x) > 0.3f ? b.x < 0 ? -1 : 1 : left > right ? -1 : 1;
                 if (Room(hand) < need || failed == hand && now < failedAt + 25 && failedAt <= now) hand = -hand;
-                if (Room(hand) < need) { queueUntil = now + 4; spot = Queue(rear, fast); return true; }
+                if (Room(hand) < need) { queueUntil = now + (brisk ? 1.5f : 4); spot = Queue(rear, fast); return true; }
                 passSide = hand;
                 passBest = a.z;
                 passAt = now;
@@ -115,7 +115,7 @@ namespace ProtectTheKing
                 failed = passSide;
                 failedAt = now;
                 passSide = 0;
-                queueUntil = now + 10;
+                queueUntil = now + (brisk ? 2 : 10);
                 spot = Queue(rear, fast);
                 return true;
             }
@@ -123,9 +123,9 @@ namespace ProtectTheKing
             roundUntil = now + 2;
             bool clear = a.x * passSide > half - 0.4f; // first out beside it, then along its wall
             float limit = 99;
-            foreach (var g in All) // one behind the other, not through each other
+            foreach (var g in All) // one behind the other, not through each other; who has turned to something else is no longer in the file
             {
-                if (g == this || g.passSide != passSide || (g.Position - Position).sqrMagnitude > 25) continue;
+                if (g == this || g.passSide != passSide || now > g.passSeen + 0.7f || (g.Position - Position).sqrMagnitude > 25) continue;
                 float his = Cart.Instance.transform.InverseTransformPoint(g.Position).z;
                 if (his > a.z || his == a.z && g.number < number) limit = Mathf.Min(limit, his - 1.3f);
             }

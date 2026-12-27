@@ -164,6 +164,9 @@ namespace ProtectTheKing
             }
             float alpha = Mathf.Clamp01(Mathf.Min((now - shownAt) / 0.12f, (hideAt - now) / 0.45f));
             if (fade.alpha != alpha) fade.alpha = alpha;
+            // Below the cards of a choice and the words under them; on the big screen beside the soldiers' panel.
+            var place = Choice.Open ? new Vector2(0, 34) : new Vector2(Controls.Touch ? 0 : 122, 98);
+            if (text.rectTransform.anchoredPosition != place) text.rectTransform.anchoredPosition = place;
             if (now <= hideAt) return;
             canvas.enabled = false;
             if (!more) enabled = false;

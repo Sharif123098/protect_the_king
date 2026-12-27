@@ -20,6 +20,20 @@ namespace ProtectTheKing
         }
     }
 
+    public sealed partial class Creature
+    {
+        /// It has crept about long enough: now it goes for the king, wherever he is.
+        internal void Press(King king)
+        {
+            if (!Raids || king == null || !king.TryGetComponent<Life>(out var life) || !life.Standing) return;
+            quarry = life;
+            aim = Quarry.King;
+            if (State == CreatureState.Attacking) return;
+            prey = life;
+            Rise();
+        }
+    }
+
     /// How they come: first there are only signs, then they are outside before the gate, and whoever is not killed there finds another way in. And tricks, a leader, and a king who does not always run.
     public sealed partial class CastleLife
     {
@@ -44,6 +58,24 @@ namespace ProtectTheKing
         Creature leader;
         bool bold, sly, heard; // the king draws his sword; they still have to find a way in; the men stood ready
         Vector3 unmasked;
+
+        readonly HashSet<Creature> pressing = new HashSet<Creature>();
+        float pressAt;
+        /// This one is done with creeping about in the fog.
+        internal static bool Presses(Creature one) => Instance != null && Instance.pressing.Contains(one);
+
+        /// Whoever is inside and not stopped goes for the king after a while, and does not forget it again.
+        void Press(float now)
+        {
+            if (now < pressAt || now < raidBegan + 30) return;
+            pressAt = now + 3;
+            foreach (var one in raiders)
+            {
+                if (!one.Raids || CastleGate.Shut && Vector3.Dot(one.Position - CastleGate.Place, CastleGate.Inward) < 4) continue;
+                pressing.Add(one);
+                one.Press(King.Instance);
+            }
+        }
 
         // ---- Signs
 

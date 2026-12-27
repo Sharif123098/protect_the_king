@@ -69,7 +69,7 @@ namespace ProtectTheKing.EditorTools
         static void Tick()
         {
             if (!SessionState.GetBool(Running, false)) return;
-            if (!EditorApplication.isPlaying) { if (steps != null) Finish(); return; }
+            if (!EditorApplication.isPlaying) { if (steps != null) Finish(); else if (waited > 0) { waited = 0; SessionState.SetBool(Running, false); } return; }
             Application.runInBackground = true; // else it stands still while another window is in front
             // Nobody waits longer than this: a play that hangs is ended, so that the next one can begin.
             if (waited == 0) waited = EditorApplication.timeSinceStartup;
@@ -102,6 +102,7 @@ namespace ProtectTheKing.EditorTools
         static void Note(string words) => log.AppendLine((Time.time - began).ToString("0.0", CultureInfo.InvariantCulture) + "  " + words);
 
         static int lastFrame;
+        static float rate = 1, atMost; // a pause of the game sets its speed back to 1: not in a test. Real seconds after which it ends in any case
 
         static void Go()
         {
@@ -110,11 +111,13 @@ namespace ProtectTheKing.EditorTools
             if (!Early && (King.Instance == null || Camera.main == null)) return; // the world is being loaded
             if (Time.timeScale < 0.2f) began -= Mathf.Min(Time.unscaledDeltaTime, 0.1f) - Time.deltaTime; // the plan goes on while the game pauses
             float now = Time.time - began, ms = Time.unscaledDeltaTime * 1000;
+            if (rate != 1 && Time.timeScale == 1) Time.timeScale = rate;
+            if (atMost > 0 && Time.realtimeSinceStartup > atMost) { atMost = 0; Note("time is up"); Finish(); return; }
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
             if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); }
-            if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); }
+            if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); File.WriteAllText("Temp/ptk_play_part.txt", log.ToString()); }
             while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
         }
 
@@ -165,7 +168,8 @@ namespace ProtectTheKing.EditorTools
                 case "sort": var kindOf = with.Split(','); Note("attack: " + Ambushes.Instance.Launch((Ambushes.Sort)Enum.Parse(typeof(Ambushes.Sort), kindOf[0]), float.Parse(kindOf[1], CultureInfo.InvariantCulture))); fightFrom = Time.time; fightOf = with; break;
                 case "heal": for (int i = Guard.Fallen.Count - 1; i >= 0; i--) Guard.Fallen[i].Life.Heal(999); foreach (var life in Life.All) life.Heal(999); break;
                 case "off": case "on": Switch(with, what == "on"); frames = 0; sum = slowest = 0; nextNote = Time.time - began + 4; break;
-                case "speed": Time.timeScale = float.Parse(with, CultureInfo.InvariantCulture); break;
+                case "speed": rate = Time.timeScale = float.Parse(with, CultureInfo.InvariantCulture); break;
+                case "atmost": atMost = Time.realtimeSinceStartup + float.Parse(with, CultureInfo.InvariantCulture); break;
                 case "look": var target = with == "enemy" ? Threat.Nearest(King.Instance.Position, 60, true)?.Position ?? King.Instance.Position : King.Instance.Position; Look(target + Vector3.up); break;
                 case "goto": // as after a defeat: the world is loaded anew and everybody stands at a resting place
                     typeof(Journey).GetProperty("Began").SetValue(null, int.Parse(with));
@@ -379,6 +383,7 @@ namespace ProtectTheKing.EditorTools
             SessionState.SetBool(Running, false);
             SessionState.SetBool(FromStart, false);
             waited = 0;
+            rate = 1; atMost = 0;
             if (locked) { locked = false; EditorApplication.UnlockReloadAssemblies(); }
             steps = null;
             follow = false;

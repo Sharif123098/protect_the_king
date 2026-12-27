@@ -127,8 +127,8 @@ namespace ProtectTheKing
             dark.rectTransform.anchorMin = Vector2.zero;
             dark.rectTransform.anchorMax = Vector2.one;
             choiceFade = dark.gameObject.AddComponent<CanvasGroup>();
-            title = Label("Title", dark.transform, middle, new Vector2(0, 236), new Vector2(1000, 48), 34, Bone, serif);
-            words = Label("Words", dark.transform, middle, new Vector2(0, 174), new Vector2(940, 84), 21, Bone, serif);
+            title = Label("Title", dark.transform, middle, new Vector2(0, 212), new Vector2(1000, 48), 34, Bone, serif);
+            words = Label("Words", dark.transform, middle, new Vector2(0, 154), new Vector2(940, 72), 21, Bone, serif);
             for (int i = 0; i < 3; i++)
             {
                 edges[i] = Box("Card " + i, dark.transform, middle, Vector2.zero, new Vector2(300, 232), new Color(Gold.r, Gold.g, Gold.b, 0.55f));

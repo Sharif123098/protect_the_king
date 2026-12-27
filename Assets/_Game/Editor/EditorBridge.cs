@@ -37,8 +37,7 @@ namespace ProtectTheKing.EditorTools
             {
                 File.WriteAllText("Temp/ptk_stopped.txt", "test " + SessionState.GetBool("ptk_play_running", false) + ", playing " + EditorApplication.isPlaying + ", paused " + EditorApplication.isPaused);
                 File.Delete("Temp/ptk_stop.txt");
-                SessionState.SetBool("ptk_play_running", false);
-                EditorApplication.isPlaying = false;
+                EditorApplication.isPlaying = false; // the test sees it, writes its log and lets the scripts be loaded again
                 return;
             }
             if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode || !File.Exists(CommandFile)) return;

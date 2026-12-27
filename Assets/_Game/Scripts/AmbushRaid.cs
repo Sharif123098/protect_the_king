@@ -35,7 +35,7 @@ namespace ProtectTheKing
         /// Before the gate it beats on the wood; inside it runs towards the king, until somebody is near enough to be hunted. True when that is all it does now.
         bool Raiding(King king, float now)
         {
-            if (walker == null || State != CreatureState.Attacking || Kind == Kind.Stalker && !CastleLife.Loud) return false;
+            if (walker == null || State != CreatureState.Attacking || Kind == Kind.Stalker && !CastleLife.Loud && !CastleLife.Presses(this)) return false;
             if (knocksAt > 0 && now >= knocksAt) { knocksAt = 0; CastleGate.Strike(Kind == Kind.Zombie ? 7 : Kind == Kind.Stalker ? 11 : 5, Position); }
             Vector3 inward = CastleGate.Inward;
             bool outside = CastleGate.Shut && Vector3.Dot(Position - CastleGate.Place, inward) < 0;

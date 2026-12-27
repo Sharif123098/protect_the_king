@@ -109,6 +109,7 @@ namespace ProtectTheKing
             raidBegan = now;
             raidBand = new Band { sprung = true, patience = Random.Range(8f, 20f), later = Random.Range(5f, 12f), runners = Random.Range(0, 0.1f + 0.4f * Hard) };
             raiders.Clear();
+            pressing.Clear();
             came = shouts = 0;
             brokeIn = foolish = false;
             waves = which == RaidSort.Siege ? 2 + Campaign.Done / 3 : 0;
@@ -214,6 +215,7 @@ namespace ProtectTheKing
             if (left > 0 || sneakAt > 0 && digUntil > 0) idleSince = now;
             Tricks(now);
             Sneak(now);
+            Press(now);
             if (sort == RaidSort.Nothing) { if (now > raidBegan + 22) { foolish = true; EndRaid(true); } return; }
 
             if (loud && CastleGate.Broken && !brokeIn)
