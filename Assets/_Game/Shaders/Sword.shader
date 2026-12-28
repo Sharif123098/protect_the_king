@@ -97,5 +97,46 @@ Shader "ProtectTheKing/Sword"
             }
             ENDHLSL
         }
+
+        // For the pictures in the shop. They are drawn outside of any camera, where a phone knows no lights: so it brings its own.
+        Pass
+        {
+            Name "Picture"
+            Tags { "LightMode" = "Picture" }
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma target 3.5
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                float _Trace;
+                float _Softest;
+            CBUFFER_END
+
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float2 uv : TEXCOORD1; };
+
+            Varyings Vert(Attributes input)
+            {
+                Varyings o;
+                o.positionCS = TransformWorldToHClip(TransformObjectToWorld(input.positionOS.xyz));
+                o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                o.uv = input.uv;
+                return o;
+            }
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                float3 n = normalize(input.normalWS), colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
+                n.z = -abs(n.z); // towards the one who looks
+                float lit = saturate(dot(n, normalize(float3(-0.45, 0.75, -0.5)))), glint = pow(saturate(dot(n, normalize(float3(-0.25, 0.45, -0.86)))), 24);
+                return half4(colour * (0.55 + 0.75 * lit) + glint * 0.16, 1);
+            }
+            ENDHLSL
+        }
     }
 }

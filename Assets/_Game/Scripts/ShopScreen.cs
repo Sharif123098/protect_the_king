@@ -218,7 +218,7 @@ namespace ProtectTheKing
             if (models == null) return;
             if (pictures == null) pictures = new RenderTexture(CellWide * Across, CellHigh * Down, 16, RenderTextureFormat.ARGB32) { name = "Shop Pictures", antiAliasing = 4 };
             pictures.Create();
-            if (paint == null) { paint = new Material(models.hand); paint.SetFloat("_Trace", 0.95f); }
+            if (paint == null) paint = new Material(models.hand);
             var draw = new CommandBuffer { name = "Shop Pictures" };
             draw.SetRenderTarget(pictures);
             draw.ClearRenderTarget(true, true, Color.clear);
@@ -234,7 +234,7 @@ namespace ProtectTheKing
                 float wide = Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), high = Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), half = Mathf.Max(high, wide * CellHigh / CellWide) * 1.08f;
                 draw.SetViewport(new Rect(cell % Across * CellWide, cell / Across * CellHigh, CellWide, CellHigh));
                 draw.SetViewProjectionMatrices(Matrix4x4.Scale(new Vector3(1, 1, -1)) * Matrix4x4.Translate(new Vector3(0, 0, 5)), Matrix4x4.Ortho(-half * 2, half * 2, -half, half, 0.1f, 10));
-                draw.DrawMesh(mesh, Matrix4x4.Rotate(turn) * Matrix4x4.Translate(-mesh.bounds.center), paint, 0, 0);
+                draw.DrawMesh(mesh, Matrix4x4.Rotate(turn) * Matrix4x4.Translate(-mesh.bounds.center), paint, 0, 1);
             }
         }
     }
