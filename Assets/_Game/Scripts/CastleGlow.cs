@@ -17,7 +17,7 @@ namespace ProtectTheKing
         /// Up there the mist on the land shimmers.
         internal static Color Haze => new Color(0.07f, 0.1f, 0.165f, 0) * High;
 
-        static readonly Color above = new Color(0.29f, 0.295f, 0.35f), beside = new Color(0.36f, 0.33f, 0.31f), below = new Color(0.2f, 0.185f, 0.165f);
+        static readonly Color above = new Color(0.62f, 0.61f, 0.7f), beside = new Color(0.36f, 0.33f, 0.31f), below = new Color(0.2f, 0.185f, 0.165f);
 
         /// The light has to be painted anew.
         internal static bool Changed => Mathf.Abs(High - paintedHigh) > 0.03f || Mathf.Abs(Now - painted) > 0.012f || Now != painted && (Now == 0 || Now == 1);
