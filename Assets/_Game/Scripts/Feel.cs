@@ -6,11 +6,12 @@ namespace ProtectTheKing
     public static class Feel
     {
         const float Held = 0.0573f; // the speed of time while it holds its breath; nobody else uses this number
-        static float trauma, stopUntil, seen, before = 1;
+        const float Slowed = 0.2973f; // and while it goes slowly
+        static float trauma, stopUntil, slowUntil, seen, before = 1;
         static Keeper keeper;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void NewGame() { trauma = stopUntil = seen = 0; before = 1; keeper = null; }
+        static void NewGame() { trauma = stopUntil = slowUntil = seen = 0; before = 1; keeper = null; }
 
         /// 0 to 1: a light touch to a heavy blow.
         public static void Shake(float strength) => trauma = Mathf.Min(1, Fade() + strength);
@@ -26,11 +27,28 @@ namespace ProtectTheKing
             Time.timeScale = Held;
         }
 
+        /// Time goes slowly for a moment: the end of a fight.
+        public static void Slow(float seconds)
+        {
+            float now = Time.timeScale;
+            if (now < 0.9f && now != Held || slowUntil > Time.unscaledTime) return;
+            if (keeper == null) { keeper = new GameObject("Held Breath").AddComponent<Keeper>(); }
+            slowUntil = Time.unscaledTime + seconds;
+            if (now == Held) return;
+            before = now;
+            Time.timeScale = Slowed;
+        }
+
         /// Lets time go on. Whoever has changed it meanwhile keeps his way, and if he brings the held breath back later, it is let go again.
         sealed class Keeper : MonoBehaviour
         {
-            void Update() { if (Time.timeScale == Held && Time.unscaledTime >= stopUntil) Time.timeScale = before; }
-            void OnDisable() { if (Time.timeScale == Held) Time.timeScale = before; }
+            void Update()
+            {
+                float now = Time.timeScale, real = Time.unscaledTime;
+                if (now == Held && real >= stopUntil) Time.timeScale = real < slowUntil ? Slowed : before;
+                else if (now == Slowed && real >= slowUntil) Time.timeScale = before;
+            }
+            void OnDisable() { if (Time.timeScale == Held || Time.timeScale == Slowed) Time.timeScale = before; }
         }
 
         static float Fade() { float now = Time.unscaledTime; trauma = Mathf.Max(0, trauma - Mathf.Max(0, now - seen) * 1.6f); seen = now; return trauma; }

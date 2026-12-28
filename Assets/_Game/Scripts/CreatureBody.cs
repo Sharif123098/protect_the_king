@@ -229,6 +229,21 @@ namespace ProtectTheKing
             settled = false;
         }
 
+        /// Leaves a cut or a hole where the blow has gone in. along: which way the blade went.
+        public void Gash(Vector3 place, Vector3 way, Vector3 along, bool hole, float size)
+        {
+            if (gone || kind == Kind.Wraith || Carrier != null) return;
+            int bone = -1;
+            float least = float.MaxValue;
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (!Rig.Target(i, out _, out var middle)) continue;
+                float d = (bones[i].TransformPoint(middle) - place).sqrMagnitude;
+                if (d < least) { least = d; bone = i; }
+            }
+            Gashes.Open(this, near, bones, bone, place, way, along, hole, kind == Kind.Rootfiend, size * (kind == Kind.Rootfiend ? 2 : 1));
+        }
+
         /// Part of it is struck off, as dry wood breaks. False when that kind does not come apart.
         public bool Lose(BodyPart part, out Vector3 place)
         {
@@ -325,6 +340,7 @@ namespace ProtectTheKing
             maimed = beyond = Under = false;
             Carrier = null;
             Dress(Costume.None);
+            Gashes.Heal(this);
             Rig.reel.Forget();
             Rig.buried = Rig.Crippled = false;
             Duck = Rig.duck = drawn = flare = 0;
@@ -442,6 +458,7 @@ namespace ProtectTheKing
             gone = away;
             skin.forceRenderingOff = gone || beyond;
             foreach (var one in eyes) one.forceRenderingOff = gone || beyond;
+            Gashes.Hide(this, gone || beyond);
         }
 
         void Detail(float away)

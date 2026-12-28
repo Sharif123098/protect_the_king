@@ -39,6 +39,7 @@ namespace ProtectTheKing
             new Kind("Knight", Sort.Meeting, true, 0.05f, 1.1f, () => new WoundedKnight()),
             new Kind("Trader", Sort.Meeting, true, 0.08f, 1, () => new Trader()),
             new Kind("Ghost", Sort.Meeting, true, 0.1f, 1.1f, () => new GhostGuide()),
+            new Kind("Company", Sort.Meeting, false, 0, 1.9f, () => new Company()),
             new Kind("Crone", Sort.Meeting, false, 0.04f, 1, () => new Crone()),
             new Kind("Hunt", Sort.Big, false, 0.07f, 1.2f, () => new Hunt()),
             new Kind("Champion", Sort.Big, false, 0.2f, 1.1f, () => new Champion()),
@@ -173,6 +174,8 @@ namespace ProtectTheKing
                 meeting = Random.value < (meeting ? 0.22f : 0.62f);
                 mark += Mathf.RoundToInt(Mathf.Lerp(32, 92, Random.value * Random.value * 0.6f + Random.value * 0.4f) * room);
             }
+            // Where people live, somebody always sits at a fire.
+            if (!Game.Homeward && count > 200) plan.Add(new Slot { at = count - 30, kind = System.Array.Find(kinds, k => k.name == "Company") });
             plan.Sort((a, b) => a.at.CompareTo(b.at));
             // The pieces of the seal that are still missing lie in different parts of what is left of the way.
             int missing = Mathf.Max(0, (Game.Homeward ? Saga.AllPieces : Saga.AllPieces - 1) - Saga.Pieces); // the last piece waits on the way home
@@ -245,6 +248,7 @@ namespace ProtectTheKing
                 case "Trader": return " a man without a face sells good arrows.";
                 case "Ghost": return " a light wants to be followed. If it hums, go. If it whispers, do not.";
                 case "Crone": return " an old woman knows two ways. Listen to her.";
+                case "Company": return " good people sit at a fire. Eat with them, if they are still there.";
                 case "Hunt": return " something walks round you before it comes. Count its steps.";
                 case "Champion": return " one waits that has a name. Strike where it glows.";
                 case "Storm": return " I saw them in the lightning. Only in the lightning.";

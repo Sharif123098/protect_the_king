@@ -602,7 +602,7 @@ namespace ProtectTheKing
         /// A sign meant for the commander.
         void Show(Gesture what) { if (figure == null) return; figure.Play(what); Counted(ref Signs); }
 
-        void Sign(Gesture what, float after) { gesture = what; gestureAt = Time.time + after; }
+        internal void Sign(Gesture what, float after) { gesture = what; gestureAt = Time.time + after; }
 
         /// Every beat: looks and signs that were due.
         void React()

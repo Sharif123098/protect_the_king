@@ -162,6 +162,11 @@ namespace ProtectTheKing.EditorTools
                 case "film": Note("film finished: " + TestFilm.Finish(with != "early")); break;
                 case "shop": if (with == "close") ShopScreen.Now?.Close(); else if (ShopScreen.Now != null) ShopScreen.Now.Turn(int.Parse(with)); else ShopScreen.Open(null); break;
                 case "strike": for (int i = 0; i < int.Parse(with); i++) King.Instance.GetComponent<Life>().TakeHit(60, King.Instance.Position + new Vector3(UnityEngine.Random.Range(-3f, 3f), 0, UnityEngine.Random.Range(-3f, 3f))); break; // at the king, wherever he sits
+                case "sting": var eyeNow = Camera.main.transform; eyeNow.GetComponentInParent<Life>().TakeHit(float.Parse(with, CultureInfo.InvariantCulture), eyeNow.position + eyeNow.forward * 1.2f + eyeNow.right * UnityEngine.Random.Range(-1.5f, 1.5f)); break; // the commander is struck
+                case "slash": // slash 30: the commander's blade meets the nearest creature, wherever it is
+                    var sore = Threat.Nearest(Camera.main.transform.position, 60, true);
+                    if (sore != null) { Vector3 to = Walker.Flat(sore.Position - Camera.main.transform.position).normalized; sore.TakeHit(float.Parse(with, CultureInfo.InvariantCulture), sore.Position + Vector3.up * UnityEngine.Random.Range(0.7f, 1.5f) - to * 0.3f, (to + Vector3.Cross(Vector3.up, to) * UnityEngine.Random.Range(-1.5f, 1.5f)).normalized, Weapon.Sword, true); }
+                    break;
                 case "win": Journey.Instance.Win(); break;
                 case "grass": // grass metres,density
                     var lawn = Terrain.activeTerrain; var how = with.Split(',');
@@ -345,6 +350,12 @@ namespace ProtectTheKing.EditorTools
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
             else if (from.StartsWith("gate,")) { GateLife.Instance.View(from, main.transform); foreach (var t in hand) t.gameObject.SetActive(false); } // gate,x,height,z,yaw,pitch as seen from the gatehouse
+            else if (from.StartsWith("wound")) // close to the nearest creature, from where the commander stands
+            {
+                var foe = Threat.Nearest(at, 60, true);
+                if (foe != null) { Vector3 mid = foe.Position + Vector3.up * 1.05f, off = (at - mid); off.y = 0.25f; main.transform.position = mid + off.normalized * 2.1f; main.transform.LookAt(mid); }
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
             else if (from.StartsWith("does,")) // does,Load or does,Load,2: whoever does this work, from his side; the number only names the picture
             {
                 var wanted = (Labour)Enum.Parse(typeof(Labour), from.Split(',')[1]);

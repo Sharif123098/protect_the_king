@@ -46,6 +46,7 @@ namespace ProtectTheKing
             bool counter = Time.time < openUntil || Exposed, point = hit.weapon == Weapon.Gun && hit.mine && Ambushes.Eye != null && (Ambushes.Eye.position - Position).sqrMagnitude < 30;
             body.Give(part, hitPlace, hit.way, hard * sways[(int)Kind], hit.weapon, share > 0.13f);
             if (hit.mine || Random.value < 0.4f) Bursts.At(hitPlace, hit.way, Matter, hit.mine ? 0.6f + hard * 0.5f : 0.4f);
+            Scar(hard);
             Shout(false);
             if (!hit.mine)
             {
@@ -76,6 +77,17 @@ namespace ProtectTheKing
             if (Kind == Kind.Stalker || Kind == Kind.Rootfiend) chance = share > 0.24f ? 0.5f : share > 0.16f ? 0.12f : 0;
             if (counter && share > 0.1f) chance += 0.3f;
             if (Random.value < chance) Knock();
+        }
+
+        /// What is left to see of the blow, on its skin and on the ground.
+        void Scar(float hard)
+        {
+            if (hit.weapon != Weapon.Bow)
+            {
+                Vector3 along = hit.mine && hit.weapon == Weapon.Sword ? Vector3.ProjectOnPlane(hit.way, Ambushes.Eye != null ? Ambushes.Eye.forward : transform.forward) : Random.onUnitSphere;
+                body.Gash(hitPlace, hit.mine && Ambushes.Eye != null ? Ambushes.Eye.forward : hit.way, along, hit.weapon == Weapon.Gun, 0.7f + 0.4f * hard);
+            }
+            if (Matter == Bursts.Matter.Flesh && stage == Stage.None && Random.value < (hit.mine ? 0.85f : 0.35f)) Gashes.Drip(hitPlace, hit.way, Random.Range(0.06f, 0.13f) * (0.7f + 0.6f * hard));
         }
 
         /// The dead lose an arm and come on all the same; with a broken leg they crawl.
@@ -127,7 +139,9 @@ namespace ProtectTheKing
             Vector3 going = walker != null ? walker.Velocity : Vector3.zero;
             body.Give(part, hitPlace, hit.way, hard * sways[(int)Kind], hit.weapon, false);
             Bursts.At(hitPlace, hit.way, Matter, 0.7f + hard * 0.7f);
+            Scar(hard);
             Shout(true);
+            if (hit.mine && home != null && Threat.Nearest(Position, 30, true) == null) Feel.Slow(0.55f); // the last one: one sees it fall
             if (Kind != Kind.Rootfiend && Kind != Kind.Wraith) slide = Vector3.ClampMagnitude(going * 0.7f + Walker.Flat(hit.way) * (hard * (hit.weapon == Weapon.Gun ? 2.6f : 1.3f)), 6);
             // Struck on one side it goes down spinning.
             if (part == BodyPart.ArmL || part == BodyPart.ArmR || Random.value < 0.15f) spun = (part == BodyPart.ArmL ? -1 : part == BodyPart.ArmR ? 1 : Random.value < 0.5f ? -1 : 1) * Mathf.Sign(Vector3.Dot(hit.way, -transform.forward) + 0.2f) * Random.Range(220f, 420f) * Mathf.Min(hard, 1.5f);

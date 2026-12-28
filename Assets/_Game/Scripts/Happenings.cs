@@ -65,7 +65,7 @@ namespace ProtectTheKing
             Figure.Meshes[pack.name] = pack;
         }
 
-        static Mesh Down(Mesh mesh, float by)
+        internal static Mesh Down(Mesh mesh, float by)
         {
             var spots = mesh.vertices;
             for (int i = 0; i < spots.Length; i++) spots[i].y -= by;

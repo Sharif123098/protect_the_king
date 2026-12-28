@@ -726,7 +726,7 @@ namespace ProtectTheKing
             if (!dart && duty != Duty.Axeman && Random.value < 0.34f) nextBlow = Time.time + Random.Range(0.32f, 0.5f); // and at once the next one
             Sounds.Play(Noise.FleshHit, opponent.Position + Vector3.up, 0.6f);
             if (duty == Duty.Halberd) Thrust(swift);
-            opponent.TakeHit(damage * Skill * Edge(opponent) * (swift && duty == Duty.Halberd ? 1.5f : 1), Position);
+            opponent.TakeHit(damage * Skill * Shared(opponent) * Edge(opponent) * (swift && duty == Duty.Halberd ? 1.5f : 1), Position);
             if (dart) { EndDart(); return; }
             if (duty != Duty.Axeman) return;
             // The long axe also catches those beside him.
@@ -825,6 +825,9 @@ namespace ProtectTheKing
             if (opponent == null) walker.Face(-away);
             Sounds.Play(Noise.ManHurt, Position + Vector3.up * 1.5f, 0.8f);
         }
+
+        /// Where three or more hack at one they are in each other's way.
+        static float Shared(Threat foe) { int on = 0; foreach (var g in All) if (g.opponent == foe) on++; return on > 2 ? 0.8f : 1; }
 
         float lastTumble = -99;
 

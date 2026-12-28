@@ -271,6 +271,9 @@ namespace ProtectTheKing
         /// Jolts the view: degrees down, right and tilt. PlayerMovement turns the eye anew every frame, so this never adds up.
         public void Kick(Vector3 degrees) => kickSpeed += degrees * 22;
 
+        /// Jolts the arms and what they hold, as a blow does that gets through.
+        public void Jar(Vector3 degrees) => swaySpeed += degrees * 26;
+
         /// Keeps the arms raised for a while.
         public void Wake() => awakeUntil = Time.time + 8;
 

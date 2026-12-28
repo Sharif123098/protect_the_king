@@ -336,7 +336,9 @@ namespace ProtectTheKing
 
         void OnHurt(Life who, float hurt, Vector3 from)
         {
-            if (who != life || !who.Standing || Time.time < winceAt) return;
+            if (who != life || !who.Standing) return;
+            if (figure != null) figure.Jolt(Walker.Flat(Position - from), Mathf.Clamp(hurt / 16, 0.4f, 1.4f));
+            if (Time.time < winceAt) return;
             winceAt = Time.time + 0.9f;
             nextThink = 0;
             if (figure != null) figure.Play(Gesture.Hit);
