@@ -156,6 +156,7 @@ namespace ProtectTheKing.EditorTools
                 case "wear": Purse.Wear(Goods.Find(with)); break;
                 case "purse": Note("coins " + Purse.Coins + ", potions " + Purse.Potions + ", left behind " + Purse.LostMen + ", breaks shown " + Films.Breaks + ", cabin " + (cart != null ? cart.Whole.ToString("0.00") : "none") + ", king " + King.Instance?.GetComponent<Life>().Share.ToString("0.00") + ", fallen " + Guard.Fallen.Count); break;
                 case "flames": foreach (var l in CarriedLight.All) Note(l.TellFlame()); break;
+                case "lives": foreach (var g in UnityEngine.Object.FindObjectsByType<Guard>(FindObjectsSortMode.None)) Note("life of " + g.name + " " + g.GetComponent<Life>().Share.ToString("0.00")); break;
                 case "strengths": Note(Guard.TellStrengths()); break;
                 case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
                 case "film": Note("film finished: " + TestFilm.Finish(with != "early")); break;

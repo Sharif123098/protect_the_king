@@ -370,7 +370,7 @@ namespace ProtectTheKing
                 case 0: Kerchief(Ink.Bone, false); break;
                 case 1: s.Bones = Falling; s.At(Vector3.zero); s.On(Bone.Head); s.Ball(V(0, 1.7f, -0.13f), V(0.05f, 0.048f, 0.045f), hair, -90, 8, 5); break;
                 case 2: for (int side = -1; side <= 1; side += 2) Plait(hair, V(side * 0.075f, 1.6f, 0), V(side * 0.115f, 1.2f, 0.135f), V(side * 0.03f, 0, 0.055f), 0.025f, Falling, Ink.DeepRed); break;
-                case 3: Kerchief(Ink.Crimson, false); Shawl(Ink.Sack, 1.28f); break;
+                case 3: Kerchief(Ink.Crimson, false); s.AtFeet(); Shawl(Ink.Sack, 1.28f); break;
                 case 4: Plait(hair, V(0, 1.6f, -0.11f), V(0.03f, 1.12f, -0.2f), V(0, 0, -0.06f), 0.034f, Falling, Ink.Cloth); s.AtFeet(); Shawl(Ink.Mail, 1.19f, 0.288f); break;
                 default: Kerchief(Ink.Umber, true); s.AtFeet(); Shawl(Ink.Umber, 1.16f, 0.29f); break;
             }

@@ -1,7 +1,7 @@
 namespace ProtectTheKing
 {
     /// Long sounds that run round and round.
-    public enum Bed { Wind, Crickets, Drone, Strings, Drums }
+    public enum Bed { Wind, Crickets, Drone, Strings, Drums, Reel, Air }
 
     /// What every sound of the game is made of.
     public sealed partial class SoundForge
@@ -17,6 +17,7 @@ namespace ProtectTheKing
                 case Noise.Horn: case Noise.Won: case Noise.Lost: case Noise.Heartbeat: case Noise.Release: return 1;
                 case Noise.LightsDie: case Noise.Owl: case Noise.Breath: case Noise.HelpUp: case Noise.RootfiendDie: case Noise.StalkerDie: case Noise.WraithDie: case Noise.Parry: case Noise.BowDraw: case Noise.GunLoad: return 2;
                 case Noise.Step: case Noise.FleshHit: case Noise.SteelHit: case Noise.Swing: case Noise.CrawlerCall: case Noise.CrawlerAttack: case Noise.ZombieCall: case Noise.HorseCall: case Noise.Hoof: return 4;
+                case Noise.Laugh: return 5;
                 default: return 3;
             }
         }
@@ -42,6 +43,8 @@ namespace ProtectTheKing
                 case Bed.Crickets: Crickets(); break;
                 case Bed.Drone: Drone(); break;
                 case Bed.Strings: Strings(); break;
+                case Bed.Reel: Reel(); break;
+                case Bed.Air: EveningAir(); break;
                 default: Drums(); break;
             }
         }
@@ -50,7 +53,7 @@ namespace ProtectTheKing
         public void Make(Noise noise, int version)
         {
             Begin(RateOf(noise), (uint)((int)noise * 31 + version * 7 + 1));
-            float v = pitches[version] * Dice(0.97f, 1.03f);
+            float v = pitches[version % pitches.Length] * Dice(0.97f, 1.03f);
             switch (noise)
             {
                 case Noise.CrawlerCall: CrawlerCall(v); break;

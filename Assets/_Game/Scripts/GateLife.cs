@@ -74,7 +74,7 @@ namespace ProtectTheKing
             if (!home) return;
             Shine();
             if (now >= ticksAt) { ticksAt = now + 0.2f; Tick(now); }
-            if (keeper != null && keeper.Borrowed && CastleGate.Moving && keeper.isActiveAndEnabled && atWinch) Turn(keeper.Figure);
+            if (keeper != null && keeper.Borrowed && CastleGate.Winds && keeper.isActiveAndEnabled && atWinch) Turn(keeper.Figure);
             if (Journey.Over || Story.Plays || Choice.Open || Tower.Busy) return;
             Offers(now);
         }
@@ -113,7 +113,7 @@ namespace ProtectTheKing
             // The one at the winch does his work whoever has asked for it.
             if (keeper != null && keeper.isActiveAndEnabled && !keeper.Down && talks != (IAnswers)keeper)
             {
-                if (CastleGate.Moving && !CastleGate.Broken) keepUntil = now + 1.4f;
+                if (CastleGate.Winds) keepUntil = now + 1.4f;
                 bool works = now < keepUntil && !keeper.Fights;
                 keeper.Borrowed = works;
                 atWinch = false;
@@ -121,7 +121,7 @@ namespace ProtectTheKing
                 {
                     Vector3 stand = winchStand.TransformPoint(-0.62f, 0, HisEnd);
                     if (Walker.Flat(stand - keeper.Position).sqrMagnitude > 0.12f) { keeper.Figure.Rest(); keeper.Walker.Face(Vector3.zero); keeper.Walker.GoTo(stand, 2.4f, 0.12f); }
-                    if (Walker.Flat(stand - keeper.Position).sqrMagnitude < 0.35f) { keeper.Walker.Stop(); keeper.Walker.Face(winchStand.right); atWinch = CastleGate.Moving; if (!atWinch) keeper.Figure.Rest(); }
+                    if (Walker.Flat(stand - keeper.Position).sqrMagnitude < 0.35f) { keeper.Walker.Stop(); keeper.Walker.Face(winchStand.right); atWinch = CastleGate.Winds; if (!atWinch) keeper.Figure.Rest(); }
                 }
             }
             if (CastleGate.Waits && now > saidOpen) { saidOpen = now + 7; Speech.Say(keeper != null ? keeper.Title : "Gate guard", CastleGate.Place + CastleGate.Inward * 3 + Vector3.up * 1.6f, "Step out from under the iron, Captain!", 0.85f); }
@@ -180,6 +180,63 @@ namespace ProtectTheKing
             return true;
         }
 
+        // ---- The wings
+
+        float pushUntil, refusedAt;
+        int pushed = -1;
+
+        /// Beside a wing one moves that wing, before the middle both.
+        bool OffersLeaf(Vector3 feet, float now)
+        {
+            if (pushed >= 0 && now < pushUntil) Lean(pushed == 2 ? 0 : pushed);
+            else pushed = -1;
+            if (CastleGate.Broken || CastleLife.Raided && CastleGate.Shut || comes == Comes.Enters || !Level(feet)) return false;
+            Vector3 middle = CastleGate.Place + CastleGate.Inward * 0.8f;
+            float side = Side(feet) - 0.8f, aside = Aside(feet);
+            if (Mathf.Abs(side) > 4.2f || Mathf.Abs(aside) > 4) return false;
+            int which = -1;
+            bool left = CastleGate.LeafOpen(0), right = CastleGate.LeafOpen(1);
+            if (left == right && Mathf.Abs(aside) < 0.6f && Mathf.Abs(side) > 1.1f && Mathf.Abs(side) < 3.6f && Vector3.Dot(player.forward, Walker.Flat(middle - feet).normalized) > 0.94f) which = 2;
+            else
+            {
+                float best = 0.8f;
+                for (int i = 0; i < 2; i++)
+                {
+                    Vector3 to = Walker.Flat(CastleGate.LeafPlace(i) - feet);
+                    float dot = to.magnitude < 0.3f ? 0 : Vector3.Dot(player.forward, to.normalized);
+                    if (to.sqrMagnitude < 2.7f * 2.7f && dot > best) { best = dot; which = i; }
+                }
+            }
+            if (which < 0) return false;
+            if (which == 2 ? CastleGate.Moving : CastleGate.LeafMoves(which)) return false;
+            bool open = which == 2 ? left : CastleGate.LeafOpen(which);
+            // Left and right as he sees them who stands there.
+            bool toLeft = which != 2 && Vector3.Dot(CastleGate.LeafPlace(which) - CastleGate.LeafPlace(1 - which), player.right) < 0;
+            string what = which == 2 ? open ? "shut both wings of the gate" : "open both wings of the gate" : toLeft ? open ? "shut the left wing" : "open the left wing" : open ? "shut the right wing" : "open the right wing";
+            if (!Prompts.Offer(Words(Act.Use, what), -1, 1.5f) || !Controls.Down(Act.Use)) return true;
+            string who = keeper != null ? keeper.Title : "Gate guard";
+            Vector3 at = CastleGate.Place + CastleGate.Inward * 3 + Vector3.up * 1.6f;
+            if (!open && Gatehouse.Danger && side > 0)
+            {
+                if (now > refusedAt) { refusedAt = now + 4; Speech.Say(who, at, "Now? With those out there? Not by my hand, Captain!", 0.85f); }
+                return true;
+            }
+            bool iron = CastleGate.Shut;
+            pushed = which;
+            pushUntil = now + 1.5f;
+            if (which == 2) { Gatehouse.SetLeaf(0, !open); Gatehouse.SetLeaf(1, !open); } else Gatehouse.SetLeaf(which, !open);
+            if (iron) Speech.Say(who, at, which == 2 ? "Up with the iron! Aye, Captain!" : "Only the one? Wait, first the iron!", 0.7f);
+            return true;
+        }
+
+        /// The hands on the wood, as long as it is within reach.
+        void Lean(int which)
+        {
+            Vector3 at = CastleGate.LeafPlace(which), to = Walker.Flat(at - player.position);
+            if (to.sqrMagnitude > 1.9f * 1.9f || Vector3.Dot(player.forward, to.normalized) < 0.6f) return;
+            WorkHands.Show(Labour.Push, at - to.normalized * 0.12f, 0.8f);
+        }
+
         /// One word and the others do it.
         void OffersCall(Vector3 feet)
         {
@@ -222,7 +279,7 @@ namespace ProtectTheKing
         {
             Vector3 feet = player.position;
             if (!Campaign.AtCastle) return;
-            if (OffersGuest(feet) || OffersWinch(feet) || Stands(now)) return;
+            if (OffersGuest(feet) || OffersWinch(feet) || OffersLeaf(feet, now) || Stands(now)) return;
             if (near != null && !CastleLife.Raided && !Campaign.Asking && talks == null)
             {
                 if (Prompts.Offer(Words(Act.Use, "talk to " + near.Title), -1, 0.4f) && Controls.Down(Act.Use)) Talk(near, now);
@@ -246,6 +303,7 @@ namespace ProtectTheKing
                 attendUntil = now + 7;
                 return;
             }
+            if (who is TowerMan up && up.Round && Random.value < 0.6f) { who.Figure.Play(Gesture.Point); Speech.Say(who.Title, mouth, RoundWatch.Report(), 0.75f); return; }
             string again = GateParley.Again(who.Title);
             if (again != null) { who.Figure.Play(Gesture.Talk); Speech.Say(who.Title, mouth, again, 0.75f); attendUntil = now + 6; return; }
             var one = GateParley.Next(who.Haunt);

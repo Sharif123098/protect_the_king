@@ -13,7 +13,7 @@ namespace ProtectTheKing.EditorTools
 {
     /// What is alive at the outer gate: portcullis and winch, the wooden watch on its roof with stairs, the guards before it and on it, and the strangers who knock.
     /// Everything hangs below "Escort", so the world itself stays as it is. EscortBuilder fills it; "gatehouse" does only this part anew in the scene that is there.
-    static class GateBuilder
+    static partial class GateBuilder
     {
         const string RootName = "Gatehouse Life", ScenePath = "Assets/_Game/Scenes/World.unity", Looks = "Assets/_Game/Characters/Figures";
         const float Floor = 20.6f, Rise = 5.15f, Left = 4.1f, Right = 9.9f, LaneA = 8.35f, LaneB = 9.35f, Axle = 0.95f, Lifted = 4.2f;
@@ -212,6 +212,8 @@ namespace ProtectTheKing.EditorTools
             var lantern = Lamp("Stranger's Lantern", folk, Vector3.zero, 9, 3);
             lantern.color = new Color(1, 0.6f, 0.28f);
             root.gameObject.AddComponent<GateLife>().Assign(keeper, stand, Axle, strangers, lantern, road.ToArray());
+            RoundTowers(tower);
+            Feast(escort);
             return "gatehouse: " + told + ", road outside " + road.Count + " points";
         }
 
@@ -319,7 +321,8 @@ namespace ProtectTheKing.EditorTools
             }
             // The walkway over the roof, and the platform.
             Wall(on, V(3.62f, Floor - 0.1f, 1.7f), V(1.2f, 0.2f, 12.4f));
-            Wall(on, V(3.0f, Floor + 0.6f, 1.7f), V(0.08f, 1.2f, 12.3f));
+            Wall(on, V(3.0f, Floor + 0.6f, -0.25f), V(0.08f, 1.2f, 8.4f)); // between them goes the bridge to the round tower
+            Wall(on, V(3.0f, Floor + 0.6f, 6.55f), V(0.08f, 1.2f, 2.6f));
             Wall(on, V(4.24f, Floor + 0.6f, 1.7f), V(0.08f, 1.2f, 12.3f));
             Wall(on, V(0.4f, Floor - 0.1f, -7), V(9.6f, 0.2f, 5.24f));
             Wall(on, V(0.4f, Floor + 0.55f, -9.62f), V(9.7f, 1.1f, 0.12f));
@@ -484,7 +487,9 @@ namespace ProtectTheKing.EditorTools
             foreach (float x in new[] { 3.02f, 4.22f })
             {
                 s.Box(V(x, Floor - 0.12f, 1.7f), V(0.09f, 0.14f, 12.3f), Ink.Bark);
-                foreach (float up in new[] { 0.55f, 1.0f }) s.Box(V(x, Floor + up, 1.7f), V(0.06f, 0.08f, 12.3f), Ink.Wood, null, Odd((int)(up * 9)));
+                foreach (float up in new[] { 0.55f, 1.0f })
+                    if (x > 4) s.Box(V(x, Floor + up, 1.7f), V(0.06f, 0.08f, 12.3f), Ink.Wood, null, Odd((int)(up * 9)));
+                    else foreach (var (z, long_) in new[] { (-0.25f, 8.4f), (6.52f, 2.66f) }) s.Box(V(x, Floor + up, z), V(0.06f, 0.08f, long_), Ink.Wood, null, Odd((int)(up * 9))); // the bridge to the round tower begins between them
                 foreach (float z in new[] { 5.2f, 2.8f, 0.4f, -2, -4.3f }) s.Box(V(x, (17.9f + Floor + 1.05f) / 2, z), V(0.11f, Floor + 1.05f - 17.9f, 0.11f), Plank(n++), null, Odd(n));
             }
             return s.Finish("Tower Stairs", null);

@@ -32,6 +32,8 @@ namespace ProtectTheKing
         [SerializeField] TowerMan[] men = new TowerMan[0];
 
         [SerializeField] Light[] lamps = new Light[0]; // on the stairs
+        [SerializeField] Vector3 roundGlass = Vector3.up * 999, roundMiddle; // the second spyglass, on the round tower beside it
+        public void AssignRound(Vector3 glass, Vector3 middle) { roundGlass = glass; roundMiddle = middle; }
         public void AssignLamps(Light[] all) => lamps = all;
         readonly NightLights.FarGlow fireGlow = new NightLights.FarGlow { radius = 3.4f, bright = 0.3f, colour = new Color(1, 0.4f, 0.1f) }, beaconGlow = new NightLights.FarGlow { radius = 12, colour = new Color(1, 0.4f, 0.1f) };
 
@@ -100,7 +102,7 @@ namespace ProtectTheKing
             if (player == null || Time.timeScale == 0) return;
             float now = Time.time, dt = Time.deltaTime;
             here = transform.InverseTransformPoint(player.position) + Vector3.down;
-            bool within = here.x > -6 && here.x < 12.5f && here.z > -10.5f && here.z < 11;
+            bool within = here.x > (here.y > Floor - 2 ? -21.5f : -6) && here.x < 12.5f && here.z > -10.5f && here.z < 11;
             Up = within && here.y > 5;
             bool up = Up && here.y > Floor - 1;
             // Above the thickest fog, but only for eyes that look from there.
@@ -160,6 +162,7 @@ namespace ProtectTheKing
                 if ((foot || stairs) && Prompts.Offer(stairs && player.forward.y < -0.3f ? climbDown : climbUp, -1, stairs ? 0.5f : 1.6f) && Controls.Down(Act.Use)) Begin(stairs && Vector3.Dot(Ahead(), player.forward) < 0 ? -1 : 1);
                 return;
             }
+            if (here.x < 2.6f && here.z > -4.2f || here.x < -4.6f) { held = 0; if (CastleLife.Home && here.x < -4.6f && At(roundGlass, 1.3f) && Faces(roundGlass + (roundGlass - roundMiddle).normalized * 2, 0.2f) && Prompts.Offer(useGlass, -1, 1.2f) && Controls.Down(Act.Use)) Raise(true); return; } // on the bridge and on the round tower (RoundWatch)
             Vector3 top = climb[climb.Length - 2];
             if (here.z > top.z - 0.9f && Faces(climb[climb.Length - 3], 0.2f)) { if (Prompts.Offer(climbDown, -1, 1.6f) && Controls.Down(Act.Use)) Begin(-1); return; }
             if (!CastleLife.Home) return;

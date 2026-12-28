@@ -171,6 +171,7 @@ namespace ProtectTheKing
             if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / 0.16f; }
             shown = p;
             if (toil != Labour.None || toilK > 0 || stowed > 0) Toiling(ref p, dt);
+            if (revel != Revel.None || revelK > 0 || joinL > 0 || joinR > 0) Reveling(ref p, dt);
 
             Feet(dt, p);
             Gaze(dt, p);
@@ -296,6 +297,7 @@ namespace ProtectTheKing
                 float relaxed = walking ? 0 : Mathf.Max(0, -side * weight) * (1 - wary) * (1 - p.heel);
                 float x = side * (apart + relaxed * 0.03f), z = along + relaxed * 0.05f;
                 if (toilSoft > 0 && !walking) { x = Mathf.Lerp(x, stanceX[i], toilSoft); z = Mathf.Lerp(z, stanceZ[i], toilSoft); }
+                if (danceSoft > 0 && !walking) { x = Mathf.Lerp(x, danceX[i], danceSoft); z = Mathf.Lerp(z, danceZ[i], danceSoft); }
                 float facing = steps ? Mathf.MoveTowardsAngle(yaw, turnTo, 55) : yaw;
                 Vector3 home = last + ToWorld(facing, x, z), goal = home;
                 float toes = facing + side * (walking ? toesOut * (1 - 0.6f * jog) : 11 + relaxed * 14);
@@ -431,7 +433,7 @@ namespace ProtectTheKing
                 ahead = Next(-0.1f, 0.1f);
             }
             weight = Mathf.Lerp(weight, weightTo, Follow(2.2f, dt));
-            if (act != None || clock < habitAt || fallen > 0 || toil != Labour.None) return;
+            if (act != None || clock < habitAt || fallen > 0 || toil != Labour.None || revel != Revel.None) return;
             habitAt = clock + Next(5, 15);
             if (folk) { Pastime(); return; }
             if (wary > 0.3f || crouch > 0.3f) return;
@@ -1150,6 +1152,7 @@ namespace ProtectTheKing
             if (both > 0) Grasp(ref handL, ref aimL, ref left, handR, aimR);
             PutAway(ref handR, ref aimR);
             Hands(ref handR, ref aimR, ref right, ref handL, ref aimL, ref left);
+            if (joinL > 0 || joinR > 0) Joined(ref handR, ref aimR, ref right, ref handL, ref aimL, ref left);
             var turnR = Limb(Bone.ArmR, shoulderR, handR, chestTurn * right.elbow, aimR, out _, out var wristR);
             var turnL = Limb(Bone.ArmL, shoulderL, handL, chestTurn * left.elbow, aimL, out var elbowL, out var wristL);
             if (held != null) Dangle(turnR);

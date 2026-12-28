@@ -13,7 +13,7 @@ namespace ProtectTheKing
     {
         const float Off = 57, On = 52, Fear = 60; // metres
         const int Looks = 4; // how many are looked at in one frame, whether they are near enough
-        const int Most = 128;
+        const int Most = 160;
 
         [SerializeField] Townsman[] people = new Townsman[0];
         [SerializeField] Animal[] animals = new Animal[0];
@@ -158,6 +158,8 @@ namespace ProtectTheKing
             places[crowd] = place; girths[crowd] = girth; whose[crowd++] = who;
         }
 
+        static readonly System.Action<Object, Vector3, float> takes = Take;
+
         static void Crowd(Vector3 at)
         {
             crowd = 0;
@@ -169,6 +171,7 @@ namespace ProtectTheKing
             if (bed != null && (bed.transform.position - at).sqrMagnitude < 3600) for (int i = -1; i <= 1; i++) Take(bed, bed.transform.TransformPoint(i * 0.55f, 0, 0), 0.5f);
             foreach (var one in beasts) Take(one, one.transform.position, one.Girth);
             foreach (var one in Sentry.All) Take(one, one.Position, 0.42f);
+            Revels.Room(at, takes);
             if (CastleLife.Home) CastleLife.Horses(at, Take);
             foreach (var guard in Guard.All)
             {

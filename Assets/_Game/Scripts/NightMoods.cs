@@ -104,7 +104,7 @@ namespace ProtectTheKing
             }
             Blow(now);
             float flash = Lightning(now);
-            if (changed || flash > 0 || lit) Paint(look, flash);
+            if (changed || flash > 0 || lit || CastleGlow.Changed) Paint(look, flash);
             lit = flash > 0;
         }
 
@@ -206,6 +206,7 @@ namespace ProtectTheKing
             RenderSettings.ambientSkyColor = l.Sky * Dim + bolt * (0.5f * flash);
             RenderSettings.ambientEquatorColor = l.Side * Dim + bolt * (0.3f * flash);
             RenderSettings.ambientGroundColor = l.Ground * Dim + bolt * (0.08f * flash);
+            CastleGlow.Warm(1);
             if (moon != null)
             {
                 moon.color = Color.Lerp(l.Moon, bolt, flash);

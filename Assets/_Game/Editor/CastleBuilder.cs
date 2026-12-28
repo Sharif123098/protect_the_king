@@ -167,6 +167,40 @@ namespace ProtectTheKing.EditorTools
 
         // ---------- Walls and towers ----------
 
+        /// Battlements over which one can look: their stones reach to the chest, the gaps between them to the belt. The pieces of the pack are higher than a man.
+        /// A rail that nobody sees keeps bodies from going over the edge (see Kit.Rail).
+        static void Parapet(Transform root, Vector3 centre, Vector3 along, float stretch = 1, string piece = Battlement)
+        {
+            Kit.Straight(piece, root, centre, along, stretch).localScale = V(stretch, 0.43f, 0.65f);
+            Kit.Rail(centre, along, 6 * stretch);
+        }
+
+        /// Makes the walls and towers that stand in the world anew, without building the world: every wall that uses them changes with them.
+        [BridgeCommand("parapets")]
+        static string Parapets()
+        {
+            if (UnityEditor.EditorApplication.isPlaying) return "ERROR during play mode";
+            var temporary = new GameObject("Temporary").transform;
+            var luck = Random.state;
+            Random.InitState(1377);
+            Kit.Ground = Terrain.activeTerrain;
+            Kit.BeginReshape("Castle_Wall", "Castle_InnerWall", "Castle_Tower", "Castle_Gatehouse", "Castle_InnerGate");
+            try
+            {
+                lights = Kit.Group("Castle Lights", temporary);
+                beacon = Kit.Existing("Castle_Beacon");
+                Defences(temporary);
+                OuterGatehouse(temporary);
+                InnerGatehouse(temporary);
+            }
+            finally { Random.state = luck; Object.DestroyImmediate(temporary.gameObject); told = Kit.EndReshape(); }
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if (!scene.isDirty) UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scene.path); // it still holds the old shapes
+            else told += "; the scene has unsaved changes and was not opened again";
+            return told;
+        }
+        static string told;
+
         /// Straight wall around the origin, looking to -z, with a foundation 3 m deep. Some battlements are worn away.
         static void Segment(Transform root, int pieces, int rows, bool lookout)
         {
@@ -177,12 +211,12 @@ namespace ProtectTheKing.EditorTools
                 Kit.Straight(Foot, root, p - Up * 3, East);
                 for (int r = 0; r < rows; r++) Kit.Straight(middle && r == 0 ? Walls + "stone_wall_detailed" : Stone, root, p + Up * (r * 6), East);
                 if (middle) Kit.Put(Walls + "Wall passage/wall_passage.002", root, p + Up * (rows * 6));
-                else if (Random.value < 0.85f || pieces == 1) Kit.Straight(Random.value < 0.8f ? Battlement : LowWall, root, p + V(0, rows * 6 - 0.02f, -0.78f), East);
+                else Parapet(root, p + V(0, rows * 6 - 0.02f, -0.92f), East, 1, Random.value < 0.75f ? Battlement : LowWall);
             }
         }
 
         /// Round tower from quarter pieces: radius 8 (large) or 5, with a battlement ring and a foundation.
-        internal static void Tower(Transform root, Vector3 centre, bool large, int floors, bool battlements = true)
+        internal static void Tower(Transform root, Vector3 centre, bool large, int floors, bool battlements = true, int gap = -1)
         {
             string wall = Walls + (large ? "Tower/tower" : "Tower/tower_small");
             for (int q = 0; q < 4; q++)
@@ -196,8 +230,9 @@ namespace ProtectTheKing.EditorTools
             float apothem = large ? 7.4f : 4.6f;
             for (int i = 0; i < 8; i++)
             {
+                if (i == gap) continue; // a stair arrives there
                 var outward = Quaternion.Euler(0, i * 45, 0) * North;
-                Kit.Straight(Battlement, root, centre + outward * apothem + Up * (floors * 6), Vector3.Cross(Up, outward), apothem * 0.86f / 6);
+                Parapet(root, centre + outward * apothem + Up * (floors * 6), Vector3.Cross(Up, outward), apothem * 0.86f / 6);
             }
         }
 
@@ -402,12 +437,12 @@ namespace ProtectTheKing.EditorTools
                 {
                     Kit.Straight(Arch, root, V(0, 0, s * 6), East);
                     for (int row = 1; row < 3; row++) Kit.Straight(Stone, root, V(0, row * 6, s * 6), East);
-                    Kit.Straight(Battlement, root, V(0, 18, s * 6.78f), East, 1.8f);
+                    Parapet(root, V(0, 18, s * 6.9f), East, 1.8f);
                     for (int half = -1; half <= 1; half += 2)
                     {
                         Kit.Straight(Foot, root, V(s * 4.2f, -3, half * 3.66f), North, 1.22f);
                         for (int row = 0; row < 3; row++) Kit.Straight(Stone, root, V(s * 4.2f, row * 6, half * 3.66f), North, 1.22f);
-                        Kit.Straight(Battlement, root, V(s * 4.98f, 18, half * 3.2f), North, 1.06f);
+                        Parapet(root, V(s * 5.1f, 18, half * 3.2f), North, 1.06f);
                     }
                     Torch(root, V(s * 4.2f, 2.6f, -7.45f));
                     Torch(root, V(s * 4.2f, 2.6f, 7.45f));
@@ -418,7 +453,7 @@ namespace ProtectTheKing.EditorTools
                 Kit.Put(Walls + "Wall passage/wall_passage.004", root, V(0, 17.95f, 0));
                 Banner(root, V(0, 12.3f, -7.27f), 1.4f);
 
-                Tower(root, V(-11.5f, 0, 0), true, 5);
+                Tower(root, V(-11.5f, 0, 0), true, 5, true, 7); // the wooden stair from the watch comes up there
                 Tower(root, V(9.2f, 0, -0.8f), false, 4);
                 foreach (float y in new[] { 9f, 15, 21 }) Window(root, V(-11.5f, y, -7.95f), -North);
                 Window(root, V(9.2f, 15, -5.75f), -North);
@@ -427,7 +462,7 @@ namespace ProtectTheKing.EditorTools
                 {
                     Kit.Straight(Foot, root, V(x, -3, 0), East);
                     for (int row = 0; row < rows; row++) Kit.Straight(Stone, root, V(x, row * 6, 0), East);
-                    Kit.Straight(Battlement, root, V(x, rows * 6 - 0.02f, -0.78f), East);
+                    Parapet(root, V(x, rows * 6 - 0.02f, -0.92f), East);
                 }
             }, true, 0.008f);
             Kit.Place(module, parent, frame.Origin, frame.Yaw);
@@ -454,7 +489,7 @@ namespace ProtectTheKing.EditorTools
                 {
                     Kit.Straight(Foot, root, V(s * 6, -3, 0), East);
                     for (int row = 0; row < (s < 0 ? 2 : 1); row++) Kit.Straight(Stone, root, V(s * 6, row * 6, 0), East);
-                    Kit.Straight(Battlement, root, V(s * 6, s < 0 ? 11.98f : 5.98f, -0.78f), East);
+                    Parapet(root, V(s * 6, s < 0 ? 11.98f : 5.98f, -0.92f), East);
                     Torch(root, V(s * 4.4f, 2.6f, -1.35f));
                     Torch(root, V(s * 4.4f, 2.6f, 1.35f));
                 }

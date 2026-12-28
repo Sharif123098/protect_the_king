@@ -15,6 +15,8 @@ namespace ProtectTheKing
         [SerializeField] string title;
         [SerializeField] Vector3[] spots = new Vector3[0]; // as seen from the tower; the last one is beside the fire
         [SerializeField] TowerMan mate;
+        [SerializeField] bool round; // on a round tower: he looks away from its middle, and goes only from one place to the next, so that he never walks through the fire there
+        [SerializeField] Vector3 middle, warmth; // of the tower; of the brazier
 
         Figure figure;
         Vector3 goal, facing, target;
@@ -31,6 +33,13 @@ namespace ProtectTheKing
         void IAnswers.Attend(bool on, Vector3 to) { attends = on; if (on) { goes = false; facing = Walker.Flat(to - Position); figure.LookAt(to); } else figure.LookAhead(); }
 
         public void Setup(string name, Vector3[] places, TowerMan other) { title = name; spots = places; mate = other; }
+        /// On top of a round tower, his places in order along the parapet; the last one beside the brazier.
+        public void SetupRound(string name, Vector3[] places, Vector3 middle, Vector3 brazier) { title = name; spots = places; round = true; this.middle = middle; warmth = brazier; }
+        /// He stands on one of the round towers.
+        internal bool Round => round;
+
+        /// Calls to somebody below and waves.
+        internal void Call(string words, bool waves) { Point(Ambushes.Eye != null ? Ambushes.Eye.position : Position + transform.forward, null, 0); figure.Play(waves ? Gesture.Wave : Gesture.Nod); Speech.Say(title, Position + Vector3.up * 1.6f, words, 0.75f); }
 
         void Awake() { figure = GetComponent<Figure>(); goal = transform.localPosition; facing = transform.forward; }
         void OnEnable() { All.Add(this); figure.Rest(); at = Mathf.Min(at, spots.Length - 1); nextSpot = Time.time + Random.Range(6f, 20f); }
@@ -87,7 +96,7 @@ namespace ProtectTheKing
                 goes = false;
                 figure.LookAt(foe.Position + Vector3.up);
                 facing = Walker.Flat(foe.Position - Position);
-                if (landsAt == 0 && now > nextShot) { figure.Rest(); figure.Play(Gesture.Shoot); landsAt = now + Figure.ImpactTime(Gesture.Shoot); nextShot = now + Random.Range(2.6f, 4.4f); }
+                if (landsAt == 0 && now > nextShot) { figure.Rest(); figure.Play(Gesture.Shoot); landsAt = now + Figure.ImpactTime(Gesture.Shoot); nextShot = now + (round ? Random.Range(5f, 9f) : Random.Range(2.6f, 4.4f)); }
                 return;
             }
             if (attends || now < pointsUntil) return;
@@ -96,14 +105,21 @@ namespace ProtectTheKing
                 nextSpot = now + Random.Range(13f, 34f);
                 figure.Rest();
                 figure.LookAhead();
-                int next = Random.Range(0, spots.Length);
+                int next = round ? Mathf.Clamp(at + (Random.value < 0.5f ? -1 : 1), 0, spots.Length - 1) : Random.Range(0, spots.Length);
+                if (next == at) return;
                 if (mate == null || (mate.goal - spots[next]).sqrMagnitude > 1.2f) { at = next; goal = spots[next]; goes = true; }
                 return;
             }
             if (goes) return;
             // Out over the land, slowly from side to side; or the hands over the fire.
             bool fire = at == spots.Length - 1;
-            facing = transform.parent.TransformDirection(fire ? Vector3.right : Quaternion.Euler(0, 180 + (Mathf.PerlinNoise(now * 0.06f, title.Length * 3.3f) - 0.5f) * 110, 0) * Vector3.forward);
+            if (round)
+            {
+                facing = transform.parent.TransformDirection(Walker.Flat(fire ? warmth - spots[at] : Quaternion.Euler(0, (Mathf.PerlinNoise(now * 0.05f, title.Length * 3.3f) - 0.5f) * 90, 0) * (spots[at] - middle)));
+                // Down over the edge, near the foot of the wall or far out.
+                if (!fire) figure.LookAt(Position + facing.normalized * Mathf.Lerp(9, 40, Mathf.PerlinNoise(now * 0.11f, title.Length * 7.7f)) + Vector3.down * 12); else figure.LookAhead();
+            }
+            else facing = transform.parent.TransformDirection(fire ? Vector3.right : Quaternion.Euler(0, 180 + (Mathf.PerlinNoise(now * 0.06f, title.Length * 3.3f) - 0.5f) * 110, 0) * Vector3.forward);
             if (now < idleAt) return;
             idleAt = now + Random.Range(6f, 15f);
             if (fire) figure.Work(Gesture.WarmHands); else figure.Play(Random.value < 0.75f ? Gesture.LookAround : Gesture.Nod);

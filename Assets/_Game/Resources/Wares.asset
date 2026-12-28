@@ -1868,7 +1868,7 @@ MonoBehaviour:
   sword: {fileID: -2685062051472532564}
   bow: {fileID: 6088613583687145598}
   gun: {fileID: 6634223538142286289}
-  figure: {fileID: 2100000, guid: 569814fd7b0abfb48a95942ec272df82, type: 2}
+  figure: {fileID: 0}
   glass: {fileID: -6341566982261377210}
   hand: {fileID: 800561596194722731}
 --- !u!43 &330322974094910367
@@ -2251,13 +2251,13 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: c5068ab9365abdf4596def695c3fcb84, type: 2}
+        m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Softest: 0.8
-    - _Trace: 0.05
+    - _Trace: 0.032
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

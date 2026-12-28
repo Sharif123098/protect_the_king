@@ -223,12 +223,72 @@ namespace ProtectTheKing.EditorTools
         /// Repeating a module costs almost no memory or disk, unlike merging the same thing again.
         public static GameObject Module(string name, Action<Transform> build, bool collider = true, float cullScreenHeight = 0.015f)
         {
+            if (reshape != null && !reshape.Any(name.StartsWith)) return Existing(name);
+            rails.Clear();
             var root = new GameObject(name).transform;
             build(root);
+            if (reshape != null) return Reshape(root, name);
             Merge(root, name, collider, cullScreenHeight);
+            Fence(root);
             var prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject, Generated + "/Prefabs/" + name + ".prefab");
             Object.DestroyImmediate(root.gameObject);
             return prefab;
+        }
+
+        // ---- Rails, and modules that change their shape in a finished world
+
+        static readonly List<(Vector3 centre, Vector3 along, float length)> rails = new List<(Vector3, Vector3, float)>();
+        static string[] reshape;
+        static readonly List<string> reshaped = new List<string>();
+
+        /// For the module that is being built: bodies do not pass here, though rays, arrows and eyes do.
+        public static void Rail(Vector3 centre, Vector3 along, float length) => rails.Add((centre, along, length));
+
+        static void Fence(Transform root)
+        {
+            for (int i = root.childCount - 1; i >= 0; i--) if (root.GetChild(i).name == "Rail") Object.DestroyImmediate(root.GetChild(i).gameObject);
+            foreach (var (centre, along, length) in rails)
+            {
+                var rail = new GameObject("Rail") { layer = 2 };
+                rail.transform.SetParent(root, false);
+                rail.transform.localPosition = centre + Vector3.up * 1.4f;
+                rail.transform.localRotation = Quaternion.LookRotation(Vector3.Cross(along, Vector3.up));
+                rail.AddComponent<BoxCollider>().size = new Vector3(length, 2.8f, 0.3f);
+            }
+        }
+
+        public static GameObject Existing(string name) => AssetDatabase.LoadAssetAtPath<GameObject>(Generated + "/Prefabs/" + name + ".prefab");
+
+        /// From now on Module changes the prefabs whose names begin like this, and returns all others as they are.
+        public static void BeginReshape(params string[] names) { reshape = names; reshaped.Clear(); Glows.Clear(); flameMesh = null; }
+        public static string EndReshape() { reshape = null; AssetDatabase.SaveAssets(); return "reshaped " + reshaped.Count + ": " + string.Join(", ", reshaped.Distinct()); }
+
+        /// The mesh is changed in its own asset, so that everything that uses it stays connected.
+        static GameObject Reshape(Transform root, string name)
+        {
+            var prefab = Existing(name);
+            var mesh = Combine(root, out var materials);
+            mesh.name = name;
+            Object.DestroyImmediate(root.gameObject);
+            if (prefab == null) throw new System.InvalidOperationException("No module " + name + " in this world");
+            var asset = prefab.GetComponent<MeshFilter>().sharedMesh;
+            EditorUtility.CopySerialized(mesh, asset);
+            // With as many corners as before, the graphics card would keep the old ones.
+            asset.SetVertices(mesh.vertices);
+            asset.SetNormals(mesh.normals);
+            asset.SetTangents(mesh.tangents);
+            asset.SetUVs(0, mesh.uv);
+            asset.UploadMeshData(false);
+            EditorUtility.SetDirty(asset);
+            Object.DestroyImmediate(mesh);
+            string path = AssetDatabase.GetAssetPath(prefab);
+            var inside = PrefabUtility.LoadPrefabContents(path);
+            inside.GetComponent<MeshRenderer>().sharedMaterials = materials;
+            Fence(inside.transform);
+            PrefabUtility.SaveAsPrefabAsset(inside, path);
+            PrefabUtility.UnloadPrefabContents(inside);
+            reshaped.Add(name);
+            return Existing(name);
         }
 
         /// Places a prefab made by Module or MergedPrefab.
@@ -304,6 +364,8 @@ namespace ProtectTheKing.EditorTools
         public static Material GlowOf(Tone tone)
         {
             if (Glows.TryGetValue(tone, out var glow)) return glow;
+            // In a finished world the old one stays: everything that shines there holds on to it.
+            if (reshape != null && (glow = AssetDatabase.LoadAssetAtPath<Material>(Generated + "/Materials/Glow_" + tone + ".mat")) != null) return Glows[tone] = glow;
             glow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             glow.SetColor("_BaseColor", Tones[tone].flame);
             AssetDatabase.CreateAsset(glow, Generated + "/Materials/Glow_" + tone + ".mat");
@@ -325,7 +387,7 @@ namespace ProtectTheKing.EditorTools
         /// The flame of a lamp, torch or fire: three pointed tongues. Can be merged with other pieces.
         public static Transform Flame(Transform parent, Vector3 position, float size, Tone tone = Tone.Amber)
         {
-            if (flameMesh == null) flameMesh = BuildFlame();
+            if (flameMesh == null) flameMesh = (reshape != null ? AssetDatabase.LoadAssetAtPath<Mesh>(Generated + "/Meshes/Flame.asset") : null) ?? BuildFlame();
             var flame = Group("Flame", parent, position);
             flame.rotation = Quaternion.Euler(0, position.x * 97 + position.z * 53, 0);
             flame.localScale = new Vector3(size, size * 1.7f, size);

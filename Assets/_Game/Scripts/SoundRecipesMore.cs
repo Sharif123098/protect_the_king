@@ -32,6 +32,8 @@ namespace ProtectTheKing
                 case Noise.Glass: Glass(v, version); break;
                 case Noise.Coins: Coins(v, version); break;
                 case Noise.Drink: Drink(v); break;
+                case Noise.Laugh: Laugh(1, version); break;
+                case Noise.Claps: Claps(version); break;
                 default: MakeAdventure(noise, v, version); break;
             }
         }

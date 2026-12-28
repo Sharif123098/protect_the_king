@@ -94,6 +94,19 @@ namespace ProtectTheKing
             if (one.kind == Labour.Light) one.tool.GetComponent<MeshFilter>().sharedMesh = flask;
         }
 
+        /// Drinks from a mug of his own.
+        internal static void Sip(Mesh mug, float done)
+        {
+            if (mug == null || Burden.Now != null || !Ready()) return;
+            flask = mug;
+            tips = -1; // stands upright in his fist
+            var view = Ambushes.Eye;
+            float up = Mathf.Sin(Mathf.Clamp01(done) * Mathf.PI);
+            Vector3 at = view.position + view.forward * (0.56f - 0.05f * up) - view.up * (0.36f - 0.17f * up) + view.right * (0.17f * (1 - 0.7f * up));
+            Show(Labour.Light, at, at, 0.5f);
+            if (one.kind == Labour.Light) one.tool.GetComponent<MeshFilter>().sharedMesh = flask;
+        }
+
         /// Makes the hands while the world is being loaded.
         public static void Prepare() => Ready();
 
@@ -263,7 +276,8 @@ namespace ProtectTheKing
             Arm(armL, true, fistL, Vector3.zero); Arm(armR, false, fistR, Vector3.zero);
             if (toolIs == Held.None) return;
             var turn = toolIs == Held.Lantern ? Quaternion.Inverse(eye.rotation) * Quaternion.Euler(0, eye.eulerAngles.y, 0) : Quaternion.LookRotation(ar, Vector3.ProjectOnPlane(up - Vector3.forward * 0.4f, ar)) * Quaternion.Euler(0, 0, toolIs == Held.Axe ? 180 : 0);
-            if (flask != null) { turn *= Quaternion.Euler(0, 0, 105 * Ease(0.1f, 0.6f, tips)); r += turn * new Vector3(0, 0.045f, 0.03f); }
+            if (flask != null && tips < 0) turn *= Quaternion.Euler(-90, 0, 0);
+            else if (flask != null) { turn *= Quaternion.Euler(0, 0, 105 * Ease(0.1f, 0.6f, tips)); r += turn * new Vector3(0, 0.045f, 0.03f); }
             tool.SetLocalPositionAndRotation(r, turn);
         }
 

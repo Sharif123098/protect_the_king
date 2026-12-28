@@ -42,9 +42,18 @@ namespace ProtectTheKing
         /// Slowly, with winch and chain. The one at the winch does it.
         public static void SetOpen(bool open, string by = null)
         {
-            if (CastleGate.Instance == null || !CastleLife.Home || CastleGate.Shut == !open) return;
+            if (CastleGate.Instance == null || !CastleLife.Home || CastleGate.Shut == !open && !(open && CastleGate.Half)) return;
             CastleGate.Set(open, false);
             Turned?.Invoke(open);
+        }
+
+        /// One wing alone, 0 left or 1 right, seen from outside.
+        public static void SetLeaf(int side, bool open)
+        {
+            if (CastleGate.Instance == null || !CastleLife.Home || CastleGate.LeafOpen(side) == open) return;
+            bool shut = CastleGate.Shut;
+            CastleGate.SetLeaf(side, open);
+            if (CastleGate.Shut != shut) Turned?.Invoke(shut);
         }
 
         /// Attackers will reach the gate in so many seconds: from the tower one can see them come.
