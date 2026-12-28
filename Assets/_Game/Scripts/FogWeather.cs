@@ -33,7 +33,8 @@ public class FogWeather : MonoBehaviour
     public static float Gust { get; set; }
     public static float Breeze { get; set; } = 1.3f;
     /// 0 on the ground; 1 on the watchtower, above the thickest of it, where one sees out over the land; more with a spyglass or a beacon. Set by Tower.
-    public static float Lookout { get; set; }
+    public static float Lookout { get => Mathf.Max(lookout, ProtectTheKing.CastleGlow.High * 0.8f); set => lookout = value; }
+    static float lookout;
     /// The mood of the night: the colour of the fog (black = the usual one), and how thick it is.
     public static Color MoodColour { get; set; }
     public static float MoodThickness { get; set; } = 1;

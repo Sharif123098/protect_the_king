@@ -10,20 +10,27 @@ namespace ProtectTheKing
 
         /// 0 outside, 1 well within.
         public static float Now { get; private set; }
+        /// How much he stands on the roofs of the wall, under the open sky: the moon lies on the land, and he sees far.
+        public static float High { get; private set; }
+        static float paintedHigh;
+        static readonly Color moonlit = new Color(0.34f, 0.42f, 0.6f);
+        /// Up there the mist on the land shimmers.
+        internal static Color Haze => new Color(0.028f, 0.042f, 0.075f, 0) * High;
+
         static readonly Color above = new Color(0.29f, 0.295f, 0.35f), beside = new Color(0.36f, 0.33f, 0.31f), below = new Color(0.2f, 0.185f, 0.165f);
 
         /// The light has to be painted anew.
-        internal static bool Changed => Mathf.Abs(Now - painted) > 0.012f || Now != painted && (Now == 0 || Now == 1);
+        internal static bool Changed => Mathf.Abs(High - paintedHigh) > 0.03f || Mathf.Abs(Now - painted) > 0.012f || Now != painted && (Now == 0 || Now == 1);
         static float painted;
 
         Transform eye;
-        float looksAt, to;
+        float looksAt, to, high;
 
         public void Assign(Vector2[] points) => outline = points;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void NewGame() => Now = painted = 0;
-        void OnDestroy() => Now = 0;
+        static void NewGame() => Now = painted = High = paintedHigh = 0;
+        void OnDestroy() => Now = High = 0;
 
         void Update()
         {
@@ -32,7 +39,10 @@ namespace ProtectTheKing
                 looksAt = Time.time + 0.25f;
                 if (eye == null && Camera.main != null) eye = Camera.main.transform;
                 if (eye != null) to = Mathf.InverseLerp(7, -3, Off(new Vector2(eye.position.x, eye.position.z))) * (CastleLife.Raided ? 0.55f : 1);
+                var land = Terrain.activeTerrain;
+                high = eye != null && to > 0 && land != null && eye.position.y - land.SampleHeight(eye.position) - land.transform.position.y > 9.5f && !Physics.Raycast(eye.position, Vector3.up, 7, ~4, QueryTriggerInteraction.Ignore) ? 1 : 0;
             }
+            High = Mathf.MoveTowards(High, high, Time.deltaTime * 0.4f);
             Now = Mathf.MoveTowards(Now, to, Time.deltaTime * 0.5f);
         }
 
@@ -53,11 +63,11 @@ namespace ProtectTheKing
         /// The light from everywhere, in here.
         internal static void Warm(float dim)
         {
-            painted = Now;
+            painted = Now; paintedHigh = High;
             if (Now <= 0) return;
-            RenderSettings.ambientSkyColor = RenderSettings.ambientSkyColor * (1 + 0.5f * Now) + above * (Now * dim);
-            RenderSettings.ambientEquatorColor = RenderSettings.ambientEquatorColor * (1 + 0.5f * Now) + beside * (Now * dim);
-            RenderSettings.ambientGroundColor = RenderSettings.ambientGroundColor * (1 + 0.5f * Now) + below * (Now * dim);
+            RenderSettings.ambientSkyColor = RenderSettings.ambientSkyColor * (1 + 0.5f * Now) + above * (Now * dim) + moonlit * High;
+            RenderSettings.ambientEquatorColor = RenderSettings.ambientEquatorColor * (1 + 0.5f * Now) + beside * (Now * dim) + moonlit * (0.8f * High);
+            RenderSettings.ambientGroundColor = RenderSettings.ambientGroundColor * (1 + 0.5f * Now) + below * (Now * dim) + moonlit * (0.4f * High);
         }
     }
 }

@@ -200,7 +200,7 @@ namespace ProtectTheKing
             // The clouds light up where the bolt is.
             Shader.SetGlobalVector(Bolt, new Vector4(boltWay.x, boltWay.y, boltWay.z, flash));
             var bolt = new Color(0.62f, 0.72f, 1);
-            FogWeather.MoodColour = l.Fog * Dim + bolt * (0.16f * flash);
+            FogWeather.MoodColour = l.Fog * Dim + bolt * (0.16f * flash) + CastleGlow.Haze;
             FogWeather.MoodThickness = l.Thick;
             NightLights.Mood = l.Lamps;
             RenderSettings.ambientSkyColor = l.Sky * Dim + bolt * (0.5f * flash);
