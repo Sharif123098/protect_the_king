@@ -39,6 +39,7 @@ namespace ProtectTheKing
         /// Forms only shade others of the same group.
         public int Group;
         public float Tone; // added to every shade
+        public bool Flat; // no soft shade between its parts: for things greater than a man
 
         readonly List<Vector3> spots = new List<Vector3>(), normals = new List<Vector3>();
         readonly List<Ink> inks = new List<Ink>();
@@ -207,6 +208,21 @@ namespace ProtectTheKing
             for (int i = 2; i < corners.Length; i++) Tri(first, first + i - 1, first + i);
         }
 
+        /// A flat face in many small cells, so that light can change across it. u and v are its whole edges; skip leaves out cells by their middle in metres along u and v.
+        public void Sheet(Vector3 corner, Vector3 u, Vector3 v, Vector3 outward, float[] us, float[] vs, Func<float, float, bool> skip, Func<float, float, (Ink, float)> paint)
+        {
+            for (int j = 0; j + 1 < vs.Length; j++)
+                for (int i = 0; i + 1 < us.Length; i++)
+                {
+                    float mu = (us[i] + us[i + 1]) / 2, mv = (vs[j] + vs[j + 1]) / 2;
+                    if (skip != null && skip(mu, mv)) continue;
+                    var (ink, shade) = paint(mu, mv);
+                    int first = spots.Count;
+                    for (int k = 0; k < 4; k++) Add(corner + u * us[i + k % 2] + v * vs[j + k / 2], outward, ink, shade);
+                    Quad(first, first + 1, first + 2, first + 3);
+                }
+        }
+
         /// A blade along z with a ridge: half as wide as given on each side of it, edges up and down.
         public void Blade(float from, float to, float point, float width, float thick, Ink ink, float narrow = 0.75f)
         {
@@ -335,9 +351,37 @@ namespace ProtectTheKing
             return mesh;
         }
 
+        /// Puts everything on uneven ground: by how much each place is raised.
+        public void Lift(Func<Vector3, float> by) { for (int i = 0; i < spots.Count; i++) spots[i] += Vector3.up * by(spots[i]); }
+
+        /// The same without normals, but with light painted into its corners, for the shader Room: rgb the root of a quarter of the light, a how much of it flickers. breath: how far a corner rises and falls, and when.
+        public Mesh Lit(string name, Func<Vector3, Vector3, Ink, Color> light, Func<Vector3, Vector2> breath = null)
+        {
+            var uvs = new Vector2[spots.Count]; var colours = new Color32[spots.Count]; var moves = breath != null ? new Vector4[spots.Count] : null;
+            for (int i = 0; i < uvs.Length; i++)
+            {
+                int ink = (int)inks[i];
+                uvs[i] = new Vector2((ink % Across + 0.5f) / Across, (ink / Across + (0.5f + Mathf.Clamp01(shades[i]) * (CellHigh - 1)) / CellHigh) / Up);
+                var c = light(spots[i], normals[i], inks[i]);
+                float Root(float v) => Mathf.Sqrt(Mathf.Clamp01(v / 4));
+                colours[i] = new Color(Root(c.r), Root(c.g), Root(c.b), Mathf.Clamp01(c.a));
+                if (moves != null) { var b = breath(spots[i]); moves[i] = new Vector4(uvs[i].x, uvs[i].y, b.x, b.y); }
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(spots); mesh.uv = uvs; mesh.colors32 = colours;
+            if (moves != null) mesh.SetUVs(0, moves);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            mesh.Optimize();
+            return mesh;
+        }
+
+        public int Corners => spots.Count;
+
         /// Darkens what lies close to other forms: marks the space they fill and looks from every point into several directions.
         void Shade()
         {
+            if (Flat) return;
             var filled = new Dictionary<int, bool[]>();
             var low = new Vector3(-Wide / 2 * Cell, -0.1f, -Wide / 2 * Cell);
             int Place(Vector3 p)

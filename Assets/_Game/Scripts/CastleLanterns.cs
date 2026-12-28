@@ -12,6 +12,7 @@ namespace ProtectTheKing
         [SerializeField] float[] strengths = new float[0]; // 1 a lantern, more for a whole string of them
         [SerializeField] Light[] lamps = new Light[0];
 
+        int outside = -1;
         int[] at;
         float[] bright;
         NightLights.FarGlow[] glows;
@@ -19,14 +20,22 @@ namespace ProtectTheKing
 
         public void Assign(Vector3[] where, Color[] what, float[] strong, Light[] few) { places = where; colours = what; strengths = strong; lamps = few; }
 
+        /// Lamps inside of houses: lit like the others when they are near, but no glow of them is seen from afar. Before Start.
+        public void More(Vector3[] where, Color[] what, float strong)
+        {
+            outside = places.Length; int all = outside + where.Length;
+            System.Array.Resize(ref places, all); System.Array.Resize(ref colours, all); System.Array.Resize(ref strengths, all);
+            for (int i = outside; i < all; i++) { places[i] = where[i - outside]; colours[i] = what[i - outside]; strengths[i] = strong; }
+        }
+
         void Start()
         {
             int most = Controls.Touch ? Mathf.Min(2, lamps.Length) : lamps.Length;
             if (most < lamps.Length) System.Array.Resize(ref lamps, most);
             at = new int[most]; bright = new float[most];
             for (int i = 0; i < most; i++) at[i] = -1;
-            glows = new NightLights.FarGlow[places.Length];
-            for (int i = 0; i < places.Length; i++) glows[i] = new NightLights.FarGlow { place = places[i], radius = 0.9f + 0.7f * strengths[i], bright = 0.15f, colour = colours[i] };
+            glows = new NightLights.FarGlow[outside < 0 ? places.Length : outside];
+            for (int i = 0; i < glows.Length; i++) glows[i] = new NightLights.FarGlow { place = places[i], radius = 0.9f + 0.7f * strengths[i], bright = 0.15f, colour = colours[i] };
         }
 
         void OnDisable() { if (glows != null) foreach (var one in glows) NightLights.Far.Remove(one); }

@@ -3,7 +3,9 @@ using UnityEngine;
 namespace ProtectTheKing
 {
     /// What people do at a feast. The hands are joined where Figure.Join says; everything keeps the beat that is given with it.
-    public enum Revel { None, Ring, Swing, Twirl, Lead, Jig, Clap, Fiddle, Drum, Flute, Lute, Laugh, Drink, Dice, Cuddle, Listen }
+    public enum Revel { None, Ring, Swing, Twirl, Lead, Jig, Clap, Fiddle, Drum, Flute, Lute, Laugh, Drink, Dice, Cuddle, Listen,
+        // At tables and at work, see FigureTable.cs
+        Meal, Bread, Feast, Cards, Read, Write, Knit, Knead, Argue, Wrestle, Paint, Juggle, Rock, Shine, Grumble }
 
     public sealed partial class Figure
     {
@@ -190,6 +192,7 @@ namespace ProtectTheKing
                     p.spine.x += (11 + 2 * Mathf.Sin(clock * 0.4f + seed)) * k; p.neck.x -= 9 * k;
                     p.right.To(new Arm(0.05f, -0.27f, 0.3f, 1, -0.4f, -0.3f, -0.6f, 0.1f, 0.7f), arms); p.left.To(new Arm(-0.05f, -0.26f, 0.31f, -1, -0.4f, -0.3f, 0.6f, 0.1f, 0.7f), arms);
                     break;
+                default: Tabling(ref p, k, arms, dt); break;
             }
         }
 

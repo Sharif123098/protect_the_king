@@ -172,6 +172,7 @@ namespace ProtectTheKing
             foreach (var one in beasts) Take(one, one.transform.position, one.Girth);
             foreach (var one in Sentry.All) Take(one, one.Position, 0.42f);
             Revels.Room(at, takes);
+            HouseLife.Room(at, takes);
             if (CastleLife.Home) CastleLife.Horses(at, Take);
             foreach (var guard in Guard.All)
             {

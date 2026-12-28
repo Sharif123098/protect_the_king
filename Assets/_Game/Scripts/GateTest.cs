@@ -72,6 +72,7 @@ namespace ProtectTheKing
                     return "in the ward at " + player.position.ToString("0.0");
                 }
                 case "round": Put(Tower.Instance.transform.TransformPoint(F(1), F(2) + 1.1f, F(3)), F(4), part.Length > 5 ? F(5) : 0); return "round at " + From(player.position).ToString("0.0"); // gate round,x,height,z,yaw,pitch
+                case "house": return HouseLife.Instance == null ? "no houses" : HouseLife.Instance.Test(part, (at, yaw, pitch) => { Put(at, yaw, pitch); player.rotation = Quaternion.Euler(0, yaw, 0); }); // see HouseLife.Test; yaw as on a map
                 case "look": Look(0, F(1), F(2)); return "looks";
                 case "climb": Tower.Instance.TestClimb(int.Parse(part[1])); return "climbs";
                 case "see": return Tower.Instance.Show(part[1]);

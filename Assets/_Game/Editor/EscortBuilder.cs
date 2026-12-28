@@ -125,7 +125,7 @@ namespace ProtectTheKing.EditorTools
                     dummies++;
                 }
             string creatures = CreatureBuilder.Fill(escort, all, realWorld);
-            if (realWorld) creatures += ", " + TownBuilder.Fill(escort, points, palette) + ", " + GateBuilder.Fill(escort, palette);
+            if (realWorld) creatures += ", " + TownBuilder.Fill(escort, points, palette) + ", " + GateBuilder.Fill(escort, palette) + ", " + LodgeBuilder.Fill(escort, palette);
             loaded.Remove();
 
             AssetDatabase.StartAssetEditing(); // all in one go, that is much faster
