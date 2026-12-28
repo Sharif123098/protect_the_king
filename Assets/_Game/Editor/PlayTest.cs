@@ -189,6 +189,7 @@ namespace ProtectTheKing.EditorTools
                 case "press": var held = with.Split(','); Controls.Hold((Act)Enum.Parse(typeof(Act), held[0]), held.Length > 1 ? float.Parse(held[1], CultureInfo.InvariantCulture) : 0.1f); break; // a key or button, for so many seconds
                 case "touch": SessionState.SetBool("ptk.touch", with == "on"); Controls.Touch = with == "on"; break; // the buttons appear after the next goto
                 case "finger": var tip = with.Split(','); Glass.Fakes[int.Parse(tip[0])] = tip.Length < 3 ? Vector3.zero : new Vector3(float.Parse(tip[1], CultureInfo.InvariantCulture), float.Parse(tip[2], CultureInfo.InvariantCulture), 1); break; // finger 0-2 at x,y (0 to 1), or lifted
+                case "ground": foreach (var soil in Terrain.activeTerrains) soil.drawInstanced = with != "plain"; break; // plain: every corner sent on its own, as some phones do it
                 case "quality": QualitySettings.SetQualityLevel(int.Parse(with), true); NightLights.Most = with == "0" ? 9 : 64; MistField.Share = with == "0" ? 0.45f : 1; if (with == "0") Phone.Mow(1); break; // 0 as on a phone, 1 as on a computer
                 case "sit": cart.SitDown(); break;
                 case "screen": ScreenCapture.CaptureScreenshot("Temp/ptk_screen_" + with + ".png"); break; // with everything written on it; the Game view has to be in front
