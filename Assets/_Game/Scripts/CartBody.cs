@@ -9,6 +9,8 @@ namespace ProtectTheKing
         public const float Floor = 0.95f, Bench = Floor + 0.52f, Hitch = 2.3f, HorseAhead = Hitch + 2.4f, Apart = 0.5f; // heights, where the pole turns, the middle of the horses and how far each is aside
         public const float Side = 1.2f, Tail = -3.05f, Nose = 2.8f; // how far it reaches from its middle, wheels and steps included
         const float Wall = 0.96f, CabinBack = -1.25f, CabinFront = 1.2f, Sill = Floor + 0.92f, Lintel = Floor + 1.74f, Ceiling = Floor + 2.12f, DoorSide = 0.42f, DoorHalf = 0.34f;
+        /// The cabin, for what is fixed to its walls later: iron, glass, and the marks of blows.
+        internal const float WallHalf = Wall, CabinRear = CabinBack, CabinHead = CabinFront, SillHigh = Sill, LintelHigh = Lintel, CeilingHigh = Ceiling;
 
         /// The king sits by the left window, the coachman on the left of the bench, the commander beside him when he drives.
         public static readonly Vector3 KingSeat = new Vector3(-0.52f, Bench, -0.42f), CoachSeat = new Vector3(-0.62f, Bench + 0.04f, 1.62f), GuestSeat = new Vector3(-0.1f, Bench + 0.04f, 1.62f);

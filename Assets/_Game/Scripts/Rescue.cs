@@ -2,17 +2,19 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
-    /// The commander helps a fallen guard up by holding E beside him.
+    /// The commander gives a fallen guard a healing potion by holding E beside him. When he has none left, he is asked what to do (PotionScreen).
     public sealed class Rescue : MonoBehaviour
     {
-        const float Reach = 2.4f, Seconds = 3;
+        const float Reach = 2.4f, Seconds = 1.5f, Asks = 0.4f;
 
         public static Rescue Instance { get; private set; }
         /// The fallen guard beside the commander, or null.
         public Guard Near { get; private set; }
 
-        float nextLook;
+        float nextLook, poured;
+        int potions = -1;
         string asked;
+        bool waits; // until the key is let go
 
         void Awake() => Instance = this;
         void Start() => WorkHands.Prepare();
@@ -25,16 +27,26 @@ namespace ProtectTheKing
                 nextLook = Time.time + 0.15f;
                 var before = Near;
                 Near = FindNear();
-                if (Near != null && Near != before) asked = Controls.TellHold(Act.Use, "help " + Near.Title + " up");
+                if (Near != before) { poured = 0; potions = -1; }
+                if (Near != null && potions != Purse.Potions)
+                {
+                    potions = Purse.Potions;
+                    asked = Controls.TellHold(Act.Use, potions > 0 ? "give " + Near.Title + " a healing potion (" + potions + " left)" : "help " + Near.Title + " (no potion left)");
+                }
             }
-            if (Near != null && Prompts.Offer(asked, Mathf.Clamp01(Near.Helped), 5) && Controls.Held(Act.Use))
-            {
-                Lift(Near, Time.deltaTime);
-                if (Near != null) WorkHands.Show(Labour.Lift, Near.Middle + Vector3.up * (0.3f + 0.35f * Near.Helped), 0.6f);
-            }
+            bool held = Controls.Held(Act.Use);
+            if (!held) waits = false;
+            if (Near == null || PotionScreen.Now != null) { poured = 0; return; }
+            float needs = Purse.Potions > 0 ? Seconds : Asks;
+            if (!Prompts.Offer(asked, Mathf.Clamp01(poured / needs), 5) || !held || waits) { poured = 0; return; }
+            if (poured <= 0 && Purse.Potions > 0) Sounds.Play(Noise.Drink, Near.Mouth, 0.8f);
+            poured += Time.deltaTime;
+            if (Purse.Potions > 0) WorkHands.Pour(Near.Mouth, poured / needs);
+            if (poured < needs) return;
+            poured = 0;
+            waits = true;
+            if (Purse.DrinkPotion()) Near.Cure(); else PotionScreen.Ask(Near);
         }
-
-        public static void Lift(Guard fallen, float seconds) => fallen.Help(seconds / Seconds, true);
 
         static Guard FindNear()
         {

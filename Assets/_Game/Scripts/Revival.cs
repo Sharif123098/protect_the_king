@@ -15,6 +15,7 @@ namespace ProtectTheKing
             if (Outcome != Outcome.Lost || Leaving) return;
             Outcome = Outcome.Walking;
             Victim = null;
+            if (Cart.Instance != null) Cart.Instance.Brace();
             foreach (var life in Life.All.ToArray()) if (life.Who != Who.Guard) life.Heal(life.Full);
             for (int i = Guard.Fallen.Count - 1; i >= 0; i--) if (i < Guard.Fallen.Count) Guard.Fallen[i].Life.Heal(Guard.Fallen[i].Life.Full * 0.7f);
             foreach (var guard in Guard.All) guard.Life.Heal(guard.Life.Full * 0.4f);

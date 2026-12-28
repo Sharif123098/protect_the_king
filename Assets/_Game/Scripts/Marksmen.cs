@@ -95,16 +95,16 @@ namespace ProtectTheKing
             float far = Vector3.Distance(from, to), spread = 0.05f + far * 0.022f;
             if (mark.TryGetComponent<Walker>(out var runs)) to += runs.Velocity * (duty == Duty.Archer ? far / ArrowSpeed : duty == Duty.Crossbow ? far / BoltSpeed : 0.03f);
             to += Random.insideUnitSphere * spread;
-            if (duty == Duty.Archer) Volley.Instance.Shoot(from, Volley.Aim(from, to, ArrowSpeed), damage * Random.Range(1.3f, 1.8f));
+            if (duty == Duty.Archer) Volley.Instance.Shoot(from, Volley.Aim(from, to, ArrowSpeed), damage * Edge(mark) * Random.Range(1.3f, 1.8f));
             else if (duty == Duty.Crossbow)
             {
                 bolts++;
-                Volley.Instance.Bolt(from, Volley.Aim(from, to, BoltSpeed), damage * Random.Range(2.7f, 3.5f));
+                Volley.Instance.Bolt(from, Volley.Aim(from, to, BoltSpeed), damage * Edge(mark) * Random.Range(2.7f, 3.5f));
                 reloadAt = Time.time + 0.7f;
             }
             else
             {
-                Volley.Instance.Fire(from + transform.forward * 0.6f, to - from, damage * Random.Range(3.4f, 4.6f));
+                Volley.Instance.Fire(from + transform.forward * 0.6f, to - from, damage * Edge(mark) * Random.Range(3.4f, 4.6f));
                 reloadAt = Time.time + 0.75f;
             }
         }
@@ -241,7 +241,7 @@ namespace ProtectTheKing
             if (!Standing(mark) || Walker.Flat(mark.Position - Position).magnitude > LanceReach + mark.Girth + 1) return;
             float pace = walker.Velocity.magnitude;
             Sounds.Play(Noise.FleshHit, mark.Position + Vector3.up, 0.9f);
-            mark.TakeHit(damage * (1.4f + pace * 0.24f), Position);
+            mark.TakeHit(damage * Edge(mark) * (1.4f + pace * 0.24f), Position);
             if (pace > 4.5f) mark.Stagger(Position);
         }
 

@@ -19,9 +19,6 @@ namespace ProtectTheKing
 
         float LongArm => duty == Duty.Halberd ? LongReach : 0;
 
-        /// How good he is with a blade, and how long he needs for a blow.
-        float Skill => duty == Duty.Banner || duty == Duty.Torch || Marksman || Serves ? 0.7f : duty == Duty.Axeman ? 2 : duty == Duty.Halberd ? 1.25f : 1;
-        float Slowness => (duty == Duty.Axeman ? 1.4f : duty == Duty.Halberd ? 1.25f : 1) * Courage(Position);
 
         /// How often they have done what only they can do, for tests.
         static int bolts, flasks, blessings, reels, rolls;
@@ -176,7 +173,7 @@ namespace ProtectTheKing
                 var t = Threat.All[i];
                 if (!Standing(t) || !Restless(t) || (t.Position - Position).sqrMagnitude > 49) continue;
                 t.Stagger(Position);
-                t.TakeHit(damage * 3.4f, Position);
+                t.TakeHit(damage * 3.4f * Edge(t), Position);
             }
         }
 

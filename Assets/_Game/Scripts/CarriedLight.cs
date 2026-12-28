@@ -16,6 +16,9 @@ namespace ProtectTheKing
         Figure figure;
         Transform view;
         float seed, burning = 1, dip;
+        MeshFilter fire; // what burns in his hand
+        Mesh usual;
+        Material yellow; // the glow of all figures is tinted
         Color deep, bright; // of the flame when it is low, and when it flares up
 
         public Light Light => lamp;
@@ -42,14 +45,53 @@ namespace ProtectTheKing
         {
             bright = torch ? new Color(1, 0.53f, 0.2f) : new Color(1, 0.66f, 0.34f);
             deep = torch ? new Color(1, 0.39f, 0.1f) : new Color(1, 0.56f, 0.24f);
+            open = torch;
             lamp.color = bright;
             lamp.range = torch ? 19 : 9.5f;
             lamp.intensity = strength = torch ? 13 : 3.2f;
         }
 
         void Awake() { figure = GetComponent<Figure>(); seed = transform.position.x * 3.7f + transform.position.z; if (lamp != null) Look(lamp.range > 12); }
-        void OnEnable() { if (lamp != null) All.Add(this); }
+        void OnEnable() { if (lamp != null) { All.Add(this); Kindle(); } }
         void OnDisable() => All.Remove(this);
+
+        bool open; // an open flame, no lantern
+        static readonly Color usualFire = new Color(1, 0.53f, 0.2f);
+
+        /// The colour that the player has bought for the torches. Lanterns stay as they are.
+        internal void Kindle()
+        {
+            if (!open || !Application.isPlaying) return;
+            Color glow = Paints.Fire(transform.GetSiblingIndex());
+            if (glow == bright) return;
+            bright = glow;
+            deep = glow == usualFire ? new Color(1, 0.39f, 0.1f) : new Color(glow.r * 0.9f, glow.g * 0.72f, glow.b * 0.9f);
+            // An eye takes blue and red for darker than yellow: they burn a little stronger.
+            strength = 13 * Mathf.Clamp(0.62f / (glow.r * 0.3f + glow.g * 0.59f + glow.b * 0.11f), 0.75f, 1.5f);
+            tries = 0;
+            Dye();
+        }
+
+        /// For tests.
+        internal string TellFlame()
+        {
+            string words = name + " open " + open + " bright " + bright + " tries " + tries + " fire " + (fire != null ? fire.sharedMesh.name + " " + fire.sharedMesh.GetInstanceID() + (fire.sharedMesh == usual ? " usual" : " dyed") + " first tints " + string.Join(" ", System.Array.ConvertAll(new[] { 0, 40, 60, 80, 100 }, i => i < fire.sharedMesh.vertexCount ? fire.sharedMesh.colors32[i].ToString() : "-")) : "none");
+            foreach (var part in GetComponentsInChildren<MeshFilter>(true)) if (part.name.Contains("Flame")) words += " | " + part.name + " " + part.gameObject.activeInHierarchy + " " + part.GetComponent<MeshRenderer>().sharedMaterial;
+            return words;
+        }
+
+        int tries; // the figure makes its flame a little later than this light wakes up
+
+        void Dye()
+        {
+            tries++;
+            if (fire == null) foreach (var part in GetComponentsInChildren<MeshFilter>(true)) if (part.name == "Flame") { fire = part; usual = part.sharedMesh; }
+            if (fire == null) return;
+            var drawn = fire.GetComponent<MeshRenderer>();
+            if (yellow == null) yellow = drawn.sharedMaterial;
+            fire.sharedMesh = bright == usualFire ? usual : Paints.Flame(usual, bright);
+            drawn.sharedMaterial = bright == usualFire ? yellow : Paints.Clear;
+        }
 
         void LateUpdate()
         {
@@ -58,6 +100,7 @@ namespace ProtectTheKing
                 if (Camera.main == null) return;
                 view = Camera.main.transform;
             }
+            if (fire == null && open && tries < 6 && bright != usualFire) Dye();
             Vector3 at = figure.LightPoint;
             burning = Mathf.MoveTowards(burning, Burn, Time.deltaTime);
             lamp.enabled = burning > 0.01f && (at - view.position).sqrMagnitude < Reach * Reach;

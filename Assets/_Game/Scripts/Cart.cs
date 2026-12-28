@@ -225,13 +225,14 @@ namespace ProtectTheKing
 
         /// The place on the ground behind its steps, where one reaches into it.
         public Vector3 Steps => transform.TransformPoint(new Vector3(0, 0, CartBody.Tail - 0.55f));
-        void OnEnable() => Journey.Ended += OnEnded;
-        void OnDisable() { Journey.Ended -= OnEnded; Dismiss(); if (Seated) StepOut(); }
-        void OnDestroy() { RoyalPath.Changed -= Measure; if (Instance == this) Instance = null; }
+        void OnEnable() { Journey.Ended += OnEnded; Journey.Rested += Patch; }
+        void OnDisable() { Journey.Ended -= OnEnded; Journey.Rested -= Patch; Dismiss(); if (Seated) StepOut(); }
+        void OnDestroy() { RoyalPath.Changed -= Measure; if (panesNow != null) Destroy(panesNow); if (scarsNow != null) Destroy(scarsNow); if (Instance == this) Instance = null; }
         void OnEnded(Outcome how) { if (Seated) StepOut(); }
 
         void Start()
         {
+            Prepare();
             king = King.Instance;
             if (king == null) return;
             kingFigure = king.GetComponent<Figure>();
@@ -268,9 +269,10 @@ namespace ProtectTheKing
             if (player != null) { Player(dt); if (Seated) Ride(dt); else KeepOut(); }
             Doors(dt);
             float flicker = 0.8f + 0.35f * Mathf.PerlinNoise(Time.time * 2.6f, 7), left = NightLights.Left(lamp.transform.position);
-            lamp.intensity = 4 * flicker * left * lit;
+            lamp.intensity = 4 * flicker * left * lit * Falter;
             bool near = eye != null && (eye.position - transform.position).sqrMagnitude < 18 * 18;
             if (cabinLamp.enabled != near) cabinLamp.enabled = near;
+            if (eye != null) ShowGlass(eye.position);
             cabinLamp.intensity = 0.55f * lit * (0.9f + 0.2f * Mathf.PerlinNoise(Time.time * 1.9f, 3));
         }
 
@@ -332,7 +334,7 @@ namespace ProtectTheKing
         {
             if (Carries && Time.time >= nextProbe) { nextProbe = Time.time + 0.05f; Probe(probe, 0.6f); probe = (probe + 1) % 4; }
             float length = CartBody.Front - CartBody.Rear, wide = CartBody.Half * 2;
-            var to = Quaternion.Euler(-Mathf.Atan2(ground[0] - ground[1], length) * Mathf.Rad2Deg + jolt * 0.5f, 0, Mathf.Atan2(ground[3] - ground[2], wide) * Mathf.Rad2Deg * 0.8f + jolt * 0.8f) * Tilted;
+            var to = Quaternion.Euler(-Mathf.Atan2(ground[0] - ground[1], length) * Mathf.Rad2Deg + jolt * 0.5f, 0, Mathf.Atan2(ground[3] - ground[2], wide) * Mathf.Rad2Deg * 0.8f + jolt * 0.8f) * Tilted * Hangs;
             lie = Quaternion.Slerp(lie, to, 1 - Mathf.Exp(-5 * dt));
             float high = Mathf.Lerp(ground[1], ground[0], -CartBody.Rear / length);
             body.localRotation = lie;

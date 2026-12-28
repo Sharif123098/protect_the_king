@@ -108,7 +108,7 @@ namespace ProtectTheKing
             figure = GetComponent<Figure>();
             carried = GetComponent<CarriedLight>();
             Life = GetComponent<Life>();
-            if (Life != null) Life.Softens = Soften;
+            if (Life != null) Life.Softens = Bears;
             seed = number * 17.3f + Random.value * 9;
             if (duty == Duty.Rider) Mount();
             if (duty == Duty.Hound) CallHound();
@@ -722,13 +722,13 @@ namespace ProtectTheKing
             if (swift && duty != Duty.Halberd && Random.value < 0.4f) return; // slips away under his blade
             Sounds.Play(Noise.FleshHit, opponent.Position + Vector3.up, 0.6f);
             if (duty == Duty.Halberd) Thrust(swift);
-            opponent.TakeHit(damage * Skill * (swift && duty == Duty.Halberd ? 1.5f : 1), Position);
+            opponent.TakeHit(damage * Skill * Edge(opponent) * (swift && duty == Duty.Halberd ? 1.5f : 1), Position);
             if (duty != Duty.Axeman) return;
             // The long axe also catches those beside him.
             for (int i = Threat.All.Count - 1; i >= 0; i--)
             {
                 var t = Threat.All[i];
-                if (t != opponent && Standing(t) && t.ScaresKing && Walker.Flat(t.Position - Position).magnitude < Reach + t.Girth && Fronts(t.Position, 0.1f)) t.TakeHit(damage, Position);
+                if (t != opponent && Standing(t) && t.ScaresKing && Walker.Flat(t.Position - Position).magnitude < Reach + t.Girth && Fronts(t.Position, 0.1f)) t.TakeHit(damage * Edge(t), Position);
             }
         }
 

@@ -96,8 +96,35 @@ namespace ProtectTheKing
             shown = 1;
         }
 
-        void OnEnable() => Journey.Rested += Fill;
-        void OnDisable() { Journey.Rested -= Fill; if (view != null && wide > 0) view.fieldOfView = wide; }
+        Goods bowIs = Goods.First(Shelf.Bows), gunIs = Goods.First(Shelf.Guns); // what he has bought and uses
+        Mesh usualBow, usualGun;
+        Material plain;
+        float limb = ArmsShape.Limb, bent = ArmsShape.Bent, barrel = ArmsShape.Barrel, nextShotAt;
+        int chamber = 1; // shots that are loaded
+
+        /// Bow and gun from the shop, and the sleeves in the colour of his men.
+        void Dress()
+        {
+            bowIs = Purse.Worn(Shelf.Bows);
+            Put(bow, bowIs, ref usualBow);
+            var size = bowIs.Number > 0 ? WareShape.BowSize(bowIs.Number) : new Vector2(ArmsShape.Limb, ArmsShape.Bent);
+            limb = size.x; bent = size.y;
+            if (gunIs != Purse.Worn(Shelf.Guns)) { gunIs = Purse.Worn(Shelf.Guns); chamber = gunIs.Shots; }
+            Put(gun, gunIs, ref usualGun);
+            barrel = gunIs.Number > 0 ? WareShape.Barrel(gunIs.Number) : ArmsShape.Barrel;
+            foreach (var part in GetComponentsInChildren<MeshRenderer>(true)) { if (plain == null) plain = part.sharedMaterial; part.sharedMaterial = Paints.Coat(plain); }
+
+            void Put(Transform what, Goods ware, ref Mesh usual)
+            {
+                var held = what.GetComponent<MeshFilter>();
+                if (usual == null) usual = held.sharedMesh;
+                var mesh = ware.Number > 0 ? Goods.Shaped(ware) : null;
+                held.sharedMesh = mesh != null ? mesh : usual;
+            }
+        }
+
+        void OnEnable() { Journey.Rested += Fill; Purse.Changed += Dress; Dress(); }
+        void OnDisable() { Journey.Rested -= Fill; Purse.Changed -= Dress; if (view != null && wide > 0) view.fieldOfView = wide; }
         void OnDestroy() { if (Instance == this) Instance = null; }
 
         void Fill() { Arrows = MostArrows; Shots = MostShots; }
@@ -165,10 +192,14 @@ namespace ProtectTheKing
             drawing = byCode = false;
             if (draw < 0.3f) return; // changed his mind
             Arrows--;
-            float power = Mathf.SmoothStep(0, 1, draw), pace = Mathf.Lerp(16, 46, power);
+            float power = Mathf.SmoothStep(0, 1, draw), pace = Mathf.Lerp(16, bowIs.Number == 3 ? 58 : 46, power);
             Vector3 from = eye.position + eye.forward * 0.6f - eye.up * 0.07f, to = eye.position + eye.forward * 16;
             to += Random.insideUnitSphere * Mathf.Lerp(0.9f, 0.12f, draw);
-            if (Volley.Instance != null) Volley.Instance.Shoot(from, Volley.Aim(from, to, pace), Mathf.Lerp(12, 50, power) * Renown.Might, true);
+            for (int i = 0; i < bowIs.Balls && Volley.Instance != null; i++)
+            {
+                Vector3 aside = eye.right * ((i - (bowIs.Balls - 1) * 0.5f) * 2);
+                Volley.Instance.Shoot(from + aside * 0.05f, Volley.Aim(from + aside * 0.05f, to + aside * (bowIs.Spread * 16), pace), Mathf.Lerp(12, 50, power) * Renown.Might * bowIs.Might, true, bowIs.Reels > 0 && draw >= 0.9f);
+            }
             Creature.Heard(eye.position, 6);
             twang = 1;
             nocked = 0;
@@ -177,14 +208,19 @@ namespace ProtectTheKing
 
         void Fire()
         {
-            if (!Ready || Loaded < 1) return;
+            if (!Ready || Loaded < 1 || Time.time < nextShotAt) return;
             if (Shots <= 0) { CommandScreen.Say("No powder. The next shot comes " + In((1 - NextShot) * ShotEvery)); return; }
             Shots--;
-            Loaded = 0;
+            nextShotAt = Time.time + 0.32f;
+            if (--chamber <= 0 || Shots <= 0) { Loaded = 0; chamber = gunIs.Shots; }
             recoil = 1;
             Vector3 to = eye.forward + Random.insideUnitSphere * Mathf.Lerp(0.022f, 0.004f, aim);
             // From the eye, so that it strikes what he looks at; flash and smoke come from the muzzle.
-            if (Volley.Instance != null) Volley.Instance.Fire(eye.position + eye.forward * 0.75f + eye.right * (0.12f * (1 - aim)) - eye.up * 0.12f, to, 120 * Renown.Might, true);
+            Vector3 muzzle = eye.position + eye.forward * 0.75f + eye.right * (0.12f * (1 - aim)) - eye.up * 0.12f;
+            var volley = Volley.Instance;
+            if (volley != null) volley.Fire(muzzle, to, 120 * Renown.Might * gunIs.Might, true);
+            if (volley != null && gunIs.Reels > 0 && volley.Met != null) Guard.Reels(volley.Met, eye.position, gunIs.Reels);
+            for (int i = 1; i < gunIs.Balls && volley != null; i++) volley.Fire(muzzle, to + Random.insideUnitSphere * (gunIs.Spread * (1 - 0.35f * aim)), 120 * Renown.Might * gunIs.Might, true, true);
             Creature.Heard(eye.position, 45);
             Shake(new Vector3(-5, Random.Range(-1f, 1f), Random.Range(-1f, 1f)));
         }
@@ -221,7 +257,7 @@ namespace ProtectTheKing
             bool aims = !sword && Ready && !down && Controls.Held(Act.Guard);
             aim = Mathf.MoveTowards(aim, aims ? 1 : 0, dt * 5);
             if (view != null) { float to = wide * (1 - 0.26f * Soft(aim) - (held == Weapon.Bow ? 0.06f * draw : 0)); if (Mathf.Abs(view.fieldOfView - to) > 0.01f) view.fieldOfView = to; }
-            draw = Mathf.MoveTowards(draw, drawing ? 1 : 0, dt / (drawing ? DrawTime : 0.05f));
+            draw = Mathf.MoveTowards(draw, drawing ? 1 : 0, dt / (drawing ? DrawTime / bowIs.Haste : 0.05f));
             if (byCode && draw >= 1) LetGo();
             twang = Mathf.MoveTowards(twang, 0, dt * 3.5f);
             recoil = Mathf.MoveTowards(recoil, 0, dt * 2.6f);
@@ -229,7 +265,7 @@ namespace ProtectTheKing
             if (Loaded < 1 && held == Weapon.Gun && shown >= 1 && Shots > 0)
             {
                 float before = Loaded;
-                Loaded = Mathf.MoveTowards(Loaded, 1, dt * Renown.Might / LoadTime);
+                Loaded = Mathf.MoveTowards(Loaded, 1, dt * Renown.Might * gunIs.Haste / LoadTime);
                 if (before < 0.16f && Loaded >= 0.16f) Sounds.Play(Noise.GunLoad, 0.8f);
             }
             if (held == Weapon.Bow) MoveBow(dt); else if (held == Weapon.Gun) MoveGun(dt);
@@ -253,10 +289,10 @@ namespace ProtectTheKing
             float d = Soft(draw), tremble = draw >= 1 ? Mathf.Sin(Time.time * 31) * 0.0012f : 0;
             Follow(bow, Vector3.Lerp(Vector3.Lerp(new Vector3(-0.2f, -0.27f, 0.62f), new Vector3(0.015f, -0.13f, 0.84f), d), new Vector3(0.012f, -0.1f, 0.84f), aim * d) + new Vector3(tremble, tremble, 0),
                 Quaternion.Euler(Mathf.Lerp(8, -13, d), Mathf.Lerp(16, -19, d), Mathf.Lerp(-38, -20, d)), dt);
-            float back = ArmsShape.Bent + 0.012f + Pull * d - 0.03f * twang * Mathf.Sin(twang * 40);
+            float back = bent + 0.012f + Pull * d - 0.03f * twang * Mathf.Sin(twang * 40);
             var nock = new Vector3(0.004f, 0.02f, -back);
-            Stretch(cordUp, new Vector3(0, ArmsShape.Limb * 0.985f, -ArmsShape.Bent + 0.05f), nock);
-            Stretch(cordLow, new Vector3(0, -ArmsShape.Limb * 0.985f, -ArmsShape.Bent + 0.05f), nock);
+            Stretch(cordUp, new Vector3(0, limb * 0.985f, -bent + 0.05f), nock);
+            Stretch(cordLow, new Vector3(0, -limb * 0.985f, -bent + 0.05f), nock);
             bool has = Arrows > 0 && nocked > 0.45f;
             if (arrow.gameObject.activeSelf != has) arrow.gameObject.SetActive(has);
             float fetch = 1 - Soft(Mathf.InverseLerp(0.45f, 1, nocked)); // the next arrow comes from below
@@ -274,7 +310,7 @@ namespace ProtectTheKing
             Follow(gun, Vector3.Lerp(rest, new Vector3(0.12f, -0.42f, 0.5f), load) + new Vector3(0, 0.03f * k, -0.13f * k), Quaternion.Slerp(Quaternion.Euler(-1 - 9 * k, Mathf.Lerp(-5, 0, a), Mathf.Lerp(3, 0, a)), Quaternion.Euler(-62, -24, 6), load), dt);
             // The left hand holds the barrel, or rams the ball down.
             float ram = load * (0.5f + 0.5f * Mathf.Sin(Loaded * LoadTime * 8.5f));
-            foreHand.SetLocalPositionAndRotation(Vector3.Lerp(new Vector3(0, -0.014f, 0.34f), new Vector3(0, 0.02f, ArmsShape.Barrel - 0.03f + 0.13f * ram), load), Quaternion.LookRotation(Vector3.forward, Vector3.right));
+            foreHand.SetLocalPositionAndRotation(Vector3.Lerp(new Vector3(0, -0.014f, 0.34f), new Vector3(0, 0.02f, barrel - 0.03f + 0.13f * ram), load), Quaternion.LookRotation(Vector3.forward, Vector3.right));
             Arm(armRight, gunHand, false, new Vector3(0.46f, -0.6f - 0.35f * a, 0.02f + 0.14f * a));
             Arm(armLeft, foreHand, true, new Vector3(-0.42f, -0.62f, 0.2f));
         }

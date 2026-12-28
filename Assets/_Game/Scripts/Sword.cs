@@ -172,8 +172,26 @@ namespace ProtectTheKing
             trail = new SwordTrail(transform);
         }
 
-        void OnEnable() { if (life != null) life.Softens = Soften; }
-        void OnDisable() { if (life != null) life.Softens = null; Blocking = false; }
+        void OnEnable() { if (life != null) life.Softens = Soften; Purse.Changed += Dress; Dress(); }
+        void OnDisable() { if (life != null) life.Softens = null; Blocking = false; Purse.Changed -= Dress; }
+
+        Goods blade = Goods.First(Shelf.Blades); // what he has bought and uses
+        Mesh usual;
+        Material plain;
+
+        /// The blade from the shop, and the sleeve in the colour of his men.
+        void Dress()
+        {
+            if (hand == null) return;
+            blade = Purse.Worn(Shelf.Blades);
+            var held = hand.GetComponent<MeshFilter>();
+            if (usual == null) usual = held.sharedMesh;
+            var mesh = blade.Number > 0 ? Goods.Shaped(blade) : null;
+            if (held.sharedMesh != (mesh != null ? mesh : usual)) held.sharedMesh = mesh != null ? mesh : usual;
+            var drawn = hand.GetComponent<MeshRenderer>();
+            if (plain == null) plain = drawn.sharedMaterial;
+            drawn.sharedMaterial = arm.GetComponent<MeshRenderer>().sharedMaterial = Paints.Coat(plain);
+        }
         void OnDestroy() { trail?.Destroy(); if (Instance == this) Instance = null; }
 
         bool Able => (life == null || life.Standing) && !Journey.Over;
@@ -203,7 +221,7 @@ namespace ProtectTheKing
             int which = group[Random.Range(0, group.Length)];
             if (which == lastStroke) which = group[(System.Array.IndexOf(group, which) + 1) % group.Length];
             stroke = strokes[lastStroke = which];
-            trail.Tint = stroke.Tint; trail.Strength = stroke.Streak; trail.Lasts = stroke.Lasts;
+            trail.Tint = blade.Streak ?? stroke.Tint; trail.Strength = stroke.Streak; trail.Lasts = stroke.Lasts;
             next = (next + 1) % turns.Length;
             from = held;
             strokeTime = 0;
@@ -275,7 +293,7 @@ namespace ProtectTheKing
             ahead.Normalize();
             bool struck = false, wood = false;
             Vector3 place = at + eye.forward, goes = eye.TransformDirection(stroke.Thrust ? new Vector3(0, 0, 1) : new Vector3(stroke.Push.y * 0.55f, -stroke.Push.x * 0.4f, 0.75f)).normalized;
-            float might = Damage * stroke.Weight * Renown.Might;
+            float might = Damage * stroke.Weight * Renown.Might * blade.Might;
             for (int i = Threat.All.Count - 1; i >= 0; i--)
             {
                 var threat = Threat.All[i];
@@ -284,7 +302,7 @@ namespace ProtectTheKing
                 float height = way.y;
                 way.y = 0;
                 float away = way.magnitude - threat.Girth;
-                if (away > Reach || height < -3.2f || height > 1.2f) continue;
+                if (away > Reach + blade.Reach || height < -3.2f || height > 1.2f) continue;
                 // Close by nearly everything before him is in the way of the blade.
                 float angle = Mathf.Lerp(85, stroke.Angle, Mathf.InverseLerp(0.2f, 1.4f, away));
                 if (way.sqrMagnitude > 0.04f && Vector3.Angle(way, ahead) > angle) continue;
@@ -294,6 +312,7 @@ namespace ProtectTheKing
                 if (threat.Body == null) Sounds.Play(Noise.WoodHit, place, 1);
                 else { place = at + eye.forward * Mathf.Clamp(way.magnitude, 0.6f, 1.9f); threat.Body.PartAt(ref place, eye.forward, false, out _); } // what he looks at
                 threat.TakeHit(might, place, goes, Weapon.Sword, true);
+                if (blade.Reels > 0) ProtectTheKing.Guard.Reels(threat, at, blade.Reels);
             }
             if (!struck && !wood && steep > -0.55f && Physics.SphereCast(at, 0.12f, eye.forward, out var hit, 1.7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && hit.normal.y < 0.6f && hit.collider.GetComponentInParent<Life>() == null) { wood = true; place = hit.point; }
@@ -344,7 +363,7 @@ namespace ProtectTheKing
         Pose Swing(float dt, in Pose rest)
         {
             if (tension > 0) { tension -= dt; dt *= 0.08f; }
-            strokeTime += dt;
+            strokeTime += dt *= blade.Haste;
             float t = strokeTime;
             var s = stroke;
             if (t < s.UpTime) { float k = t / s.UpTime; return Pose.Mix(from, s.Up, 1 - (1 - k) * (1 - k)); }

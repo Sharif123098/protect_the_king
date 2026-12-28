@@ -6,7 +6,7 @@ namespace ProtectTheKing
     /// Everything that flies: arrows and bullets, with the flash and the smoke of the guns. Guards and the commander both shoot through it.
     public sealed class Volley : MonoBehaviour
     {
-        const int MostArrows = 40, MostPuffs = 24, MostStreaks = 6;
+        const int MostArrows = 40, MostPuffs = 24, MostStreaks = 14;
         const float Fall = 9.8f, Sticks = 14, FlashTime = 0.09f, StreakTime = 0.07f, Farthest = 70;
 
         struct Arrow { public Vector3 at, speed; public float damage, until; public bool flies, mine, heavy; public Threat first; public Transform host; public Quaternion way; }
@@ -113,9 +113,9 @@ namespace ProtectTheKing
         // ---- Shooting
 
         /// An arrow on its way. mine: the commander's own, so its hit is heard clearly.
-        public void Shoot(Vector3 from, Vector3 speed, float damage, bool mine = false)
+        public void Shoot(Vector3 from, Vector3 speed, float damage, bool mine = false, bool heavy = false)
         {
-            arrows[nextArrow] = new Arrow { at = from, speed = speed, damage = damage, until = Time.time + 4, flies = true, mine = mine, way = Quaternion.LookRotation(speed) };
+            arrows[nextArrow] = new Arrow { at = from, speed = speed, damage = damage, until = Time.time + 4, flies = true, mine = mine, heavy = heavy, way = Quaternion.LookRotation(speed) };
             nextArrow = (nextArrow + 1) % MostArrows;
             Sounds.Play(Noise.BowShot, from, mine ? 1 : 0.7f);
         }
@@ -123,8 +123,7 @@ namespace ProtectTheKing
         /// The heavy bolt of a crossbow: whoever it strikes reels, and it goes on through the first one.
         public void Bolt(Vector3 from, Vector3 speed, float damage)
         {
-            Shoot(from, speed, damage);
-            arrows[(nextArrow + MostArrows - 1) % MostArrows].heavy = true;
+            Shoot(from, speed, damage, false, true);
         }
 
         /// The speed an arrow needs to come down on a place.
@@ -135,8 +134,12 @@ namespace ProtectTheKing
             return way / Mathf.Max(0.01f, time) + Vector3.up * (0.5f * Fall * time);
         }
 
+        /// Whom the last ball struck, or null.
+        internal Threat Met { get; private set; }
+
         /// A gun goes off: the ball is there at once. Returns true when it struck an enemy.
-        public bool Fire(Vector3 muzzle, Vector3 way, float damage, bool mine = false)
+        /// more: another ball of the same shot, without flash and noise of its own.
+        public bool Fire(Vector3 muzzle, Vector3 way, float damage, bool mine = false, bool more = false)
         {
             way.Normalize();
             float far = Farthest;
@@ -144,9 +147,11 @@ namespace ProtectTheKing
             bool wall = Physics.Raycast(muzzle, way, out var hit, Farthest, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (wall) { far = hit.distance; normal = hit.normal; }
             var struck = Struck(muzzle, way * far, out float part, mine ? 0.09f : 0.12f, mine);
+            Met = struck;
             Vector3 end = muzzle + way * (far * part);
             streaks[nextStreak] = new Streak { from = muzzle + way * 0.6f, to = end, born = Time.time };
             nextStreak = (nextStreak + 1) % MostStreaks;
+            if (more) { if (struck != null) struck.TakeHit(damage, end, way, Weapon.Gun, mine); return struck != null; }
             flash.transform.position = muzzle + way * 0.35f + Vector3.up * 0.1f;
             flashed = Time.time;
             Blow(muzzle + way * 0.15f, Vector3.zero, FlashTime, 0.34f, new Color(1, 0.8f, 0.45f, 0.95f));
@@ -281,7 +286,7 @@ namespace ProtectTheKing
                     a.at += step;
                     a.speed *= 0.85f;
                     Sounds.Play(Noise.Slash, place, 0.7f);
-                    struck.TakeHit(a.damage, place + step.normalized * 0.26f, step.normalized, Weapon.Bow, false);
+                    struck.TakeHit(a.damage, place + step.normalized * 0.26f, step.normalized, Weapon.Bow, a.mine);
                     a.damage *= 0.7f;
                     return;
                 }

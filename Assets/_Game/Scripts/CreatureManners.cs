@@ -14,6 +14,7 @@ namespace ProtectTheKing
         Act act;
         float actUntil, hunted, waited, gazed, cameAt; // hunted: since it lies in wait; waited: since the others sprang
         int side = 1, visits, bites; // bites: left before it scatters
+        float wild = 1; // how eager it is, see Nature.fury
         bool cried, raging;
         Hiding hiding;
         Taste taste;
@@ -32,7 +33,8 @@ namespace ProtectTheKing
         void Settle()
         {
             cried = raging = false;
-            bites = Random.Range(1, 4);
+            wild = Self.fury * Random.Range(0.8f, 1.25f); // no two are the same
+            bites = Random.Range(1, 4) + (wild > 1.4f ? 1 : 0);
             blows = rises = 0;
             riseAt = 0;
             brisk = Random.Range(0.9f, 1.1f);
@@ -167,7 +169,7 @@ namespace ProtectTheKing
                     if (bound && prey == quarry && Random.value < 0.6f) { Begin(Act.Charge, 2.5f); return; } // at the carriage it does not let go so soon
                     Vector3 from = prey != null ? prey.Position : king.Position;
                     goal = Away(from, Random.Range(6.5f, 9f), 55);
-                    Begin(Act.Scatter, Random.Range(1.8f, 3f));
+                    Begin(Act.Scatter, Random.Range(1.8f, 3f) / wild);
                     break;
                 case Act.Lure:
                     Tease(king, now);
@@ -210,7 +212,7 @@ namespace ProtectTheKing
                 if (Random.value < 0.35f) taste = (Taste)Random.Range(0, 6);
                 prey = Choose(king);
                 bites = Random.Range(1, 3);
-                Begin(Act.Prowl, Random.Range(1.5f, raging ? 2.5f : 5) * (1 - 0.7f * bold));
+                Begin(Act.Prowl, Random.Range(1.5f, raging ? 2.5f : 5) * (1 - 0.7f * bold) / wild);
             }
             if (prey == null || !prey.Standing || act == Act.Advance && now > actUntil) { prey = Choose(king); if (act == Act.Advance) actUntil = now + 5; }
             if (prey == null) { Flee(); return; }
@@ -425,7 +427,7 @@ namespace ProtectTheKing
             {
                 prey = Choose(king);
                 if (!raging && blows > 1 && Random.value < 0.18f) { Begin(Act.Watch, Random.Range(2.5f, 5f)); body.SetEyes(false); body.LookAhead(); }
-                else Begin(Act.Skulk, raging ? Random.Range(0.1f, 0.6f) : Random.Range(0.7f, 1.8f));
+                else Begin(Act.Skulk, raging ? Random.Range(0.1f, 0.6f) : Random.Range(0.7f, 1.8f) / wild);
             }
             if (act == Act.Watch)
             {
@@ -488,7 +490,7 @@ namespace ProtectTheKing
                 if (OnGround(Position, 1.5f, out var below)) floor = below.y;
                 return;
             }
-            if (near && now - struckAt > (raging ? 0.5f : 1.1f)) { Strike(Pick(away)); wish = Vector3.zero; return; }
+            if (near && now - struckAt > (raging ? 0.5f : 1.1f / wild)) { Strike(Pick(away)); wish = Vector3.zero; return; }
             wish = near ? Vector3.zero : to / away * (away > 11 || away < 4 ? Rush : Pace);
             if (OnGround(Position, 1.5f, out var ground)) floor = ground.y;
             // It passes over logs and between trunks, but not through houses and rocks.

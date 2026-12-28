@@ -6,11 +6,11 @@ namespace ProtectTheKing
     /// The pause of the phone: go on, how fast the view turns, help with aiming, picture, sound, main menu, leave.
     public sealed partial class Glass
     {
-        const int Entries = 7;
+        const int Entries = 8;
         readonly RectTransform[] entryAt = new RectTransform[Entries];
         readonly Text[] entry = new Text[Entries];
         readonly Image[] crest = new Image[Entries];
-        static readonly Crest[] crests = { Crest.Crown, Crest.Wheel, Crest.Aim, Crest.Picture, Crest.Horn, Crest.Tower, Crest.Door };
+        static readonly Crest[] crests = { Crest.Crown, Crest.Wheel, Crest.Aim, Crest.Picture, Crest.Horn, Crest.Tower, Crest.Door, Crest.Coin };
         int pressed = -1; // gives way under the finger
         float pressedAt;
         float timeBefore = 1;
@@ -49,13 +49,14 @@ namespace ProtectTheKing
             trouble.text = Phone.Trouble;
             string really = Game.CanContinue ? "Really? You go on from the last rest" : "Really leave? The journey ends.";
             entry[5].text = sure == 5 ? really : "Main menu";
+            entry[7].text = "Shop:  " + Purse.Coins + " coins";
             entry[6].text = sure == 6 ? really : "Leave the game";
         }
 
         /// A finger came down on the menu.
         void Pick(Vector2 at)
         {
-            if (Curtain.Covers) return; // on the way out
+            if (Curtain.Covers || ShopScreen.Now != null) return; // on the way out, or in the shop
             Vector2 middle = size * 0.5f;
             for (int i = 0; i < Entries; i++)
             {
@@ -71,6 +72,7 @@ namespace ProtectTheKing
                     case 2: Phone.TurnHelp(); break;
                     case 3: Phone.TurnPicture(); break;
                     case 4: Phone.TurnSound(); break;
+                    case 7: sure = 0; ShopScreen.Open(Write); return;
                     case 5: case 6:
                         if (sure != i) { sure = i; Write(); return; }
                         PlayerPrefs.Save();
@@ -105,9 +107,9 @@ namespace ProtectTheKing
             for (int i = 0; i < Entries; i++)
             {
                 bool main = i == 0;
-                var back = Box("Entry", place, new Vector2(560, main ? 80 : 66), MenuArt.Fill, main ? new Color(1, 0.79f, 0.38f) : i == 6 ? new Color(0.14f, 0.175f, 0.24f) : new Color(0.2f, 0.26f, 0.37f), out var plate);
+                var back = Box("Entry", place, new Vector2(560, main ? 78 : 62), MenuArt.Fill, main ? new Color(1, 0.79f, 0.38f) : i == 6 ? new Color(0.14f, 0.175f, 0.24f) : new Color(0.2f, 0.26f, 0.37f), out var plate);
                 back.anchorMin = back.anchorMax = Vector2.one * 0.5f;
-                back.anchoredPosition = new Vector2(0, main ? 248 : 242 - i * 78);
+                back.anchoredPosition = new Vector2(0, main ? 288 : i == 7 ? 206 : 206 - i * 73);
                 plate.type = Image.Type.Sliced;
                 MenuKit.Framed(plate).color = main ? Color.white : new Color(0.85f, 0.83f, 0.79f);
                 crest[i] = MenuKit.Box("Sign", back, new Vector2(0, 0.5f), new Vector2(18, 0), Vector2.one * (main ? 44 : 36), main ? MenuKit.Ink : MenuKit.Gold, MenuArt.Of(crests[i]));

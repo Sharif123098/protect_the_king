@@ -61,6 +61,7 @@ Shader "ProtectTheKing/Sword"
                 // Steel, iron, mail and bright steel are columns 8 to 11 of the lowest row of the palette, gold is column 3 of the next.
                 float column = floor(input.uv.x * 16), row = floor(input.uv.y * 4);
                 float metal = (row == 0 && column >= 8 && column <= 11) || (row == 1 && column == 3) ? 1 : 0.08;
+                if (row == 3 && column >= 6 && column <= 9) metal = 2; // what shines by itself
                 o.uv = float3(input.uv, metal);
                 return o;
             }
@@ -80,6 +81,7 @@ Shader "ProtectTheKing/Sword"
                 float3 n = normalize(input.normalWS), eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 float metal = input.uv.z;
                 float3 colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb;
+                if (metal > 1.5) return half4(colour * 1.35 + 0.05, 1);
                 float3 soft = SampleSH(n), glint = SampleSH(reflect(-eye, n)) * metal * 1.5;
                 Shine(GetMainLight(), n, eye, metal, soft, glint);
                 #if defined(_ADDITIONAL_LIGHTS)

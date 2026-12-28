@@ -33,7 +33,7 @@ namespace ProtectTheKing
         {
             if (kind == Labour.None || Burden.Now != null || !Ready()) return;
             if (one.kind != kind && one.shown > 0.05f) { one.askedAt = Time.frameCount - 2; return; } // first the hands come down
-            if (one.kind != kind || one.shown <= 0) { one.kind = kind; one.stroke = int.MinValue; if (beat < 0) Beat = 0; one.seenL = left; one.seenR = right; one.Take(ToolOf(kind)); }
+            if (one.kind != kind || one.shown <= 0) { one.kind = kind; one.stroke = int.MinValue; if (beat < 0) Beat = 0; one.seenL = left; one.seenR = right; if (kind != Labour.Light) flask = null; one.Take(ToolOf(kind)); }
             one.pointL = left; one.pointR = right; one.effort = effort; one.given = beat;
             one.askedAt = Time.frameCount;
             if (!one.enabled) one.enabled = true;
@@ -75,6 +75,23 @@ namespace ProtectTheKing
             if (kind == Labour.Chop) place += Vector3.up * 0.42f;
             if (kind == Labour.Light) place += Vector3.up * 0.9f;
             Show(kind, place, 0.6f + 0.4f * done);
+        }
+
+        static Mesh flask;
+        static float tips;
+
+        /// Holds a healing potion to somebody's mouth. done: 0 to 1, the bottle tips over meanwhile.
+        internal static void Pour(Vector3 mouth, float done)
+        {
+            var models = WareModels.Now;
+            if (models == null || Burden.Now != null || !Ready()) return;
+            flask = models.potion;
+            tips = done;
+            // Low enough to belong to him who lies there, high enough to be seen.
+            var view = Ambushes.Eye;
+            Vector3 at = view.position + (mouth - view.position).normalized * 0.42f + view.forward * 0.16f - view.up * 0.06f;
+            Show(Labour.Light, at, at, 0.5f);
+            if (one.kind == Labour.Light) one.tool.GetComponent<MeshFilter>().sharedMesh = flask;
         }
 
         /// Makes the hands while the world is being loaded.
@@ -246,6 +263,7 @@ namespace ProtectTheKing
             Arm(armL, true, fistL, Vector3.zero); Arm(armR, false, fistR, Vector3.zero);
             if (toolIs == Held.None) return;
             var turn = toolIs == Held.Lantern ? Quaternion.Inverse(eye.rotation) * Quaternion.Euler(0, eye.eulerAngles.y, 0) : Quaternion.LookRotation(ar, Vector3.ProjectOnPlane(up - Vector3.forward * 0.4f, ar)) * Quaternion.Euler(0, 0, toolIs == Held.Axe ? 180 : 0);
+            if (flask != null) { turn *= Quaternion.Euler(0, 0, 105 * Ease(0.1f, 0.6f, tips)); r += turn * new Vector3(0, 0.045f, 0.03f); }
             tool.SetLocalPositionAndRotation(r, turn);
         }
 

@@ -14,7 +14,7 @@ namespace ProtectTheKing
 
         Canvas screen;
         EventSystem events;
-        MenuButton goOn, sound, leave, quit;
+        MenuButton goOn, shop, sound, leave, quit;
         Text speed, note;
         PlayerMovement stopped;
         float timeBefore = 1;
@@ -47,7 +47,7 @@ namespace ProtectTheKing
                 if (Controls.Down(Act.Cancel) && !Busy) Show(true);
                 return;
             }
-            if (Curtain.Covers) return; // on the way out
+            if (Curtain.Covers || ShopScreen.Now != null || ShopScreen.Left == Time.frameCount) return; // on the way out, or in the shop
             if (Time.timeScale != 0) { timeBefore = Time.timeScale; Time.timeScale = 0; } // a held breath has ended meanwhile
             if (Controls.Down(Act.Cancel)) Show(false);
         }
@@ -94,6 +94,7 @@ namespace ProtectTheKing
             speed.text = MenuKit.Number(Phone.Feeling);
             sound.Text = Phone.Sound ? "Sound: on" : "Sound: off";
             sound.Shows = Phone.Sound ? Crest.Horn : Crest.Mute;
+            shop.Text = "Shop:  " + Purse.Coins + " coins";
             leave.Text = sure == 1 ? "Really leave the king here?" : "Main menu";
             quit.Text = sure == 2 ? "Really leave the king here?" : "Quit";
             note.text = Game.CanContinue ? "You can go on later from the last resting place." : "The king has not come to a resting place yet: this journey cannot be continued later.";
@@ -110,8 +111,8 @@ namespace ProtectTheKing
             dark.transform.SetAsFirstSibling();
             Vector2 middle = Vector2.one * 0.5f;
             const float wide = 480, high = 60;
-            MenuKit.Label("Title", root, middle, new Vector2(0, 268), new Vector2(900, 70), 48, TextAnchor.MiddleCenter, MenuKit.Bone, "The night holds its breath", true);
-            float at = 176;
+            MenuKit.Label("Title", root, middle, new Vector2(0, 292), new Vector2(900, 70), 48, TextAnchor.MiddleCenter, MenuKit.Bone, "The night holds its breath", true);
+            float at = 206;
             MenuButton Next(string words, Crest sign, Worth worth, System.Action act)
             {
                 float own = worth == Worth.Main ? 80 : high;
@@ -120,6 +121,7 @@ namespace ProtectTheKing
                 return button;
             }
             goOn = Next("Go on", Crest.Crown, Worth.Main, () => Show(false));
+            shop = Next("Shop", Crest.Coin, Worth.Usual, () => ShopScreen.Open(() => { Settle(); events.SetSelectedGameObject(shop.gameObject); }));
             speed = MenuKit.Speed(root, middle, new Vector2(0, at), new Vector2(wide, high), 23, Settle);
             at -= high + 13;
             sound = Next("Sound", Crest.Horn, Worth.Usual, () => { Phone.TurnSound(); Settle(); });

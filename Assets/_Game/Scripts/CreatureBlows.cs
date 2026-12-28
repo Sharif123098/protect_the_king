@@ -175,7 +175,7 @@ namespace ProtectTheKing
                 if (horses) Cart.Instance.Torment();
                 else Habit(life, walled);
                 Crushing = swing.heavy;
-                damage *= horses ? 0.25f : walled ? 0.32f : 1;
+                if (horses) damage *= 0.25f; // at the king in the cabin it goes into the walls, see King and CartWounds
                 Aims.Hits[(int)Counted(life)]++;
                 Aims.Harm[(int)Counted(life)] += damage;
                 life.TakeHit(damage, Position);

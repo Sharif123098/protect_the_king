@@ -13,23 +13,24 @@ namespace ProtectTheKing
     {
         public readonly string title;
         public readonly float health, radius, height, girth, acceleration, turning; // the last two for the Walker
+        public readonly float fury; // how soon it strikes again: 1 is usual, more is wilder
         public readonly float pace, rush; // metres per second: moving about, going for someone
         public readonly float reach, damage, heavy, shove; // metres; health taken by Attack and by Heavy; how hard a blow pushes
 
-        Nature(string title, float health, float radius, float height, float girth, float acceleration, float turning, float pace, float rush, float reach, float damage, float heavy, float shove)
+        Nature(string title, float health, float radius, float height, float girth, float acceleration, float turning, float pace, float rush, float reach, float damage, float heavy, float shove, float fury)
         {
             this.title = title; this.health = health; this.radius = radius; this.height = height; this.girth = girth;
             this.acceleration = acceleration; this.turning = turning; this.pace = pace; this.rush = rush;
-            this.reach = reach; this.damage = damage; this.heavy = heavy; this.shove = shove;
+            this.reach = reach; this.damage = damage; this.heavy = heavy; this.shove = shove; this.fury = fury;
         }
 
         static readonly Nature[] all =
         {
-            new Nature("Crawler", 75, 0.45f, 1.1f, 0.4f, 15, 7, 1.9f, 4.3f, 2, 16, 22, 1.5f),
-            new Nature("Stalker", 330, 0.55f, 2.6f, 0.6f, 12, 5, 1.8f, 4.8f, 2.7f, 34, 48, 5),
-            new Nature("Rootfiend", 620, 0.8f, 3.2f, 1.1f, 5, 2.6f, 1.3f, 2.2f, 3, 32, 54, 5),
-            new Nature("Wraith", 260, 0.4f, 2.2f, 0.4f, 5, 4, 1.4f, 2.7f, 2.4f, 20, 30, -4),
-            new Nature("Zombie", 85, 0.4f, 1.8f, 0.35f, 6, 3.6f, 0.95f, 1.5f, 1.8f, 17, 27, 2)
+            new Nature("Crawler", 75, 0.45f, 1.1f, 0.4f, 15, 7, 1.9f, 4.3f, 2, 14, 20, 1.5f, 1.45f),
+            new Nature("Stalker", 330, 0.55f, 2.6f, 0.6f, 12, 5, 1.8f, 4.8f, 2.7f, 34, 50, 5, 1.2f),
+            new Nature("Rootfiend", 620, 0.8f, 3.2f, 1.1f, 5, 2.6f, 1.3f, 2.2f, 3, 38, 66, 5, 0.75f),
+            new Nature("Wraith", 260, 0.4f, 2.2f, 0.4f, 5, 4, 1.4f, 2.7f, 2.4f, 20, 30, -4, 1),
+            new Nature("Zombie", 85, 0.4f, 1.8f, 0.35f, 6, 3.6f, 0.95f, 1.5f, 1.8f, 18, 30, 2, 0.8f)
         };
         public static ref readonly Nature Of(Kind kind) => ref all[(int)kind];
     }

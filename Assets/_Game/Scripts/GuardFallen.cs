@@ -40,7 +40,7 @@ namespace ProtectTheKing
             Unhorsed(Position + transform.forward * 3);
             down = true;
             fellAt = Time.time;
-            Helped = 0;
+            Helped = bandaged = 0;
             helper = null;
             patient = null;
             Order = Order.ProtectKing;
@@ -84,6 +84,19 @@ namespace ProtectTheKing
             byCommander = false;
         }
 
+        /// Where the potion goes.
+        internal Vector3 Mouth => Position - transform.forward * 1.5f + Vector3.up * 0.3f;
+
+        /// The commander's healing potion: he is as good as new.
+        internal void Cure()
+        {
+            if (!down || !Fallen.Contains(this)) return;
+            byCommander = true;
+            Life.Heal(Life.Full);
+        }
+
+        float bandaged; // how far his comrades have bandaged him: that keeps him alive, but only a potion or a blessing gets him up
+
         /// Someone kneels beside him and does part of the work of getting him up.
         public void Help(float share, bool commander = false)
         {
@@ -114,7 +127,7 @@ namespace ProtectTheKing
             else if (player == null || (player.position - Position).sqrMagnitude > OutOfSight * OutOfSight) gameObject.SetActive(false);
         }
 
-        /// Goes to a fallen comrade and helps him up while no enemy is near. True while he does.
+        /// Goes to a fallen comrade and bandages him, so that he lives longer, while no enemy is near. True while he does.
         bool Tend()
         {
             bool free = opponent == null && !rides && !Alarmed && (Order == Order.ProtectKing || Order == Order.FollowMe || Order == Order.Scout) && Fallen.Count > 0;
@@ -134,7 +147,8 @@ namespace ProtectTheKing
             walker.Stop();
             walker.Face(patient.Middle - Position);
             TendWith(patient); // see GuardWork
-            patient.Help(Beat / HelpTime);
+            patient.bandaged += Beat / HelpTime;
+            if (patient.bandaged >= 1) { patient.fellAt = Time.time + Patience; patient.helper = null; patient = null; if (figure != null && figure.Labour == Labour.Bandage) figure.Rest(); }
             return true;
         }
 
@@ -143,6 +157,7 @@ namespace ProtectTheKing
         {
             foreach (var lying in Fallen)
             {
+                if (lying.bandaged >= 1) continue;
                 if (lying.helper != null && lying.helper.patient == lying && All.Contains(lying.helper)) continue;
                 float mine = Way(this, lying);
                 if (mine > (Outpost ? 22 : 45)) continue;

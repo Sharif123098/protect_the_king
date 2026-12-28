@@ -38,7 +38,7 @@ namespace ProtectTheKing
 
         Canvas still, live, fight, wheel, hints, end, list;
         GameObject guardPanel, kingPanel, helpBar;
-        Image kingLife, ownLife, helped, arc, dot, ring, wedge, cover;
+        Image kingLife, cartLife, ownLife, helped, arc, dot, ring, wedge, cover;
         Text kingText, warning, said, wheelWho, helpText, endTitle, endReason, endKey;
         CanvasGroup saidFade, hintFade, ownFade, helpFade, arcFade, endFade;
 
@@ -51,7 +51,7 @@ namespace ProtectTheKing
         Life king, own;
         Threat nearest;
         Transform eye;
-        float ownUntil, endedAt = -1, lifeAt = -1, ownAt = -1, helpedAt = -1, wokeAt;
+        float ownUntil, endedAt = -1, lifeAt = -1, wallsAt = -1, ownAt = -1, helpedAt = -1, wokeAt;
 
         static CommandScreen instance;
         const float MoreBar = 110;
@@ -125,10 +125,10 @@ namespace ProtectTheKing
         void BuildWay()
         {
             arrowShape = Arrow(32, out arrowPicture);
-            nearName = Label("Near", live.transform, Top, new Vector2(-138, -55), new Vector2(80, 24), 15, TextAnchor.MiddleLeft, Dim);
-            nearFar = Label("Near far", live.transform, Top, new Vector2(-58, -55), new Vector2(80, 24), 17, TextAnchor.MiddleLeft, Bone);
-            roadFar = Label("Road far", live.transform, Top, new Vector2(92, -55), new Vector2(180, 24), 17, TextAnchor.MiddleRight, Gold);
-            arrow = Box("Way", fight.transform, Top, new Vector2(4, -67), new Vector2(17, 17), Gold, arrowShape);
+            nearName = Label("Near", live.transform, Top, new Vector2(-138, -66), new Vector2(80, 24), 15, TextAnchor.MiddleLeft, Dim);
+            nearFar = Label("Near far", live.transform, Top, new Vector2(-58, -66), new Vector2(80, 24), 17, TextAnchor.MiddleLeft, Bone);
+            roadFar = Label("Road far", live.transform, Top, new Vector2(92, -66), new Vector2(180, 24), 17, TextAnchor.MiddleRight, Gold);
+            arrow = Box("Way", fight.transform, Top, new Vector2(4, -78), new Vector2(17, 17), Gold, arrowShape);
             arrow.rectTransform.pivot = Middle;
             arrow.enabled = false;
         }
@@ -499,6 +499,7 @@ namespace ProtectTheKing
             }
             if (this.king == null) king.TryGetComponent(out this.king);
             if (this.king != null) Fill(kingLife, this.king.Share, KingBar, ref lifeAt);
+            if (Cart.Instance != null) Fill(cartLife, Cart.Instance.Whole, KingBar, ref wallsAt);
         }
 
         static void Fill(Image bar, float share, float width, ref float shown)
@@ -573,6 +574,8 @@ namespace ProtectTheKing
                 endTitle.text = "The king has reached his throne";
                 endReason.text = Guard.All.Count == men ? "All of his guards came home with him." : Guard.All.Count + " of " + men + " guards came home with him.";
                 endReason.text += "   " + Renown.Title + ", score " + Score.Points + (Score.Points >= Score.Best ? ", your best." : ". Your best: " + Score.Best + ".");
+                endReason.text += "\n+" + Journey.Pay + " coins" + (Journey.PayLost == 0 ? " for a mission without losses." : ". " + Journey.PayLost + (Journey.PayLost == 1 ? " man" : " men") + " stayed behind, with everybody it would have been " + Purse.MostPay + ".") + "   You have " + Purse.Coins + " coins.";
+                Sounds.Play(Noise.Coins, 0.6f);
                 endKey.text = Controls.Touch ? "Tap: the next evening in the castle" : "Enter:  the next evening in the castle      Esc:  to the menu";
                 return;
             }
@@ -741,12 +744,13 @@ namespace ProtectTheKing
 
         void BuildKing()
         {
-            var panel = Box("King", still.transform, Top, new Vector2(0, -12), new Vector2(392, 72), Night);
+            var panel = Box("King", still.transform, Top, new Vector2(0, -12), new Vector2(392, 82), Night);
             kingPanel = panel.gameObject;
             BuildWay();
             kingText = Label("King", live.transform, Top, new Vector2(0, -14), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Bone);
-            kingLife = Bar("Life", -42, Blood);
-            warning = Label("Warning", live.transform, Top, new Vector2(0, -85), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Danger);
+            kingLife = Bar("King", -40, Blood);
+            cartLife = Bar("Cabin", -52, new Color(0.6f, 0.68f, 0.78f));
+            warning = Label("Warning", live.transform, Top, new Vector2(0, -95), new Vector2(380, 24), 16, TextAnchor.MiddleCenter, Danger);
             warning.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
             warning.enabled = false;
 
@@ -845,7 +849,7 @@ namespace ProtectTheKing
             Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 340), 14, TextAnchor.MiddleLeft, Gold).text =
                 "Left mouse\nRight mouse\nWheel, V\nCtrl or R\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nF1";
             Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 340), 14, TextAnchor.MiddleLeft, Bone).text =
-                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\ncrouch: creep up on enemies\nhold: help a fallen guard up\nclimb onto the carriage, drive it\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
+                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\ncrouch: creep up on enemies\nhold: healing potion for a fallen guard\nclimb onto the carriage, drive it\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
             foreach (var text in panel.GetComponentsInChildren<Text>()) text.lineSpacing = 1.45f;
         }
 

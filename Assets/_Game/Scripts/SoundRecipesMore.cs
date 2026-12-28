@@ -29,8 +29,37 @@ namespace ProtectTheKing
                 case Noise.ManShout: ManShout(v, version); break;
                 case Noise.Drum: FieldDrum(v, version); break;
                 case Noise.Bark: Bark(v, version); break;
+                case Noise.Glass: Glass(v, version); break;
+                case Noise.Coins: Coins(v, version); break;
+                case Noise.Drink: Drink(v); break;
                 default: MakeAdventure(noise, v, version); break;
             }
+        }
+
+        /// A pane bursts, and its pieces fall.
+        void Glass(float v, int version)
+        {
+            Tick(0, 1, 2600 * v, 0.02f, 0.9f);
+            Air(0, 0.16f, 0.6f, new Line(0, 5200 * v, 0.16f, 3000), 0.8f, new Line(0, 1, 0.04f, 0.5f, 0.16f, 0), 0.5f, 60);
+            for (int i = 0; i < 9 + version * 2; i++) Ring(0.01f + Dice(0, 0.5f) * Dice(0.2f, 1), Dice(0.1f, 0.35f), Dice(2100, 5200) * v, Dice(0.05f, 0.16f), bell, 0.2f, 0.02f);
+            Forest(0.2f, 0.6f, 0.4f);
+            Finish(0.26f);
+        }
+
+        /// A handful of coins into a purse.
+        void Coins(float v, int version)
+        {
+            for (int i = 0; i < 6 + version; i++) Ring(i * Dice(0.035f, 0.07f), Dice(0.3f, 0.6f), Dice(2500, 4300) * v, Dice(0.07f, 0.16f), bell, 0.15f, 0.012f);
+            Finish(0.2f);
+        }
+
+        /// A cork, and three gulps.
+        void Drink(float v)
+        {
+            Thud(0, 0.7f, 620 * v, 280, 0.03f, 0.5f);
+            for (int i = 0; i < 3; i++) Thud(0.34f + i * 0.27f, 0.8f, 150 * v, 330 * v, 0.06f, 0.15f);
+            Air(1.15f, 0.4f, 0.3f, new Line(0, 900, 0.4f, 500), 0.9f, new Line(0, 0, 0.1f, 1, 0.4f, 0), 0.3f, 8);
+            Finish(0.25f);
         }
 
         /// A skin drum carried on a belt: deep, with the rattle of its strings.

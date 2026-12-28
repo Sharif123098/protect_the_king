@@ -25,7 +25,7 @@ namespace ProtectTheKing
         {
             switch (noise)
             {
-                case Noise.SteelHit: case Noise.Parry: case Noise.TwigSnap: return Bright;
+                case Noise.SteelHit: case Noise.Parry: case Noise.TwigSnap: case Noise.Glass: case Noise.Coins: return Bright;
                 case Noise.CrawlerCall: case Noise.CrawlerAttack: case Noise.CrawlerHurt: case Noise.WraithAttack: case Noise.Rustle: case Noise.Whisper: case Noise.Swing: case Noise.Step: case Noise.BowDraw: case Noise.BowShot: case Noise.GunShot: case Noise.GunLoad: case Noise.HorseCall: return Clear;
                 case Noise.Won: case Noise.Lost: case Noise.Release: case Noise.Heartbeat: case Noise.Owl: case Noise.FarCall: case Noise.CartRoll: case Noise.Thunder: return Low;
                 default: return Plain;

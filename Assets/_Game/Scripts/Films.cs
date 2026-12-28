@@ -8,7 +8,7 @@ namespace ProtectTheKing
 
     /// The short films (ads) that a player may watch for a reward. The game talks to nobody else about them, and mostly it only needs Ask.
     /// On Android they come from Google (Plugins/Android/RewardFilms.java, put into the APK by Editor/PhoneFilms.cs), in the Editor and on a computer a stand-in takes their place.
-    public sealed class Films : MonoBehaviour
+    public sealed partial class Films : MonoBehaviour
     {
         /// Google's own ids for TESTS. They show test films and earn nothing. Before the game goes into a shop, put the ids of one's own AdMob account here, both of them, and nowhere else.
         /// Never watch real films in one's own game: that closes the account. The PhoneFilms builder reads AppId from here.
@@ -162,7 +162,8 @@ namespace ProtectTheKing
         static void Begin() { try { java.CallStatic("show"); } catch (Exception e) { one.Told("failed " + e.Message); } }
 #else
         const bool Phone = false;
-        static void Fetch() { one.CancelInvoke(nameof(Found)); if (Fake != "slow") one.Invoke(nameof(Found), 0.8f); }
+        static void Fetch() { one.StopCoroutine(nameof(Soon)); if (Fake != "slow") one.StartCoroutine(nameof(Soon)); }
+        System.Collections.IEnumerator Soon() { yield return new WaitForSecondsRealtime(0.8f); Found(); } // also while the game stands still
         void Found() { if (State == FilmState.Coming) Told(Fake == "" || Fake == "failed" ? "ready" : "none " + Fake); }
 
         static void Begin()

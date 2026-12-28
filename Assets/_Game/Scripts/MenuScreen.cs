@@ -35,7 +35,7 @@ namespace ProtectTheKing
         Canvas screen;
         CanvasGroup fade;
         Sprite shade;
-        MenuButton goOn, begin, design, night, sound;
+        MenuButton goOn, begin, design, shop, night, sound;
         Text speed;
         float glide, lift, lit = -1, litFar = -1, seed;
         bool sure;
@@ -85,7 +85,7 @@ namespace ProtectTheKing
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             glide = Mathf.MoveTowards(glide, designer.Open ? 1 : 0, dt / Glide);
             Look(dt);
-            float seen = Mathf.Clamp01(1 - glide * 3.5f);
+            float seen = ShopScreen.Now != null ? 0 : Mathf.Clamp01(1 - glide * 3.5f);
             if (fade.alpha != seen)
             {
                 fade.alpha = seen;
@@ -184,6 +184,7 @@ namespace ProtectTheKing
             if (goes) goOn = Next("Continue", Crest.Crown, Worth.Main, 92, 34, () => Leave(Game.Continue), Game.ContinueWords);
             else begin = Next("New journey", Crest.Crown, Worth.Main, 92, 34, Begin, "An evening in the castle, before the first errand");
             design = Next("Design the escort", Crest.Shield, Worth.Usual, 76, 27, Design, "");
+            shop = Next("Shop", Crest.Coin, Worth.Usual, 62, 24, () => ShopScreen.Open(() => { Write(); if (!Controls.Touch) shop.Select(); }), "");
             if (goes) begin = Next("New journey", Crest.Banner, Worth.Usual, 62, 24, Begin);
 
             at -= 4;
@@ -206,6 +207,7 @@ namespace ProtectTheKing
         {
             sure = false;
             begin.Text = "New journey";
+            shop.Below = Purse.Coins + " coins. Weapons, carriage, lights, uniforms";
             design.Below = ArmyPlan.Now.Length + " soldiers march with the king";
             night.Text = Game.LongNight ? "Night: long" : "Night: short";
             night.Below = Game.LongNight ? "every stretch of the road" : "some stretches left out";

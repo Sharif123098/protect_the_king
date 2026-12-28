@@ -114,8 +114,17 @@ namespace ProtectTheKing
             }
             for (int g = 0; g < ready.Length; g++) ready[g].gameObject.SetActive(marches[g]);
         }
-        void OnEnable() => Life.Fell += OnFell;
-        void OnDisable() => Life.Fell -= OnFell;
+        void OnEnable() { Life.Fell += OnFell; Guard.GivenUp += OnLeft; }
+        void OnDisable() { Life.Fell -= OnFell; Guard.GivenUp -= OnLeft; }
+
+        /// A man stays behind on the road: the errand pays less.
+        static void OnLeft(Guard man) { if (Campaign.Travels) Purse.Lose(); }
+        /// Those who still lie there when the world is loaded anew stay behind, too.
+        static void CountFallen() { for (int i = 0; i < Guard.Fallen.Count; i++) Purse.Lose(); Purse.MarkLost(); }
+
+        /// What the last errand has paid, and how many men it cost.
+        internal static int Pay { get; private set; }
+        internal static int PayLost { get; private set; }
 
         void Start()
         {
@@ -141,6 +150,7 @@ namespace ProtectTheKing
         internal void Depart()
         {
             StartAt(0);
+            Purse.SetLost(0);
             skip = Doze();
             Campaign.Turn(Phase.Road);
             restedAt = Time.time + 20;
@@ -153,7 +163,7 @@ namespace ProtectTheKing
             {
                 float now = Time.unscaledTime;
                 if (Leaving || Outcome == Outcome.Lost) return; // RevivalScreen asks him how it goes on
-                if (now >= endedAt + Pause && Controls.Down(Act.Cancel)) { Leaving = true; Game.ToMenu(); }
+                if (now >= endedAt + Pause && Controls.Down(Act.Cancel)) { Leaving = true; Films.Break(Game.ToMenu); }
                 else if (now >= endedAt + Pause && Controls.Down(Act.Confirm)) TryAgain();
                 return;
             }
@@ -179,6 +189,11 @@ namespace ProtectTheKing
             if (King.Instance != null && King.Instance.TryGetComponent<Life>(out var his)) Score.Win(Mathf.RoundToInt(his.Share * 300), "The king is well");
             Score.Win(Guard.All.Count * 40, Guard.All.Count + " men came home");
             Score.Win(1000, "Home again");
+            PayLost = Purse.LostMen + Guard.Fallen.Count;
+            Pay = Purse.PayFor(PayLost);
+            Purse.Earn(Pay);
+            Purse.SetLost(0);
+            Films.PrepareBreak();
             Campaign.Finish();
             StartAt(0);
             Game.Leg = Leg.Out;
@@ -227,6 +242,8 @@ namespace ProtectTheKing
                 if ((guard.Position - king.Position).sqrMagnitude < Around * Around) guard.Life.Heal(guard.Life.Full);
             }
             Rested?.Invoke();
+            Purse.MarkLost();
+            if (Game.Homeward) Films.PrepareBreak(); // so that it is there when they are home
             Score.Win(50, "A stretch of the road is behind you");
             scoreThen = Score.Points;
             renownThen = Renown.Points;
@@ -246,6 +263,7 @@ namespace ProtectTheKing
             dozes = true;
             if (asleep < 2) { skip = 0; return; }
             Saga.Keep();
+            CountFallen();
             StartAt((now + asleep) * stage);
             skip = Doze();
             Game.Save(Began, skip);
@@ -258,6 +276,7 @@ namespace ProtectTheKing
             Game.Leg = Leg.Home;
             Campaign.Homeward();
             Saga.Keep();
+            CountFallen();
             StartAt(0); // the king's sleep is decided when the other road is there
             Game.Save(0, skip);
             Curtain.Load(Game.World, "The Way Home", Campaign.Now.Turning);
@@ -270,10 +289,11 @@ namespace ProtectTheKing
         {
             if (Outcome == Outcome.Walking || Leaving) return;
             Leaving = true;
-            if (Outcome == Outcome.Won) { Game.NextEvening(); return; }
+            if (Outcome == Outcome.Won) { Films.Break(Game.NextEvening); return; }
             Began = Resting;
             Score.Set(scoreThen);
             Renown.Set(renownThen);
+            Purse.ForgetLost();
             if (Campaign.Preparing) Campaign.Settle(Phase.Castle);
             Curtain.Load(Game.World, "Once more", "It was only a dream, says the king. A bad one. But now he knows where they wait.");
         }

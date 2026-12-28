@@ -43,9 +43,10 @@ namespace ProtectTheKing.EditorTools
         }
 
         /// What the player had before the first test play. Kept in the project's Library, so that a restart of Unity does not lose it.
-        const string Kept = "Library/ptk_kept.txt";
+        const string Kept = "Library/ptk_kept.txt", KeptPurse = "Library/ptk_kept_purse.txt";
         static void Keep()
         {
+            if (!File.Exists(KeptPurse)) File.WriteAllText(KeptPurse, PlayerPrefs.GetString("ptk.purse", ""));
             if (!File.Exists(Kept)) File.WriteAllText(Kept, PlayerPrefs.GetInt("ptk.bestscore", 0) + "\n" + PlayerPrefs.GetString("ptk.save", ""));
         }
 
@@ -58,6 +59,13 @@ namespace ProtectTheKing.EditorTools
             var kept = File.ReadAllText(Kept).Split(new[] { '\n' }, 2);
             if (int.Parse(kept[0]) > 0) PlayerPrefs.SetInt("ptk.bestscore", int.Parse(kept[0])); else PlayerPrefs.DeleteKey("ptk.bestscore");
             if (kept[1].Length > 0) PlayerPrefs.SetString("ptk.save", kept[1]); else PlayerPrefs.DeleteKey("ptk.save");
+            if (File.Exists(KeptPurse))
+            {
+                string purse = File.ReadAllText(KeptPurse);
+                if (purse.Length > 0) PlayerPrefs.SetString("ptk.purse", purse); else PlayerPrefs.DeleteKey("ptk.purse");
+                Purse.Again();
+                File.Delete(KeptPurse);
+            }
             PlayerPrefs.Save();
             SessionState.SetBool("ptk.touch", false);
             File.Delete(Kept);
@@ -141,6 +149,19 @@ namespace ProtectTheKing.EditorTools
             switch (what)
             {
                 case "end": Finish(); return;
+                case "coins": Purse.Earn(int.Parse(with)); break;
+                case "potions": Purse.Earn(int.Parse(with) * Purse.PotionPrice); for (int i = 0; i < int.Parse(with); i++) Purse.BuyPotion(); break;
+                case "nopotion": while (Purse.DrinkPotion()) { } break;
+                case "buy": Note("bought " + with + ": " + Purse.Buy(Goods.Find(with))); break;
+                case "wear": Purse.Wear(Goods.Find(with)); break;
+                case "purse": Note("coins " + Purse.Coins + ", potions " + Purse.Potions + ", left behind " + Purse.LostMen + ", breaks shown " + Films.Breaks + ", cabin " + (cart != null ? cart.Whole.ToString("0.00") : "none") + ", king " + King.Instance?.GetComponent<Life>().Share.ToString("0.00") + ", fallen " + Guard.Fallen.Count); break;
+                case "flames": foreach (var l in CarriedLight.All) Note(l.TellFlame()); break;
+                case "strengths": Note(Guard.TellStrengths()); break;
+                case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
+                case "film": Note("film finished: " + TestFilm.Finish(with != "early")); break;
+                case "shop": if (with == "close") ShopScreen.Now?.Close(); else if (ShopScreen.Now != null) ShopScreen.Now.Turn(int.Parse(with)); else ShopScreen.Open(null); break;
+                case "strike": for (int i = 0; i < int.Parse(with); i++) King.Instance.GetComponent<Life>().TakeHit(60, King.Instance.Position + new Vector3(UnityEngine.Random.Range(-3f, 3f), 0, UnityEngine.Random.Range(-3f, 3f))); break; // at the king, wherever he sits
+                case "win": Journey.Instance.Win(); break;
                 case "grass": // grass metres,density
                     var lawn = Terrain.activeTerrain; var how = with.Split(',');
                     lawn.detailObjectDistance = float.Parse(how[0], CultureInfo.InvariantCulture); lawn.detailObjectDensity = float.Parse(how[1], CultureInfo.InvariantCulture);

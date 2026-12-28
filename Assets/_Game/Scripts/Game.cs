@@ -20,7 +20,7 @@ namespace ProtectTheKing
         public static bool LongNight { get => PlayerPrefs.GetInt(LongKey, 1) == 1; set { PlayerPrefs.SetInt(LongKey, value ? 1 : 0); PlayerPrefs.Save(); } }
 
         [Serializable]
-        sealed class Saved { public int leg, at, score, renown, skip, map; public string saga, errand, castle; }
+        sealed class Saved { public int leg, at, score, renown, skip, map, left; public string saga, errand, castle; }
         const int Map = 2; // the roads have become longer: points of an older game are converted
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -54,6 +54,7 @@ namespace ProtectTheKing
             Forget();
             Leg = Leg.Out;
             Journey.StartAt(0);
+            Purse.SetLost(0);
             Renown.Clear();
             Score.Clear();
             Saga.Fresh();
@@ -70,6 +71,7 @@ namespace ProtectTheKing
             Leg = (Leg)s.leg;
             Campaign.Read(s.errand, Homeward);
             if (s.map != Map && Campaign.Travels) Journey.StartOlder(s.at); else Journey.StartAt(s.at, Campaign.Travels ? s.skip : -1);
+            Purse.SetLost(s.left);
             Renown.Set(s.renown);
             Score.Set(s.score);
             Saga.Restore(s.saga);
@@ -103,7 +105,7 @@ namespace ProtectTheKing
 
         internal static void Save(int at, int skip, bool home = false)
         {
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, map = Map, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home), castle = Chronicle.Write() }));
+            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, map = Map, left = Purse.LostMen, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home), castle = Chronicle.Write() }));
             PlayerPrefs.Save();
         }
 

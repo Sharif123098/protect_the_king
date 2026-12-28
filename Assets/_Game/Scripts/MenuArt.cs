@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ProtectTheKing
 {
     /// The small signs on buttons.
-    enum Crest { None, Crown, Banner, Shield, Moon, Wheel, Horn, Mute, Door, Tower, Again, Aim, Picture, Tick }
+    enum Crest { None, Crown, Banner, Shield, Moon, Wheel, Horn, Mute, Door, Tower, Again, Aim, Picture, Tick, Coin, Flask }
 
     /// What all buttons and boards are made of: a plate with cut corners, a forged golden frame, a glow and the signs. Everything is drawn once by numbers into one picture, so that a whole menu is a single draw.
     static class MenuArt
@@ -17,7 +17,7 @@ namespace ProtectTheKing
 
         static Texture2D all;
         static Sprite fill, frame, glow, sheen;
-        static readonly Sprite[] crests = new Sprite[14];
+        static readonly Sprite[] crests = new Sprite[16];
 
         /// Grey, for any colour.
         internal static Sprite Fill { get { Ready(); return fill; } }
@@ -182,6 +182,16 @@ namespace ProtectTheKing
                 {
                     float whole = Block(x, y, -0.85f, -0.66f, 0.85f, 0.66f), hills = Mathf.Max(-0.05f - Mathf.Abs(x + 0.28f) * 0.9f - y, -0.22f - Mathf.Abs(x - 0.36f) * 0.8f - y);
                     return Mathf.Max(Soft(whole) * (1 - Soft(whole - 0.12f)), Mathf.Max(Soft(Mathf.Min(hills, whole - 0.1f)), Soft(Dot(x, y, 0.36f, 0.24f, 0.14f))));
+                }
+                case Crest.Coin:
+                {
+                    float far = new Vector2(x, y).magnitude, crown = Mathf.Min(Mathf.Min((side < 0.2f ? 0.26f - side * 1.2f : 0.02f + (side - 0.2f)) - y, y + 0.28f), 0.36f - side);
+                    return Mathf.Max(Soft(0.1f - Mathf.Abs(far - 0.74f)), Mathf.Max(Soft(crown), Soft(0.05f - Mathf.Abs(far - 0.54f)) * 0.35f));
+                }
+                case Crest.Flask:
+                {
+                    float belly = Dot(x, y, 0, -0.26f, 0.58f), neck = Block(x, y, -0.19f, -0.1f, 0.19f, 0.62f), cork = Block(x, y, -0.27f, 0.58f, 0.27f, 0.84f), whole = Mathf.Max(belly, neck);
+                    return Mathf.Max(Mathf.Max(Soft(whole) * (1 - Soft(whole - 0.1f)), Soft(cork)), Soft(Mathf.Min(belly - 0.17f, -0.2f - y + 0.05f * Mathf.Sin(x * 9))));
                 }
                 default: return Soft(Mathf.Max(Stroke(x, y, -0.62f, 0.02f, -0.18f, -0.46f, 0.12f), Stroke(x, y, -0.18f, -0.46f, 0.66f, 0.5f, 0.12f)));
             }

@@ -122,7 +122,12 @@ namespace ProtectTheKing
             walker = GetComponent<Walker>();
             figure = GetComponent<Figure>();
             life = GetComponent<Life>();
-            if (life != null) life.Softens = (hurt, from) => Guard.Shields(Position, from) ? hurt * 0.25f : hurt;
+            if (life != null) life.Softens = (hurt, from) =>
+            {
+                var cart = Cart.Instance;
+                if (Rides) return cart.Absorb(hurt, from) ? 0 : hurt * 0.5f; // the walls take it as long as they hold, and what is left of them still covers him a little
+                return Guard.Shields(Position, from) ? hurt * 0.25f : hurt;
+            };
             Vector3 forward = Walker.Flat(transform.forward);
             if (forward.sqrMagnitude > 0.01f) heading = forward.normalized;
         }
