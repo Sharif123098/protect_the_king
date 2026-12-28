@@ -381,6 +381,7 @@ namespace ProtectTheKing
             }
             bool front = CastleLife.Raided && number % 5 != 4 && (Walker.Flat(CastleLife.Front - Position).sqrMagnitude < 95 * 95 || number % 2 == 0);
             if (Engage(Position, Marksman ? 26 : 15, true, Position)) return;
+            if (Alarmed && Join(king)) return;
             Vector3 centre = front ? CastleLife.Front : king.Position;
             Vector3 middle = CastleLife.Raided ? Walker.Flat(CastleLife.From - centre) : Walker.Flat(DangerPlace - centre);
             middle = middle.sqrMagnitude > 1 ? middle.normalized : king.Heading;

@@ -92,7 +92,7 @@ namespace ProtectTheKing
             if (trod != Vector3.zero && now < trodAt + 0.7f && far > 0.05f && Vector3.Dot(way, trod) < far * 0.1f)
             {
                 trod = Vector3.zero;
-                plantedUntil = now + (far > 4 ? Random.Range(0.4f, 0.8f) : Random.Range(0.9f, 1.6f));
+                plantedUntil = now + (far > 4 ? Random.Range(0.15f, 0.35f) : Random.Range(0.4f, 0.8f));
                 walker.Stop();
                 gait = 0;
                 return true;

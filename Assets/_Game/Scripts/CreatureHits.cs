@@ -36,7 +36,7 @@ namespace ProtectTheKing
             return more;
         }
 
-        float Hard => (hit.weapon == Weapon.Gun ? 1.8f : hit.weapon == Weapon.Bow ? 0.45f + hit.damage * 0.009f : hit.mine ? Mathf.Clamp(hit.damage / 36, 0.8f, 1.7f) : 0.55f) * (hit.mine ? 1 : 0.8f);
+        float Hard => (hit.weapon == Weapon.Gun ? 1.8f : hit.weapon == Weapon.Bow ? 0.45f + hit.damage * 0.009f : hit.mine ? Mathf.Clamp(hit.damage / 36, 0.8f, 1.7f) : Mathf.Clamp(hit.damage / 26, 0.55f, 1.5f)) * (hit.mine ? 1 : 0.8f);
 
         Bursts.Matter Matter => Kind == Kind.Rootfiend ? Bursts.Matter.Bark : Kind == Kind.Wraith ? Bursts.Matter.Ghost : Bursts.Matter.Flesh;
 
@@ -47,7 +47,15 @@ namespace ProtectTheKing
             body.Give(part, hitPlace, hit.way, hard * sways[(int)Kind], hit.weapon, share > 0.13f);
             if (hit.mine || Random.value < 0.4f) Bursts.At(hitPlace, hit.way, Matter, hit.mine ? 0.6f + hard * 0.5f : 0.4f);
             Shout(false);
-            if (!hit.mine) return;
+            if (!hit.mine)
+            {
+                // The men throw it about as well: a step back for every blow, and now and then off its feet.
+                if (stage != Stage.None || State == CreatureState.Hidden) return;
+                if (walker != null) walker.Shove(Walker.Flat(hit.way) * (hard * (Kind == Kind.Rootfiend ? 0.15f : Kind == Kind.Stalker ? 0.7f : 1.7f)));
+                if (IsChampion || Time.time < downUntil || State != CreatureState.Attacking || Kind == Kind.Rootfiend) return;
+                if (Random.value < (Kind == Kind.Stalker ? share > 0.1f ? 0.12f : 0 : share > 0.3f ? 0.3f : share > 0.16f && part >= BodyPart.LegL ? 0.18f : 0)) Knock();
+                return;
+            }
             HitMark.Show(part == BodyPart.Head || caught || counter ? HitMark.Of.Head : HitMark.Of.Body, hard);
             Feel.Stop(part == BodyPart.Head || caught || counter ? 0.055f : 0.022f + 0.015f * hard);
             Feel.Shake(0.07f + 0.07f * hard);

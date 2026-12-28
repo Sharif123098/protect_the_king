@@ -43,7 +43,7 @@ namespace ProtectTheKing
             if (!Standing(mark) || (shotAt <= 0 && now >= chooseMarkAt)) { chooseMarkAt = now + 1.6f; mark = FindMark(centre, reach, range, onlyScary); }
             if (mark == null) { shotAt = 0; return false; }
             Vector3 way = Walker.Flat(mark.Position - Position);
-            if (holdFireUntil < alarmBegan) holdFireUntil = alarmBegan + Random.Range(2.5f, 6.5f); // aims with care, and leaves the first blow to the commander
+            if (holdFireUntil < alarmBegan) holdFireUntil = alarmBegan + Random.Range(0.8f, 2.8f); // aims with care, and leaves the first blow to the commander
             Say(now < nextShot && duty != Duty.Archer && shotAt <= 0 ? "Loading" : "Shooting");
             if ((duty == Duty.Gunner || duty == Duty.Crossbow) && shotAt <= 0 && now < nextShot - 0.7f) { lowFrom = now; lowUntil = now + 0.3f; } // loads on his knee, behind the others
             float away = Walker.Flat(stand - Position).magnitude;

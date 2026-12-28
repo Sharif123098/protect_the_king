@@ -37,26 +37,6 @@ namespace ProtectTheKing
             }
         }
 
-        /// The halberd strikes from above, sweeps, or thrusts. False for the thrust, which is the one of the spear.
-        bool Hew(ref Arm from, ref Arm to, ref float turn, ref float arc)
-        {
-            if (!halberd || swing % 3 == 0) return false;
-            if (swing % 3 == 1)
-            {
-                from = new Arm(0.2f, 0.36f, 0.06f, 1, 0.1f, 0, 0.12f, 0.85f, -0.45f);
-                to = new Arm(0.1f, -0.12f, 0.34f, 0.9f, -0.7f, -0.3f, -0.05f, -0.12f, 1);
-                turn = -24;
-            }
-            else
-            {
-                from = new Arm(0.38f, 0.04f, 0.02f, 1, -0.2f, -0.6f, 0.85f, 0.2f, 0.35f);
-                to = new Arm(0.0f, -0.02f, 0.36f, 0.8f, -0.8f, 0, -0.75f, -0.08f, 0.7f);
-                turn = -50;
-            }
-            arc *= 0.6f;
-            return true;
-        }
-
         /// How firmly the left hand holds the shaft too: whenever he fights.
         float Grips => halberd ? Mathf.Max(Ease(0.25f, 0.8f, wary), act == (int)Gesture.Attack || act == (int)Gesture.Block ? Ease(0, 0.14f, actTime) * (1 - Ease(actLength - 0.2f, actLength, actTime)) : 0) : 1;
 

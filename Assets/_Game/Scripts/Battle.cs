@@ -327,8 +327,8 @@ namespace ProtectTheKing
         /// The rest keeps its eyes open. What the commander has taken on is left to him, unless he is in trouble.
         static int Enough(Threat t)
         {
-            int many = t.Full < 150 ? 2 : t.Full < 900 ? 3 : 4;
-            if (t == playersFoe && !inTrouble) many = Time.time > foeSince + 9 || t.Full > 400 ? 1 : 0;
+            int many = t.Full < 150 ? 2 : t.Full < 900 ? 4 : 5;
+            if (t == playersFoe && !inTrouble) many = Time.time > foeSince + 9 || t.Full > 200 ? 2 : 1;
             else if (t == playersFoe) many++;
             else if (Pressing(t)) many++;
             else if (t == playersMark && !inTrouble) many = Mathf.Max(1, many - 1);
@@ -342,13 +342,13 @@ namespace ProtectTheKing
             int fighting = 0, enemies = 0;
             foreach (var g in All) if (g.opponent != null && g.duty != Duty.Shield) fighting++;
             foreach (var t in Threat.All) if (t.ScaresKing && !t.Hidden) enemies++;
-            return fighting >= (All.Count - 2) * Mathf.Min(0.75f, 0.35f + enemies * 0.05f);
+            return fighting >= (All.Count - 2) * Mathf.Min(0.9f, 0.5f + enemies * 0.08f);
         }
 
         /// He is one too many on the commander's opponent: keeps a few steps off, ready to help.
         bool StandsBy()
         {
-            if (opponent != playersFoe || inTrouble || Baneful(opponent)) return false;
+            if (opponent != playersFoe || inTrouble || darts || Baneful(opponent)) return false;
             int first = 0;
             foreach (var g in All) if (g != this && g.opponent == opponent && g.number < number) first++;
             return first >= Enough(opponent);

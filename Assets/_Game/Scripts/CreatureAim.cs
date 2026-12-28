@@ -134,7 +134,7 @@ namespace ProtectTheKing
             float now = Time.time;
             if (now < grudgeUntil || now < resentAt) return;
             resentAt = now + (bound ? 5 : 2); // not at every scratch
-            if (Random.value > (bound ? hit.mine ? 0.4f : 0.08f : 0.75f)) return;
+            if (Random.value > (bound ? hit.mine ? 0.5f : 0.3f : 0.8f)) return;
             var who = hit.mine ? Commander.Instance != null ? Commander.Instance.GetComponent<Life>() : null : Life.Nearest(from, 2.5f);
             if (who == null || who.Who == Who.King) return;
             grudge = who;

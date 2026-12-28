@@ -137,7 +137,7 @@ namespace ProtectTheKing.EditorTools
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); FightProbe.Frame(); }
             if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); File.WriteAllText("Temp/ptk_play_part.txt", log.ToString()); }
             while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
         }
@@ -246,6 +246,7 @@ namespace ProtectTheKing.EditorTools
                 case "every": what4 = float.Parse(with, CultureInfo.InvariantCulture); break;
                 case "march": Note(MarchProbe.Do()); break; // from the second time on: how the men have walked since the last time
                 case "jitter": if (with == "tell") Note(MarchJitter.Tell()); else if (with != "") Note(MarchJitter.Place(with)); else MarchJitter.Begin(); break; // jitter far, jitter, jitter tell
+                case "fight": Note(FightProbe.Do(with)); break; // fight begin, fight tell: do they care?
                 case "pass": Story.Instance.Finish(); break; // over the scene that is being shown
                 case "follow": follow = with == "on"; break;
                 case "answers": answers = with == "on"; break;

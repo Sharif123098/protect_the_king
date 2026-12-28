@@ -10,7 +10,9 @@ namespace ProtectTheKing
         // Of the alchemist and the monk.
         Throw, Bless,
         // Takes a bite of what he has in his right hand.
-        Eat }
+        Eat,
+        // In a fight, around the enemy. Keep these three together.
+        Feint, Taunt, Dodge }
     public enum Stance { Easy, Wary, Crouched }
     public enum Role { King, Guard, Enemy, Dummy, Coachman, Queen, Lady, Worker, Villager, Peasant, Healer, Elder, Child, Patient }
     /// What somebody carries in his right hand.
@@ -126,6 +128,11 @@ namespace ProtectTheKing
             if (motion != null) motion.Play(gesture);
         }
 
+        /// A blow goes through his body on top of whatever he does. way: where it drives him, in the world; hard: about 0.3 to 1.6.
+        public void Jolt(Vector3 way, float hard) { Ready(); if (motion != null) motion.Jolt(way, hard); }
+        /// The blow he strikes just now has met something.
+        public void Bite() { if (motion != null) motion.Bite(); }
+
         /// A drummer's stick comes down so many seconds after Beat.
         public const float Upbeat = 0.19f;
         /// One blow on his drum. Called for each of them; between them he holds the sticks over the skin.
@@ -194,7 +201,10 @@ namespace ProtectTheKing
         {
             switch (gesture)
             {
-                case Gesture.Attack: return 0.9f;
+                case Gesture.Attack: return 1.02f;
+                case Gesture.Feint: return 0.85f;
+                case Gesture.Taunt: return 1.7f;
+                case Gesture.Dodge: return 0.62f;
                 case Gesture.Block: return 0.75f;
                 case Gesture.Hit: return 0.55f;
                 case Gesture.Point: return 1.8f;

@@ -132,7 +132,7 @@ namespace ProtectTheKing
 
         public void Play(Gesture gesture)
         {
-            if (gesture == Gesture.Attack) swing = (swing + 1 + (Next() < 0.4f ? 1 : 0)) % 4;
+            if (gesture == Gesture.Attack) swing = (swing + 1 + (Next() < 0.4f ? 1 : 0)) % (outer && !halberd ? 4 : 6);
             Begin((int)gesture, Figure.Length(gesture));
         }
 
@@ -162,7 +162,7 @@ namespace ProtectTheKing
             wary = Mathf.MoveTowards(wary, fallen > 0 ? 0 : wanted, dt * 3.2f);
             crouch = Mathf.MoveTowards(crouch, Stance == Stance.Crouched && fallen <= 0 ? 1 : 0, dt * 2.2f);
 
-            if (act != None && (actTime += dt) > actLength) { act = None; habitAt = clock + Next(4, 14); }
+            if (bite > 0) bite -= dt; else if (act != None && (actTime += dt) > actLength) { act = None; habitAt = clock + Next(4, 14); }
             Again();
             Habits(dt);
             var p = Usual(dt);
@@ -170,6 +170,7 @@ namespace ProtectTheKing
             if (act != None) Perform(ref p);
             if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / 0.16f; }
             shown = p;
+            Reeling(ref p, dt);
             if (toil != Labour.None || toilK > 0 || stowed > 0) Toiling(ref p, dt);
             if (revel != Revel.None || revelK > 0 || joinL > 0 || joinR > 0) Reveling(ref p, dt);
 
@@ -207,7 +208,7 @@ namespace ProtectTheKing
                 slow = Vector3.Lerp(slow, velocity, Follow(4, dt));
                 float before = yaw, off = Mathf.DeltaAngle(yaw, heading), wide = Mathf.Abs(off);
                 if (walking) { yaw += off * Follow(9, dt); steps = false; }
-                else if (wary > 0.4f || act != None && act <= (int)Gesture.Reload && act != (int)Gesture.Point && act != (int)Gesture.LookAround) { yaw += off * Follow(8, dt); steps = false; }
+                else if (wary > 0.4f || act != None && (act <= (int)Gesture.Reload || act >= (int)Gesture.Feint && act <= (int)Gesture.Dodge) && act != (int)Gesture.Point && act != (int)Gesture.LookAround) { yaw += off * Follow(8, dt); steps = false; }
                 else if (steps)
                 {
                     yaw = Mathf.MoveTowardsAngle(yaw, turnTo, dt * turnSpeed * (wide > 60 ? 1.7f : 1));
@@ -602,16 +603,10 @@ namespace ProtectTheKing
                     p.split += 0.1f * k;
                     break;
 
-                case (int)Gesture.Hit:
-                    k = Ease(0, 0.07f, t) * (1 - Ease(0.12f, l, t));
-                    p.spine += new Vector3(-17, 20 * flip, 10 * flip) * k;
-                    p.neck += new Vector3(-10, -14 * flip, 12 * flip) * k;
-                    p.shift += new Vector3(0.05f * flip, 0, -0.09f) * k;
-                    p.drop += 0.07f * k;
-                    p.shrug += 0.03f * k;
-                    p.right.hand += new Vector3(0.07f, 0.1f, 0.05f) * k;
-                    p.left.hand += new Vector3(-0.07f, 0.12f, 0.05f) * k;
-                    break;
+                case (int)Gesture.Hit: Struck(ref p, t, l); break;
+                case (int)Gesture.Feint: Feint(ref p, t, l); break;
+                case (int)Gesture.Taunt: Taunt(ref p, t, l); break;
+                case (int)Gesture.Dodge: Dodge(ref p, t, l); break;
 
                 case (int)Gesture.Point:
                 {
@@ -853,60 +848,6 @@ namespace ProtectTheKing
             p.spine.x += 7 * k;
         }
 
-        void Attack(ref Pose p, float t, float l)
-        {
-            float k = Ease(0, 0.17f, t) * (1 - Ease(0.52f, l, t)), hit = Ease(0.19f, 0.36f, t), arc = Mathf.Sin(hit * Mathf.PI) * 0.16f, turn;
-            Arm from = default, to = default;
-            turn = 0;
-            if (Hew(ref from, ref to, ref turn, ref arc)) { }
-            else if (rider)
-            {
-                // The lance comes down past the neck of the horse.
-                from = new Arm(0.3f, 0.2f, -0.2f, 1, 0.1f, -0.5f, -0.05f, -0.1f, 1);
-                to = new Arm(0.2f, 0.0f, 0.52f, 1, -0.6f, 0, swing % 2 * -0.16f, -0.42f, 1);
-                turn = -30;
-                arc = 0;
-            }
-            else if (outer)
-            {
-                // Thrusts: straight, from above, and low.
-                int way = swing % 3;
-                from = way == 1 ? new Arm(0.3f, 0.32f, -0.14f, 1, 0, -0.3f, -0.06f, -0.15f, 1) : new Arm(0.27f, way == 0 ? -0.05f : -0.24f, -0.2f, 0.9f, 0.2f, -0.8f, -0.06f, way == 0 ? 0.08f : 0.16f, 1);
-                to = way == 1 ? new Arm(0.12f, 0.2f, 0.58f, 1, -0.6f, 0, -0.04f, -0.3f, 1) : new Arm(0.1f, way == 0 ? 0.08f : -0.1f, 0.6f, 0.8f, -1, 0, -0.03f, way == 0 ? 0 : 0.14f, 1);
-                turn = -34;
-                arc = 0;
-            }
-            else
-                switch (swing)
-                {
-                    case 0: // from above
-                        from = new Arm(0.24f, 0.46f, -0.04f, 1, 0.1f, 0.1f, 0.1f, 0.55f, -0.85f);
-                        to = new Arm(0.04f, -0.16f, 0.5f, 0.8f, -0.8f, -0.2f, -0.05f, -0.35f, 1);
-                        turn = -26; break;
-                    case 1: // from the right
-                        from = new Arm(0.45f, 0.2f, -0.1f, 1, -0.2f, -0.6f, 0.65f, 0.5f, -0.5f);
-                        to = new Arm(-0.16f, -0.04f, 0.42f, 0.7f, -0.8f, 0.1f, -0.8f, -0.12f, 0.6f);
-                        turn = -46; break;
-                    case 2: // back from the left
-                        from = new Arm(-0.14f, 0.16f, 0.22f, 0.8f, -0.4f, 0.5f, -0.85f, 0.4f, -0.2f);
-                        to = new Arm(0.4f, 0.02f, 0.38f, 0.8f, -0.8f, -0.2f, 0.85f, -0.05f, 0.55f);
-                        turn = 40; break;
-                    default: // a stab
-                        from = new Arm(0.29f, -0.1f, -0.12f, 0.8f, 0, -1, -0.05f, 0.1f, 1);
-                        to = new Arm(0.08f, 0.1f, 0.6f, 0.8f, -1, 0, -0.03f, 0.03f, 1);
-                        turn = -34; arc = 0; break;
-                }
-            from.To(to, hit);
-            from.hand.z += arc;
-            if (from.aim.sqrMagnitude < 0.16f) from.aim = new Vector3(from.aim.x, from.aim.y, 0.4f);
-            p.right.To(from, k);
-            p.spine += new Vector3(Mathf.Lerp(-9, 15, hit), Mathf.Lerp(-turn * 0.55f, turn * 0.6f, hit), 0) * k;
-            p.shift.z += Mathf.Lerp(-0.05f, 0.11f, hit) * k;
-            p.drop += Mathf.Lerp(0.02f, 0.09f, hit) * k;
-            p.split += 0.16f * k;
-            if (shielded) p.left.To(new Arm(-0.24f, -0.06f, 0.26f - 0.14f * hit, -1, -0.5f, -0.3f), k * 0.8f);
-        }
-
         // ---------------------------------------------------------------- Body and legs
 
         void Trunk(float dt, in Pose p)
@@ -1043,6 +984,7 @@ namespace ProtectTheKing
             hipsTurn = Quaternion.SlerpUnclamped(hipsTurn, Quaternion.Euler(Mathf.Lerp(8, -80, back), 8 * side, 6 * side * (1 - back)), sink);
             chestTurn = Quaternion.SlerpUnclamped(chestTurn, Quaternion.Euler(Mathf.Lerp(34, -87, back), 12 * side, 10 * side * (1 - back)), sink);
             head = Quaternion.SlerpUnclamped(head, Quaternion.Euler(Mathf.Lerp(48, -84, Ease(0.55f, 1, f)), 0, 0) * Quaternion.Euler(0, 38 * side, 0), sink);
+            Lurch(ref chestTurn, ref head);
             float slide = Ease(0.4f, 0.85f, f);
             Vector3 farL = new Vector3(-0.2f, 0.075f, side > 0 ? 0.36f : 0.08f), farR = new Vector3(0.2f, 0.075f, side > 0 ? 0.08f : 0.36f);
             ankleL = Vector3.Lerp(ankleL, farL, slide); ankleR = Vector3.Lerp(ankleR, farR, slide);
@@ -1101,6 +1043,9 @@ namespace ProtectTheKing
             }
             if (fallen > 0)
             {
+                float clutch = Ease(0, 0.16f, fallen) * (1 - spread);
+                if (!shielded && !bearer) left.To(new Arm(0.02f, -0.13f, 0.19f, -1, -0.4f, 0.1f), clutch); // his hand goes to the wound
+                right.hand += new Vector3(0.08f, 0.1f, 0.05f) * clutch;
                 right.To(new Arm(0.46f, 0.02f, -0.03f, 0.4f, -0.4f, -1, 0.8f, 0.02f, -0.6f), spread);
                 left.To(new Arm(-0.45f, 0.18f, -0.03f, -0.4f, -0.4f, -1, -0.5f, 0.02f, -0.8f), spread);
                 touching = 0;

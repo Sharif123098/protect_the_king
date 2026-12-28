@@ -39,6 +39,8 @@ namespace ProtectTheKing
             spied = null;
             Unhorsed(Position + transform.forward * 3);
             down = true;
+            getUpAt = evadeAt = 0;
+            minds = joined = null;
             fellAt = Time.time;
             Helped = bandaged = 0;
             helper = null;

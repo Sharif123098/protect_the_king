@@ -82,6 +82,7 @@ namespace ProtectTheKing
 
         /// For tests: how he is getting past the carriage.
         internal string TestWay => (round != 0 ? "round" + round : Time.time < queueUntil ? "queue" : "free") + (resting ? " rests" : "") + (returns ? " returns" : "");
+        internal Threat TestFoe => opponent != null ? opponent : Standing(mark) ? mark : null;
         internal bool SentAway => errand != Errand.None || patient != null || bears != null || leansOn != null;
         internal Vector3 PushedNow => walker.Pushed;
 
