@@ -13,9 +13,9 @@ namespace ProtectTheKing
         /// How much he stands on the roofs of the wall, under the open sky: the moon lies on the land, and he sees far.
         public static float High { get; private set; }
         static float paintedHigh;
-        static readonly Color moonlit = new Color(0.34f, 0.42f, 0.6f);
+        static readonly Color moonlit = new Color(0.6f, 0.72f, 1.02f);
         /// Up there the mist on the land shimmers.
-        internal static Color Haze => new Color(0.028f, 0.042f, 0.075f, 0) * High;
+        internal static Color Haze => new Color(0.07f, 0.1f, 0.165f, 0) * High;
 
         static readonly Color above = new Color(0.29f, 0.295f, 0.35f), beside = new Color(0.36f, 0.33f, 0.31f), below = new Color(0.2f, 0.185f, 0.165f);
 
