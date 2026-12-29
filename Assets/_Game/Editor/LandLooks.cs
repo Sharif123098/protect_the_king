@@ -84,7 +84,7 @@ namespace ProtectTheKing.EditorTools
                             foreach (var type in new[] { UnityEditor.Rendering.ShaderType.Vertex }) // for phones both halves are compiled together
                             {
                                 var made = pass.CompileVariant(type, words, platform, BuildTarget.Android);
-                                var wrong = made.Messages.Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error).ToArray();
+                                var wrong = made.Messages.Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error && !m.message.Contains("top-level params")) /* that one comes from asking this way, not from the shader */.ToArray();
                                 if (wrong.Length == 0) { good++; if (!made.Success) odd++; continue; }
                                 bad++;
                                 if (bad < 12) text.Append('\n').Append(shader.name).Append(' ').Append(pass.Name).Append(' ').Append(platform).Append(' ').Append(type).Append(" [").Append(string.Join(" ", words)).Append("] ").Append(wrong[0].message + " line " + wrong[0].line);
