@@ -295,6 +295,22 @@ namespace ProtectTheKing.EditorTools
             Plant(rocks, 9, 3, 16, 1.6f, 0.7f, 1.2f);
             Plant(low, 40, 0.5f, 16, 0.5f, 0.8f, 1.3f);
             Plant(tufts, 60, -14, 8, 0, 0.8f, 1.3f);
+            // The small things that also lie beside the roads.
+            var things = AssetDatabase.LoadAssetAtPath<RoadsideThings>("Assets/_Game/Resources/Roadside.asset");
+            for (int i = 0, tries = 0; things != null && i < 70 && tries < 2000; tries++)
+            {
+                float x = Some(-15, 15), z = Some(GladeBack, GladeFront + 4);
+                if (Mathf.Abs(x) < Road + 0.5f || taken.Any(t => (new Vector2(t.x, t.y) - new Vector2(x, z)).magnitude < t.z)) continue;
+                var mesh = things.meshes[random.Next((int)RoadsideShape.Kind.Milestone)];
+                var thing = new GameObject(mesh.name);
+                thing.transform.SetParent(wood, false);
+                thing.transform.SetPositionAndRotation(new Vector3(x, Height(x, z) - 0.015f, z), Quaternion.Euler(0, Some(0, 360), 0));
+                thing.transform.localScale = Vector3.one * Some(0.8f, 1.4f);
+                thing.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var drawn = thing.AddComponent<MeshRenderer>();
+                drawn.sharedMaterial = things.look; drawn.shadowCastingMode = ShadowCastingMode.Off; drawn.receiveShadows = false;
+                i++; count++;
+            }
             return count;
         }
     }

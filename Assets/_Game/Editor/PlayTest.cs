@@ -343,7 +343,7 @@ namespace ProtectTheKing.EditorTools
             Vector3 at = main.transform.position;
             var way = main.transform.rotation;
             var king = King.Instance;
-            var player = GameObject.FindWithTag("Player").transform;
+            var player = GameObject.FindWithTag("Player") is GameObject body ? body.transform : main.transform /* the menu has no player */;
             var hand = new[] { "Sword", "Arsenal", "Work Hands" }.Select(n => main.transform.Find(n)).Where(t => t != null && t.gameObject.activeSelf).ToArray();
             if (from == "up" || from == "high") // straight up, or half way
             {
