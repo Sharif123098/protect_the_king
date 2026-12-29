@@ -195,6 +195,7 @@ namespace ProtectTheKing.EditorTools
             var bloom = profile.Add<Bloom>();
             bloom.threshold.Override(1);
             bloom.intensity.Override(0.5f);
+            bloom.clamp.Override(12); // no single dot may light up half the screen
             bloom.scatter.Override(0.6f);
             bloom.downscale.Override(BloomDownscaleMode.Quarter);
             foreach (var component in profile.components) AssetDatabase.AddObjectToAsset(component, profile);

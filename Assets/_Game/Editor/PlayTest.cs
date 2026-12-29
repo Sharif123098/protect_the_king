@@ -138,6 +138,7 @@ namespace ProtectTheKing.EditorTools
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
             if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); FightProbe.Frame(); }
+            if (GlareProbe.Frame() is string steady) Note(steady);
             if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); File.WriteAllText("Temp/ptk_play_part.txt", log.ToString()); }
             while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
         }
@@ -184,13 +185,16 @@ namespace ProtectTheKing.EditorTools
                 case "triangles": Note(PlayTriangles.Do()); break;
                 case "cost": Note(PlayCost.Do(with == "on")); break;
                 case "shot": Shoot(with); return;
+                case "spark": GlareProbe.Spark(with != "off"); var lens = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(Camera.main); var glow = UnityEngine.Rendering.VolumeManager.instance.stack.GetComponent<UnityEngine.Rendering.Universal.Bloom>(); Note("post " + lens.renderPostProcessing + ", hdr " + Camera.main.allowHDR + ", glow " + glow.intensity.value + " from " + glow.threshold.value + " to " + glow.clamp.value + ", painter " + UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline.name); break;
+                case "steady": GlareProbe.Watch(float.Parse(with, CultureInfo.InvariantCulture)); break;
+                case "glare": Note(GlareProbe.Do(with)); return; // glare name: dots that are no number or too bright, see GlareProbe
                 case "take": arms.Take((Weapon)Enum.Parse(typeof(Weapon), with)); break;
                 case "use": arms.Use(); break;
                 case "press": var held = with.Split(','); Controls.Hold((Act)Enum.Parse(typeof(Act), held[0]), held.Length > 1 ? float.Parse(held[1], CultureInfo.InvariantCulture) : 0.1f); break; // a key or button, for so many seconds
                 case "touch": SessionState.SetBool("ptk.touch", with == "on"); Controls.Touch = with == "on"; break; // the buttons appear after the next goto
                 case "finger": var tip = with.Split(','); Glass.Fakes[int.Parse(tip[0])] = tip.Length < 3 ? Vector3.zero : new Vector3(float.Parse(tip[1], CultureInfo.InvariantCulture), float.Parse(tip[2], CultureInfo.InvariantCulture), 1); break; // finger 0-2 at x,y (0 to 1), or lifted
                 case "ground": foreach (var soil in Terrain.activeTerrains) soil.drawInstanced = with != "plain"; break; // plain: every corner sent on its own, as some phones do it
-                case "quality": QualitySettings.SetQualityLevel(int.Parse(with), true); NightLights.Most = with == "0" ? 9 : 64; MistField.Share = with == "0" ? 0.45f : 1; if (with == "0") Phone.Mow(1); break; // 0 as on a phone, 1 as on a computer
+                case "quality": Painter(with == "0"); NightLights.Most = with == "0" ? 9 : 64; MistField.Share = with == "0" ? 0.45f : 1; if (with == "0") Phone.Mow(1); break; // 0 as on a phone, 1 as on a computer
                 case "sit": cart.SitDown(); break;
                 case "screen": ScreenCapture.CaptureScreenshot("Temp/ptk_screen_" + with + ".png"); break; // with everything written on it; the Game view has to be in front
                 case "earn": Renown.Earn(int.Parse(with), "Clean shot"); break;
@@ -269,6 +273,15 @@ namespace ProtectTheKing.EditorTools
             Note(what + " " + with);
         }
 
+        static UnityEngine.Rendering.RenderPipelineAsset usualPainter;
+
+        /// Paints the way a phone does. The quality level for phones is not open to a computer, so asking for that level changes nothing.
+        static void Painter(bool phone)
+        {
+            if (phone && usualPainter == null) { usualPainter = QualitySettings.renderPipeline; QualitySettings.renderPipeline = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.RenderPipelineAsset>("Assets/Settings/Mobile_RPAsset.asset"); }
+            else if (!phone && usualPainter != null) { QualitySettings.renderPipeline = usualPainter; usualPainter = null; }
+        }
+
         static readonly List<GameObject> hidden = new List<GameObject>();
 
         /// Takes a part of the game away, to see what it costs.
@@ -339,7 +352,8 @@ namespace ProtectTheKing.EditorTools
         {
             const int w = 960, h = 540;
             var main = Camera.main;
-            var target = RenderTexture.GetTemporary(w, h, 24);
+            var target = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var wide = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.DefaultHDR); // painted straight into an ordinary picture, all light above white is cut off before the glow
             Vector3 at = main.transform.position;
             var way = main.transform.rotation;
             var king = King.Instance;
@@ -425,13 +439,15 @@ namespace ProtectTheKing.EditorTools
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
             var before = main.targetTexture;
-            main.targetTexture = target;
+            main.targetTexture = wide;
             var mist = UnityEngine.Object.FindFirstObjectByType<MistField>();
             if (mist != null) mist.DrawFor(main, Time.time); // what was drawn for the frame before is gone
             if (Adventures.Instance != null) Adventures.Instance.Draw();
             Wonders.DrawAgain();
             main.Render();
             main.targetTexture = before;
+            Graphics.Blit(wide, target);
+            RenderTexture.ReleaseTemporary(wide);
             main.transform.SetPositionAndRotation(at, way);
             foreach (var t in hand) t.gameObject.SetActive(true);
             RenderTexture.active = target;
@@ -451,6 +467,7 @@ namespace ProtectTheKing.EditorTools
             SessionState.SetBool(Running, false);
             SessionState.SetBool(FromStart, false);
             waited = 0;
+            Painter(false);
             rate = 1; atMost = 0;
             if (locked) { locked = false; EditorApplication.UnlockReloadAssemblies(); }
             steps = null;

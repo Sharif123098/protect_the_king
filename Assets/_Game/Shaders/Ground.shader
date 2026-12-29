@@ -156,7 +156,8 @@ Shader "ProtectTheKing/Ground"
                 smoothness = lerp(smoothness, 0.72, wet * saturate(normal.y * 6.0 - 5.0));
                 smoothness = lerp(smoothness, 0.93, puddle);
                 occlusion *= 1 - 0.35 * saturate(deep) * (1 - puddle);
-                return UniversalFragmentPBR(inputData, albedo, metallic, specular, smoothness, occlusion, emission, alpha);
+                half4 lit = UniversalFragmentPBR(inputData, albedo, metallic, specular, smoothness, occlusion, emission, alpha);
+                return half4(min(lit.rgb, 12), lit.a); // the mirror of a lamp in a puddle would else be hundreds of times white
             }
             #define UniversalFragmentPBR PtkGround
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"

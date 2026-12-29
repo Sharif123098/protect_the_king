@@ -238,14 +238,14 @@ public class NightLights : MonoBehaviour
                 // Burns badly, and every so often goes dark for a while. Sputters before and after.
                 float off = Wave(t * 0.17f, seed + 90);
                 light = 0.6f + 0.5f * Wave(t * 5, seed);
-                if (off > 0.5f) light *= Mathf.Lerp(1, 0.25f + Wave(t * 15, seed), Step(0.5f, 0.56f, off)) * (1 - 0.97f * Step(0.57f, 0.61f, off));
+                if (off > 0.5f) light *= Mathf.Lerp(1, 0.5f + 0.5f * Wave(t * 6, seed), Step(0.5f, 0.56f, off)) * (1 - 0.97f * Step(0.57f, 0.61f, off));
                 break;
             }
             case LampHabit.Strobe:
             {
                 // Quiet for a long time, then a short fit.
                 float fit = Step(0.62f, 0.66f, Wave(t * 0.23f, seed + 40));
-                light = 0.95f - 0.85f * fit * Step(0.42f, 0.56f, Wave(t * 9, seed));
+                light = 0.95f - 0.4f * fit * Step(0.35f, 0.65f, Wave(t * 4, seed)); // gentle: a lamp close by lights half the screen, and that must not flash
                 break;
             }
             default: light = 0.78f + 0.34f * Wave(t * 3, seed); break;

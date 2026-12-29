@@ -52,9 +52,9 @@ Shader "ProtectTheKing/Land"
                 float4 positionCS : SV_POSITION;
                 float3 uv : TEXCOORD0; // z: fog
                 float3 world : TEXCOORD1;
-                half3 normal : TEXCOORD2;
+                float3 normal : TEXCOORD2;
                 float3 own : TEXCOORD3;    // the place on the thing itself, in metres, so that nothing swims when it moves
-                half3 facing : TEXCOORD4;  // its normal in the same space
+                float3 facing : TEXCOORD4;  // its normal in the same space
                 #ifdef _ADDITIONAL_LIGHTS_VERTEX
                 half3 light : TEXCOORD5;
                 #endif
@@ -82,6 +82,9 @@ Shader "ProtectTheKing/Land"
                 return o;
             }
 
+            // normalize() makes no number out of a direction of no length, and the glow spreads one such dot over half the screen.
+            float3 Direction(float3 way) { float size = dot(way, way); return size > 1e-8 ? way * rsqrt(size) : float3(0, 1, 0); }
+
             half4 Tile(float2 at, half slice) { return SAMPLE_TEXTURE2D_ARRAY(_GroundLitter, sampler_GroundLitter, at, slice); }
 
             // tiles a metre, of the second look; lean; contrast -- stone, bark, bone, earth, leaves
@@ -92,7 +95,7 @@ Shader "ProtectTheKing/Land"
                 UNITY_SETUP_INSTANCE_ID(input);
                 half3 raw = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb, paint = max(raw, half3(0.034, 0.03, 0.026)) * _BaseColor.rgb; // pitch black would only be a hole
                 float3 own = input.own;
-                half3 n = normalize(input.facing), size = abs(n);
+                half3 n = Direction(input.facing), size = abs(n);
                 // The side that faces most decides how the tile lies; bark and drips run upwards.
                 float2 at; half3 u, v;
                 if (size.y > max(size.x, size.z) * 1.2) { at = own.xz; u = half3(1, 0, 0); v = half3(0, 0, 1); }
@@ -110,14 +113,14 @@ Shader "ProtectTheKing/Land"
                 half4 look = LandLook[kind];
                 float2 bend = (Tile(at * 0.11, 6).rg - 0.5) * 0.3; // no tile repeats straight
                 half4 fine = Tile(at * look.x + bend, slice), broad = Tile(float2(at.x * 0.94 + at.y * (leaves ? 0.34 : 0), at.y) * look.y + bend * 0.5, slice), cloud = Tile(own.xz * 0.19 + own.y * 0.13, 6);
-                half3 normal = normalize(input.normal), eye = GetWorldSpaceNormalizeViewDir(input.world);
+                half3 normal = Direction(input.normal), eye = GetWorldSpaceNormalizeViewDir(input.world);
                 half open = dot(normal, eye);
                 // The edge of a crown is ragged: between its leaves one sees through.
                 if (leaves && _DetailNormalMapScale > 1.5) clip(fine.a * 0.7 + broad.a * 0.3 - saturate(1 - open * 1.9) * 0.8);
 
                 half2 lean = (fine.rg * 2 - 1) * look.z + (broad.rg * 2 - 1) * look.z * 0.8;
                 float3 pushed = TransformObjectToWorldDir(u * lean.x + v * lean.y, false);
-                normal = normalize(normal + pushed * rsqrt(max(1e-6, dot(TransformObjectToWorldDir(u, false), TransformObjectToWorldDir(u, false)))));
+                normal = Direction(normal + pushed * rsqrt(max(1e-6, dot(TransformObjectToWorldDir(u, false), TransformObjectToWorldDir(u, false)))));
 
                 half tone = (0.5 + fine.b) * (0.62 + 0.76 * broad.b), deep = lerp(0.32, 1, fine.a) * lerp(0.6, 1, broad.a);
                 half shade = lerp(1, tone * deep * 1.25, min(1, look.w * 0.85)) * (0.74 + 0.52 * cloud.a);
@@ -153,7 +156,7 @@ Shader "ProtectTheKing/Land"
                 // Light shines through thin leaves.
                 if (leaves) surface.emission = data.bakedGI * colour * saturate(1 - open) * 0.5;
                 half4 result = UniversalFragmentBlinnPhong(data, surface);
-                return half4(MixFog(result.rgb, data.fogCoord), 1);
+                return half4(MixFog(min(result.rgb, 12), data.fogCoord), 1);
             }
             ENDHLSL
         }

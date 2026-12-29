@@ -48,7 +48,7 @@ Shader "ProtectTheKing/Stuff"
                 float4 positionCS : SV_POSITION;
                 float4 uv : TEXCOORD0;
                 float3 world : TEXCOORD1;
-                half3 normal : TEXCOORD2;
+                float3 normal : TEXCOORD2;
                 half4 colour : TEXCOORD3; // a: fog
                 nointerpolation float stuff : TEXCOORD4;
                 #ifdef _ADDITIONAL_LIGHTS_VERTEX
@@ -88,7 +88,7 @@ Shader "ProtectTheKing/Stuff"
                 InputData data = (InputData)0;
                 data.positionWS = input.world;
                 data.positionCS = input.positionCS;
-                data.normalWS = Leaned(normalize(input.normal), input.world, input.uv.zw, g.lean.xy);
+                data.normalWS = Leaned(Direction(input.normal), input.world, input.uv.zw, g.lean.xy);
                 data.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.world);
                 data.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 data.shadowMask = half4(1, 1, 1, 1);
@@ -113,7 +113,7 @@ Shader "ProtectTheKing/Stuff"
                 surface.emission += SampleSH(reflect(-data.viewDirectionWS, data.normalWS)) * surface.specular * (0.35 + rim);
 
                 half4 colour = UniversalFragmentBlinnPhong(data, surface);
-                return half4(MixFog(colour.rgb, data.fogCoord), 1);
+                return half4(MixFog(min(colour.rgb, 12), data.fogCoord), 1); // a lamp right beside a thing must not blind the glow
             }
             ENDHLSL
         }

@@ -105,8 +105,8 @@ Shader "ProtectTheKing/Water"
                 float calm = saturate(1.15 - input.eyeDepth / 90.0);
                 float2 slope = (big.yz * 0.55 + tiny.yz * 0.45) * _Ripple * calm;
 
-                float3 up = normalize(input.normalWS);
-                float3 across = normalize(input.acrossWS);
+                float3 up = normalize(input.normalWS + 1e-5);
+                float3 across = normalize(input.acrossWS + 1e-5);
                 float3 along = cross(across, up);
                 float3 n = normalize(up - across * slope.x - along * slope.y);
                 float3 v = normalize(GetWorldSpaceViewDir(input.positionWS));

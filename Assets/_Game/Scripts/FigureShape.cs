@@ -478,6 +478,7 @@ namespace ProtectTheKing
                 colours[i] = tinges[i];
             }
             var mesh = new Mesh { name = name };
+            Mend(spots, normals, tris);
             mesh.SetVertices(spots);
             mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
@@ -487,6 +488,30 @@ namespace ProtectTheKing
             mesh.RecalculateBounds();
             mesh.Optimize();
             return mesh;
+        }
+
+        /// Where a form is drawn together to a fold, as at the corner of an eye, a corner can end up without a direction. Its light would come out as
+        /// no number, and the glow would spread that over half the screen. Such corners take the direction of the faces around them. Gives how many there were.
+        public static int Mend(IList<Vector3> spots, IList<Vector3> normals, IList<int> tris)
+        {
+            int lost = 0;
+            for (int i = 0; i < normals.Count; i++) if (!(normals[i].sqrMagnitude > 0.01f)) lost++;
+            if (lost == 0) return 0;
+            var ways = new Dictionary<Vector3Int, Vector3>(); // by place, as faces that touch often have corners of their own
+            Vector3Int Near(Vector3 p) => Vector3Int.RoundToInt(p * 1000);
+            for (int i = 0; i < normals.Count; i++) if (normals[i].sqrMagnitude > 0.01f) { var at = Near(spots[i]); ways.TryGetValue(at, out var way); ways[at] = way + normals[i]; }
+            for (int round = 0; round < 4; round++) // from the healthy corners inwards
+                for (int t = 0; t < tris.Count; t += 3)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        int me = tris[t + c];
+                        if (normals[me].sqrMagnitude > 0.01f) continue;
+                        Vector3 way = normals[tris[t + (c + 1) % 3]] + normals[tris[t + (c + 2) % 3]];
+                        if (!(way.sqrMagnitude > 0.01f)) ways.TryGetValue(Near(spots[me]), out way);
+                        if (way.sqrMagnitude > 0.01f) normals[me] = way.normalized;
+                    }
+            for (int i = 0; i < normals.Count; i++) if (!(normals[i].sqrMagnitude > 0.01f)) normals[i] = Vector3.up;
+            return lost;
         }
 
         /// Puts everything on uneven ground: by how much each place is raised.

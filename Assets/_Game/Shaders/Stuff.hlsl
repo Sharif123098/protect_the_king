@@ -5,6 +5,9 @@
 
 TEXTURE2D_ARRAY(_GrainMap); SAMPLER(sampler_GrainMap);
 
+// normalize() makes no number out of a direction of no length, and the glow spreads one such dot over half the screen. So everything here uses this.
+float3 Direction(float3 way) { float size = dot(way, way); return size > 1e-8 ? way * rsqrt(size) : float3(0, 1, 0); }
+
 struct Grained { half3 lean; half light; half shine; };
 
 // tiles a metre, lean, contrast, tile of the second look
@@ -41,6 +44,6 @@ half3 Leaned(float3 normal, float3 world, float2 at, half2 lean)
     float3 t = px * ax.x + py * ay.x, b = px * ax.y + py * ay.y;
     float most = max(dot(t, t), dot(b, b));
     if (most < 1e-20) return normal;
-    return normalize(normal + (t * lean.x + b * lean.y) * rsqrt(most));
+    return Direction(normal + (t * lean.x + b * lean.y) * rsqrt(most));
 }
 #endif

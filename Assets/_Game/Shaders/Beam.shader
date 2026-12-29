@@ -40,7 +40,7 @@ Shader "ProtectTheKing/Beam"
                 float3 view = GetWorldSpaceViewDir(input.positionWS);
                 float away = length(view);
                 // Soft at its edges, and nothing where the camera stands in it.
-                float body = abs(dot(normalize(input.normalWS), view / away));
+                float body = abs(dot(normalize(input.normalWS + 1e-5), view / away));
                 float left = 1 - input.along;
                 float fog = exp(-away * unity_FogParams.x * 0.5);
                 return half4(_Tint.rgb * (body * body * left * left * fog * saturate(away / 4)), 0);

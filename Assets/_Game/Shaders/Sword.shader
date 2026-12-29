@@ -85,7 +85,7 @@ Shader "ProtectTheKing/Sword"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                float3 n = normalize(input.normalWS), eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                float3 n = Direction(input.normalWS), eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 float metal = input.uv.z;
                 float3 colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb * input.tint.rgb;
                 if (metal > 1.5) return half4(colour * 1.35 + 0.05, 1);
@@ -104,7 +104,7 @@ Shader "ProtectTheKing/Sword"
                         Shine(GetAdditionalLight(lightIndex, input.positionWS), n, eye, metal, soft, glint);
                     LIGHT_LOOP_END
                 #endif
-                return half4(colour * (soft + _Trace) + glint * lerp(1, colour * 1.6, 0.6), 1);
+                return half4(min(colour * (soft + _Trace) + glint * lerp(1, colour * 1.6, 0.6), 12), 1);
             }
             ENDHLSL
         }
@@ -142,7 +142,7 @@ Shader "ProtectTheKing/Sword"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                float3 n = normalize(input.normalWS), colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
+                float3 n = normalize(input.normalWS + 1e-5), colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
                 n.z = -abs(n.z); // towards the one who looks
                 float lit = saturate(dot(n, normalize(float3(-0.45, 0.75, -0.5)))), glint = pow(saturate(dot(n, normalize(float3(-0.25, 0.45, -0.86)))), 24);
                 return half4(colour * (0.55 + 0.75 * lit) + glint * 0.16, 1);

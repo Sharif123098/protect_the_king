@@ -90,7 +90,7 @@ Shader "ProtectTheKing/Waterfall"
                 float ragged = saturate((input.uv.z - (1.0 - streak) * 0.75) * 2.4);
                 float gaps = lerp(smoothstep(0.12, 0.42, streak), 1.0, saturate(input.color.r));
 
-                float facing = abs(dot(normalize(input.normalWS), _MainLightPosition.xyz));
+                float facing = abs(dot(normalize(input.normalWS + 1e-5), _MainLightPosition.xyz));
                 float3 lit = unity_AmbientSky.rgb * 1.5 + _MainLightColor.rgb * (0.2 + 0.3 * facing);
                 float3 colour = lerp(_Water.rgb, _White.rgb, white) * lit * _Brightness;
                 float alpha = input.color.a * ragged * lerp(0.4, 1.0, max(white, gaps * 0.6)) * _Opacity;

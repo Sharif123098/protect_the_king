@@ -163,8 +163,8 @@ namespace ProtectTheKing
             {
                 nextBolt = now + Between(9, 30);
                 boltAt = now;
-                boltPower = Between(0.45f, 1);
-                pulses = random.Next(1, 4);
+                boltPower = Between(0.25f, 0.5f); // a glow behind the clouds, no flash in the eyes
+                pulses = random.Next(1, 3);
                 var eye = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
                 float angle = Between(0, Mathf.PI * 2), away = Between(30, 105);
                 boltWay = new Vector3(Mathf.Cos(angle), Between(0.35f, 1.1f), Mathf.Sin(angle)).normalized;
@@ -179,8 +179,8 @@ namespace ProtectTheKing
             float bright = 0;
             for (int i = 0; i < pulses; i++)
             {
-                float since = now - boltAt - i * 0.17f;
-                if (since >= 0) bright = Mathf.Max(bright, Mathf.Clamp01(since / 0.03f) * Mathf.Exp(-since * 7) * (1 - 0.25f * i));
+                float since = now - boltAt - i * 0.45f;
+                if (since >= 0) bright = Mathf.Max(bright, Mathf.SmoothStep(0, 1, since / 0.18f) * Mathf.Exp(-since * 3.5f) * (1 - 0.25f * i));
             }
             bright *= boltPower;
             return bright < 0.004f ? 0 : bright;

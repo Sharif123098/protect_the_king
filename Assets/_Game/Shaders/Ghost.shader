@@ -139,7 +139,7 @@ Shader "ProtectTheKing/Ghost"
                 clip(presence.x - 0.01);
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
                 albedo = lerp(albedo, dot(albedo, 0.333) * half3(0.78, 1.0, 1.12), 0.75) * 0.68; // drowned
-                float3 normal = normalize(input.normalWS), view = GetWorldSpaceViewDir(input.positionWS);
+                float3 normal = normalize(input.normalWS + 1e-5), view = GetWorldSpaceViewDir(input.positionWS);
                 float away = length(view);
                 half rim = 1.0 - saturate(dot(normal, view / away));
                 rim *= rim;
