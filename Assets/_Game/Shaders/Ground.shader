@@ -92,7 +92,6 @@ Shader "ProtectTheKing/Ground"
                 float2 at = inputData.positionWS.xz, dx = ddx(at), dy = ddy(at);
                 half4 land = SAMPLE_TEXTURE2D(_GroundTint, sampler_GroundTint, at / PtkMap), kinds = SAMPLE_TEXTURE2D(_GroundKinds, sampler_GroundKinds, at / PtkMap);
                 float2 way = SAMPLE_TEXTURE2D(_GroundWays, sampler_GroundWays, at / PtkMap).rg;
-                float acrossX = ddx(way.x), acrossY = ddy(way.x);
                 half flat = saturate(inputData.normalWS.y * 5.0 - 3.6), wet = land.a;
                 // Clouds of two sizes break up the tiles of the grass and the earth.
                 half4 far = SAMPLE_TEXTURE2D_ARRAY(_GroundLitter, sampler_GroundLitter, at * 0.031, 6), near = SAMPLE_TEXTURE2D_ARRAY(_GroundLitter, sampler_GroundLitter, float2(at.y - at.x * 0.3, at.x + at.y * 0.3) * 0.127, 6);
@@ -134,11 +133,19 @@ Shader "ProtectTheKing/Ground"
 
                 // Wheel ruts, with water standing in them where the land is wet.
                 half wander = (near.a - 0.5) * 0.22, side = abs(way.x + wander) - 0.76, deep = exp(-side * side * 70.0) * saturate(1.3 - paved * 1.4 - 0.55 * gravel) * (0.35 + 0.9 * far.r) * flat;
+                // Which way the road lies: over half a metre, as the card reads the map only in steps of a centimetre.
+                float3 out3 = 0;
+                UNITY_BRANCH if (deep > 0.01)
+                {
+                    out3.x = SAMPLE_TEXTURE2D_LOD(_GroundWays, sampler_GroundWays, (at + float2(0.5, 0)) / PtkMap, 0).r - way.x;
+                    out3.z = SAMPLE_TEXTURE2D_LOD(_GroundWays, sampler_GroundWays, (at + float2(0, 0.5)) / PtkMap, 0).r - way.x;
+                    // Where roads meet, the distance does not grow evenly: there all wheels cross, and no rut is left.
+                    float even = sqrt(max(1e-6, dot(out3, out3)));
+                    out3 /= even;
+                    deep *= smoothstep(0.34, 0.45, even) * (1 - smoothstep(0.56, 0.7, even));
+                }
                 half puddle = saturate((wet * 0.9 + far.b * 0.8 + deep * 0.75 - 1.12 + road * 0.22 - paved * 0.3) * 5.0) * flat * saturate(road * 1.4 + wet - 0.35);
                 albedo *= 1 - 0.45 * saturate(deep);
-                float3 px = cross(ddy(inputData.positionWS), inputData.normalWS), py = cross(inputData.normalWS, ddx(inputData.positionWS));
-                float3 out3 = px * acrossX + py * acrossY;
-                out3 *= rsqrt(max(1e-12, dot(out3, out3)));
                 half slope = -side * 16.0 * deep * sign(way.x + wander) * (1 - puddle);
                 float3 normal = inputData.normalWS + float3(lean.x, 0, lean.y) * (0.95 * much * (1 - puddle)) - out3 * clamp(slope, -0.9, 0.9);
                 normal = normalize(lerp(normal, float3(0, 1, 0), puddle * 0.92));

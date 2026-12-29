@@ -90,7 +90,7 @@ Shader "ProtectTheKing/Land"
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                half3 raw = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb, paint = raw * _BaseColor.rgb;
+                half3 raw = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb, paint = max(raw, half3(0.034, 0.03, 0.026)) * _BaseColor.rgb; // pitch black would only be a hole
                 float3 own = input.own;
                 half3 n = normalize(input.facing), size = abs(n);
                 // The side that faces most decides how the tile lies; bark and drips run upwards.

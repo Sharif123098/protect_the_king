@@ -40,7 +40,7 @@ namespace ProtectTheKing.EditorTools
             if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath);
             Kit.Ground = Terrain.activeTerrain;
             string result = Fill();
-            if (!result.StartsWith("ERROR")) { EditorSceneManager.SaveScene(scene); WareBuilder.Build(); } // the wares are painted with the palette that was just made anew
+            if (!result.StartsWith("ERROR")) { EditorSceneManager.SaveScene(scene); WareBuilder.Build(); RoadsideBuilder.Build(); } // the wares are painted with the palette that was just made anew
             return result;
         }
 
