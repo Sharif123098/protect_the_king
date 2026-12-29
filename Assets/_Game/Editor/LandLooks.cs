@@ -36,6 +36,22 @@ namespace ProtectTheKing.EditorTools
             return done + " materials dressed, ";
         }
 
+        /// How the points of the room meshes lie on their stuffs.
+        [BridgeCommand("roomlies")]
+        public static string Lies()
+        {
+            var text = new StringBuilder();
+            foreach (var guid in AssetDatabase.FindAssets("Mess t:Mesh", new[] { "Assets/_Game/Characters/Lodges" }))
+            {
+                var m = AssetDatabase.LoadAssetAtPath<Mesh>(AssetDatabase.GUIDToAssetPath(guid));
+                var a = m.uv; var b = m.uv2;
+                text.Append(m.name).Append(' ').Append(m.vertexCount).Append(" uv ").Append(a.Length).Append(" uv2 ").Append(b.Length);
+                for (int i = 0; i < 6 && i < b.Length; i++) { int k = i * 397 % b.Length; text.Append(" | ").Append(b[k].ToString("F2")).Append(" stuff ").Append((a[k].x * 16 % 1).ToString("F3")); }
+                text.Append('\n');
+            }
+            return text.ToString();
+        }
+
         /// What Unity has to say against the shaders of the game. A broken one is quietly replaced by its fallback.
         [BridgeCommand("shaders")]
         public static string Check()

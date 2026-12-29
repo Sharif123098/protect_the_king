@@ -50,6 +50,7 @@ namespace ProtectTheKing
         {
             if (Linen && (ink == Ink.Fur || ink == Ink.Bone)) return Stuff.Cloth;
             var usual = Grain.Of(ink);
+            if (!Living && board && usual == Stuff.Bark) return Stuff.Wood;
             if (Living || !board || usual != Stuff.Cloth && usual != Stuff.Wool && usual != Stuff.Leather) return usual;
             return ink == Ink.Umber || ink == Ink.Boot || ink == Ink.Hide || ink == Ink.DarkHide || ink == Ink.Rust || ink == Ink.Crimson || ink == Ink.DeepRed ? Stuff.Wood : usual;
         }
@@ -327,16 +328,20 @@ namespace ProtectTheKing
         {
             Cut();
             float wide = u.magnitude, high = v.magnitude;
+            var before = Made;
             for (int j = 0; j + 1 < vs.Length; j++)
                 for (int i = 0; i + 1 < us.Length; i++)
                 {
                     float mu = (us[i] + us[i + 1]) / 2, mv = (vs[j] + vs[j + 1]) / 2;
                     if (skip != null && skip(mu, mv)) continue;
                     var (ink, shade) = paint(mu, mv);
+                    // Floors and walls of houses are stone and plaster, whatever their colour, or boards.
+                    if (Flat && before == null) Made = ink == Ink.Wood || ink == Ink.Heartwood || ink == Ink.Bark || ink == Ink.Umber ? Stuff.Wood : Stuff.Stone;
                     int first = spots.Count;
                     for (int k = 0; k < 4; k++) Add(corner + u * us[i + k % 2] + v * vs[j + k / 2], outward, ink, shade, new Vector2(us[i + k % 2] * wide, vs[j + k / 2] * high));
                     Quad(first, first + 1, first + 2, first + 3);
                 }
+            Made = before;
         }
 
         /// A blade along z with a ridge: half as wide as given on each side of it, edges up and down.
@@ -503,7 +508,7 @@ namespace ProtectTheKing
             var mesh = new Mesh { name = name };
             mesh.SetVertices(spots); mesh.uv = uvs; mesh.colors32 = colours;
             if (moves != null) mesh.SetUVs(0, moves);
-            mesh.SetUVs(1, lies);
+            mesh.SetUVs(3, lies); // the second is taken for light maps when things are joined
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
             mesh.Optimize();

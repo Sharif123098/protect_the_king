@@ -113,13 +113,25 @@ namespace ProtectTheKing.EditorTools
                     wanted.Add(at);
                     var there = AssetDatabase.LoadAssetAtPath<Mesh>(at);
                     if (there == null) { AssetDatabase.CreateAsset(mesh, at); continue; }
-                    string name = mesh.name; EditorUtility.CopySerialized(mesh, there); there.name = name; EditorUtility.SetDirty(there); kept[mesh] = there;
+                    string name = mesh.name; EditorUtility.CopySerialized(mesh, there); there.name = name; Renew(there, mesh); EditorUtility.SetDirty(there); kept[mesh] = there;
                 }
                 foreach (var guid in AssetDatabase.FindAssets("t:Mesh", new[] { Folder })) { string at = AssetDatabase.GUIDToAssetPath(guid); if (!wanted.Contains(at)) AssetDatabase.DeleteAsset(at); }
             }
             finally { AssetDatabase.StopAssetEditing(); }
             foreach (var one in root.GetComponentsInChildren<MeshFilter>(true)) if (one.sharedMesh != null && kept.TryGetValue(one.sharedMesh, out var there)) one.sharedMesh = there;
             foreach (var one in root.GetComponentsInChildren<MeshCollider>(true)) if (one.sharedMesh != null && kept.TryGetValue(one.sharedMesh, out var there)) one.sharedMesh = there;
+        }
+
+        /// With as many corners as before, the graphics card would keep the old ones.
+        static void Renew(Mesh there, Mesh mesh)
+        {
+            there.SetVertices(mesh.vertices);
+            if (mesh.colors32.Length > 0) there.colors32 = mesh.colors32;
+            var four = new List<Vector4>(); var two = new List<Vector2>();
+            bool wide = mesh.GetVertexAttributeDimension(UnityEngine.Rendering.VertexAttribute.TexCoord0) == 4;
+            if (wide) { mesh.GetUVs(0, four); there.SetUVs(0, four); } else { mesh.GetUVs(0, two); if (two.Count > 0) there.SetUVs(0, two); }
+            mesh.GetUVs(3, two); if (two.Count > 0) there.SetUVs(3, two);
+            there.UploadMeshData(false);
         }
 
         // ---------------------------------------------------------------- Small helpers

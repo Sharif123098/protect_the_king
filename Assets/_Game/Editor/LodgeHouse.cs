@@ -261,7 +261,7 @@ namespace ProtectTheKing.EditorTools
             Cell under = cell.upper ? cells.First(c => !c.upper && c.x == cell.x) : null;
             bool Open(Cell stair, float x) { float t = stair.way > 0 ? x - stair.from : stair.from + stair.run - x; return t > stair.opens && t < stair.run; }
             float[] Hatch(Cell stair) => new[] { stair.Climb(stair.opens), stair.Climb(stair.run) };
-            (Ink, float) Wall(float u, float v) { float n = Noise(Mathf.Round(u * 2) + seed, Mathf.Round(v * 3)); return v < 1.02f ? (low, n * 0.1f - 0.05f) : (wall, n * 0.08f - 0.02f); }
+            (Ink, float) Wall(float u, float v) { float n = Noise(Mathf.Round(u * 2) + seed, Mathf.Round(v * 3)); return v < 1.02f ? (low, n * 0.04f - 0.02f) : (wall, n * 0.03f + 0.005f); }
 
             // Floor: boards along the room, or slabs.
             var stairsBelow = under != null && under.stairs ? under : null;

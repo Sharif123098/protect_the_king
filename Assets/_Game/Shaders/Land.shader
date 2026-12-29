@@ -113,7 +113,7 @@ Shader "ProtectTheKing/Land"
                 half3 normal = normalize(input.normal), eye = GetWorldSpaceNormalizeViewDir(input.world);
                 half open = dot(normal, eye);
                 // The edge of a crown is ragged: between its leaves one sees through.
-                if (leaves && _DetailNormalMapScale > 1.5) clip(min(fine.a, 1) * 0.6 + broad.a * 0.5 + open * 1.5 - 0.62);
+                if (leaves && _DetailNormalMapScale > 1.5) clip(fine.a * 0.7 + broad.a * 0.3 - saturate(1 - open * 1.9) * 0.8);
 
                 half2 lean = (fine.rg * 2 - 1) * look.z + (broad.rg * 2 - 1) * look.z * 0.8;
                 float3 pushed = TransformObjectToWorldDir(u * lean.x + v * lean.y, false);

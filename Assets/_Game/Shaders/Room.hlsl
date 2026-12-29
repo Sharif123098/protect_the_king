@@ -8,7 +8,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
     float _Strength;
 CBUFFER_END
-struct Attributes { float4 positionOS : POSITION; float4 uv : TEXCOORD0; float2 at : TEXCOORD1; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+struct Attributes { float4 positionOS : POSITION; float4 uv : TEXCOORD0; float2 at : TEXCOORD3; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
 struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; half4 light : TEXCOORD1; float3 at : TEXCOORD3;
 #ifdef ROOM_NORMALS
     float3 world : TEXCOORD2;
