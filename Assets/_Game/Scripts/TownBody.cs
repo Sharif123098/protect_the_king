@@ -131,8 +131,9 @@ namespace ProtectTheKing
             s.At(V(side * Bone.ShoulderX, 0, 0));
             s.Bones = Joint(arm, fore, 1.13f, 0.045f);
             Ring O(float y, float x, float front, float back, float shade = 0) => new Ring(y, x * thick, front * thick, back * thick, 0, shade);
+            Ring Top(float y, float r, float inward) => new Ring(y, r * thick, r * thick, r * thick, 0, 0.02f, 0, 0, -side * inward); // the shoulder leans in to the neck
             s.Loft(8, bare ? skin : sleeve, new[] { O(0.855f, 0.026f, 0.026f, 0.026f), O(0.95f, 0.037f, 0.036f, 0.036f), O(1.05f, 0.045f, 0.045f, 0.043f), O(1.1f, 0.045f, 0.043f, 0.047f, -0.06f), O(1.13f, 0.045f, 0.042f, 0.051f), O(1.17f, 0.048f, 0.045f, 0.049f, -0.04f) });
-            s.Loft(8, sleeve, new[] { O(1.13f, 0.047f, 0.045f, 0.053f, -0.06f), O(1.17f, 0.05f, 0.047f, 0.051f, -0.03f), O(1.27f, 0.056f + puff * 0.5f, 0.058f + puff * 0.5f, 0.055f + puff * 0.5f), O(1.37f, 0.062f + puff, 0.063f + puff, 0.063f + puff, 0.03f), O(1.43f, 0.058f + puff * 0.7f, 0.06f + puff * 0.7f, 0.06f + puff * 0.7f), O(1.465f, 0.036f, 0.04f, 0.04f), O(1.478f, 0.008f, 0.008f, 0.008f) });
+            s.Loft(8, sleeve, new[] { O(1.13f, 0.047f, 0.045f, 0.053f, -0.06f), O(1.17f, 0.05f, 0.047f, 0.051f, -0.03f), O(1.27f, 0.056f + puff * 0.5f, 0.058f + puff * 0.5f, 0.055f + puff * 0.5f), O(1.37f, 0.062f + puff, 0.063f + puff, 0.063f + puff, 0.03f), Top(1.425f, 0.059f + puff * 0.6f, 0.012f), Top(1.452f, 0.05f + puff * 0.6f, 0.026f), Top(1.47f, 0.034f + puff * 0.6f, 0.042f), Top(1.479f, 0.0005f, 0.052f) });
             if (bare) s.Loft(9, sleeve, new[] { O(1.115f, 0.052f, 0.052f, 0.057f, -0.05f), O(1.135f, 0.058f, 0.057f, 0.064f, 0.04f), O(1.165f, 0.056f, 0.054f, 0.059f, 0.03f) }, true);
             else if (flare > 0)
             {
@@ -155,56 +156,17 @@ namespace ProtectTheKing
             s.Group = 12;
             s.On(Bone.Head);
             s.At(V(0, 1.56f, 0.012f));
-            Vector4 Form(Vector3 p)
-            {
-                if (p.z < 0.03f) return Vector4.zero;
-                float x = Mathf.Abs(p.x);
-                float socket = Part(0.028f, 0, Mathf.Abs(p.y - 0.116f)) * Part(0.026f, 0, Mathf.Abs(x - 0.031f)), cheek = Part(0.035f, 0, Mathf.Abs(p.y - 0.078f)) * Part(0.026f, 0, Mathf.Abs(x - 0.042f));
-                return new Vector4(0, 0, -0.007f * socket + 0.005f * cheek, -0.12f * socket + 0.06f * cheek - age * 0.12f * Part(0.02f, 0, Mathf.Abs(p.y - 0.06f)) * Part(0.02f, 0, Mathf.Abs(x - 0.036f)));
-            }
-            float w = Mathf.Lerp(1, 1.07f, young);
-            s.Loft(16, skin, new[] { new Ring(-0.008f, 0.012f, 0.052f, 0.02f, 0, -0.12f), new Ring(0.004f, 0.031f * w, 0.08f, 0.042f, 0, -0.04f), new Ring(0.024f, 0.045f * w, 0.0875f, 0.058f), new Ring(0.054f, 0.058f * w, 0.0905f, 0.075f), new Ring(0.085f, 0.067f * w, 0.091f, 0.088f), new Ring(0.118f, 0.071f, 0.0905f, 0.098f),
-                new Ring(0.152f, 0.0725f, 0.094f, 0.102f, 0, 0.04f), new Ring(0.19f, 0.069f, 0.084f, 0.096f), new Ring(0.222f, 0.048f, 0.054f, 0.065f), new Ring(0.236f, 0.008f, 0.008f, 0.008f) }, false, 0, 2.12f, Form);
-            float tipZ = Mathf.Lerp(0.113f, 0.105f, young) + age * 0.006f, tipY = Mathf.Lerp(0.079f, 0.085f, young);
-            Vector3 bridge = V(0, 0.121f, 0.0905f), tip = V(0, tipY, tipZ), under = V(0, tipY - 0.008f, 0.092f), l = V(-0.0105f, tipY - 0.003f, 0.0925f), r = V(0.0105f, tipY - 0.003f, 0.0925f);
-            s.Facet(V(-1, 0.3f, 0.6f), skin, 0.03f, V(-0.006f, 0.118f, 0.088f), bridge, tip, l);
-            s.Facet(V(1, 0.3f, 0.6f), skin, 0.03f, V(0.006f, 0.118f, 0.088f), bridge, tip, r);
-            s.Facet(V(0, -1, 0.4f), skin, -0.18f, l, tip, r, under);
-            float big = Mathf.Lerp(1, 1.18f, young);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                if (!closed)
-                {
-                    s.Ball(V(side * 0.031f, 0.115f, 0.0805f), V(0.0155f * big, 0.0098f * big, 0.0085f), Ink.White, -90, 8, 4, 0);
-                    s.Rod(V(side * 0.0305f, 0.1145f, 0.086f), V(side * 0.0305f, 0.1145f, 0.0905f), 0.0078f * big, 0.0072f * big, eyes, 8, 0.05f);
-                    s.Rod(V(side * 0.0305f, 0.1145f, 0.0905f), V(side * 0.0305f, 0.1145f, 0.0915f), 0.0042f * big, 0.0038f * big, Ink.Night, 6);
-                    if (s.Fine) s.Box(V(side * 0.0305f + 0.003f, 0.118f, 0.0915f), V(0.0028f, 0.0028f, 0.002f), Ink.White, null, 0.3f);
-                }
-                // The upper lid with its lashes, drawn out a little towards the temple.
-                float lid = closed ? 0.1105f : 0.1145f + 0.0088f * big;
-                s.Rod(V(side * 0.0165f, lid - 0.003f, 0.0885f), V(side * 0.032f, lid + (closed ? -0.003f : 0.0015f), 0.0905f), 0.0014f, 0.0028f, Ink.Night, 4);
-                s.Rod(V(side * 0.032f, lid + (closed ? -0.003f : 0.0015f), 0.0905f), V(side * 0.049f, lid - (young > 0 || age > 0 ? 0.002f : -0.002f), 0.0815f), 0.0028f, 0.0012f, Ink.Night, 4);
-                // Brows: a thin bow.
-                s.Rod(V(side * 0.014f, 0.1365f, 0.0935f), V(side * 0.034f, 0.143f, 0.0935f), 0.0024f, 0.003f, hair, 4);
-                s.Rod(V(side * 0.034f, 0.143f, 0.0935f), V(side * 0.053f, 0.137f, 0.081f), 0.003f, 0.0014f, hair, 4);
-                s.Ball(V(side * 0.072f, 0.105f, -0.004f), V(0.008f, 0.022f, 0.014f), skin, -90, 5, 3, -0.05f);
-            }
-            // Lips: a bow above, a fuller one below.
-            float mouth = Mathf.Lerp(0.0175f, 0.014f, young);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                s.Rod(V(0, 0.0508f, 0.0925f), V(side * mouth, 0.0485f, 0.087f), 0.0042f, 0.0014f, lips, 5, -0.05f);
-                s.Rod(V(0, 0.0445f, 0.0925f), V(side * mouth, 0.0482f, 0.087f), 0.005f, 0.0014f, lips, 5, 0.08f);
-            }
+            var looks = Looks.Of(70 + (int)role * 11 + man, skin, hair, 1, young, age);
+            looks.Closed = closed;
+            looks.Iris = eyes == Dye.Emerald ? new Color(0.16f, 0.42f, 0.33f) : eyes == Ink.Blue ? Looks.Irises[1] : eyes == Ink.DeepMoss ? Looks.Irises[2] : Looks.Irises[0];
+            if (lips == Ink.Crimson) looks.Lips = new Color(0.8f, 0.2f, 0.22f); else if (lips == Dye.Wan) looks.Lips = new Color(0.8f, 0.68f, 0.68f);
+            Visage(looks);
         }
 
         /// Hair close around the skull, parted, with the forehead free.
         void HairCap(Ink hair, float low, float open = 62, float grow = 0)
         {
-            s.Group = 13;
-            s.On(Bone.Head);
-            s.At(V(0, 1.56f, 0.012f));
-            s.Loft(14, hair, new[] { new Ring(low, 0.074f + grow, 0.045f, 0.098f + grow, -0.012f, -0.06f, 0.04f, open + 22), new Ring(0.08f, 0.079f + grow, 0.07f, 0.11f + grow, -0.004f, 0, 0.03f, open + 8), new Ring(0.14f, 0.081f + grow, 0.09f, 0.114f + grow, 0, 0.03f, 0.03f, open - 8), new Ring(0.178f, 0.08f + grow, 0.1f, 0.11f + grow, 0, 0.05f, 0.02f, open - 32), new Ring(0.205f, 0.073f + grow, 0.092f + grow, 0.1f + grow, 0, 0.05f, 0.01f), new Ring(0.238f + grow, 0.05f, 0.058f, 0.066f, 0, 0.06f), new Ring(0.254f + grow, 0.004f, 0.004f, 0.004f) }, true, 7);
+            Mop(hair, low - 0.035f, 1, 0.0095f + grow, 0.196f - 0.006f * (man % 3), man % 2 == 0 ? 0.01f : 24);
         }
 
         /// A plait of three strands from one place to another.
@@ -319,7 +281,13 @@ namespace ProtectTheKing
             {
                 Vector3[] way = { V(side * 0.072f, 1.7f, 0.035f), V(side * 0.09f, 1.6f, 0.035f), V(side * 0.098f, 1.5f, 0.06f), V(side * 0.112f, 1.41f, 0.108f), V(side * 0.105f, 1.31f, 0.142f), V(side * 0.088f, 1.22f, 0.137f), V(side * 0.096f, 1.14f, 0.122f) };
                 float[] r = { 0.02f, 0.027f, 0.03f, 0.031f, 0.028f, 0.021f, 0.005f };
-                for (int i = 1; i < way.Length; i++) { s.Rod(way[i - 1], way[i], r[i - 1], r[i], hair, 7, i % 2 * 0.05f); s.Rod(way[i - 1] + V(side * -0.016f, 0, 0.012f), way[i] + V(side * -0.016f, 0, 0.012f), r[i - 1] * 0.6f, r[i] * 0.6f, hair, 5, 0.07f); }
+                s.Tube(hair, 8, way, r);
+                for (int k = 0; k < 2; k++) // thinner ones wind around it
+                {
+                    var beside = new Vector3[way.Length]; var thin = new float[way.Length];
+                    for (int i = 0; i < way.Length; i++) { float a = i * 1.1f + k * 3 + side; beside[i] = way[i] + V(Mathf.Sin(a), 0, Mathf.Cos(a)) * (r[i] * 0.75f); thin[i] = r[i] * 0.55f; }
+                    s.Tube(hair, 6, beside, thin, 0.06f);
+                }
             }
         }
 
@@ -427,7 +395,7 @@ namespace ProtectTheKing
                 s.On(Bone.Head);
                 s.At(V(0, 1.56f, 0.012f));
                 // Tousled.
-                for (int i = 0; i < 9; i++) { float a = i * 2.4f, r = 0.03f + i % 3 * 0.02f; Vector3 root = V(Mathf.Sin(a) * r, 0.235f - r * 0.25f, Mathf.Cos(a) * r); s.Rod(root, root + V(Mathf.Sin(a) * 0.035f, 0.02f + i % 2 * 0.012f, Mathf.Cos(a) * 0.035f + 0.012f), 0.022f, 0.002f, hair, 4, i % 3 * 0.05f); }
+                for (int i = 0; i < 9; i++) { float a = i * 2.4f, r = 0.03f + i % 3 * 0.02f; Vector3 root = V(Mathf.Sin(a) * r, 0.235f - r * 0.25f, Mathf.Cos(a) * r); var way = V(Mathf.Sin(a), 0, Mathf.Cos(a)); s.Tube(hair, 5, new[] { root - V(0, 0.012f, 0), root + way * 0.018f + V(0, 0.007f, 0), root + way * (0.045f + i % 2 * 0.012f) - V(0, 0.004f + i % 3 * 0.004f, 0) }, new[] { 0.015f, 0.012f, 0.001f }, i % 3 * 0.05f); }
                 if (man == 2) Cap(Ink.Umber, Ink.Hide);
             }
         }
@@ -514,13 +482,13 @@ namespace ProtectTheKing
                 if (man != 1) // a sleeveless jerkin
                 {
                     s.Bones = Trunk;
-                    s.Loft(14, man == 2 ? Ink.Hide : Ink.Rust, new[] { new Ring(1.08f, 0.148f * stout, 0.118f, 0.11f, 0, -0.06f, 0, 10), new Ring(1.18f, 0.158f * stout, 0.128f, 0.114f, 0, 0, 0, 11), new Ring(1.3f, 0.182f * stout, 0.141f, 0.13f, 0, 0.04f, 0, 13), new Ring(1.4f, 0.188f, 0.124f, 0.133f, 0, 0.04f, 0, 17), new Ring(1.46f, 0.13f, 0.092f, 0.104f, 0, 0, 0, 26) }, true, 0, 2.3f, null, Ink.Sack);
+                    s.Loft(14, man == 2 ? Ink.Hide : Ink.Rust, new[] { new Ring(1.08f, 0.148f * stout, 0.118f, 0.11f, 0, -0.06f, 0, 10), new Ring(1.18f, 0.158f * stout, 0.128f, 0.114f, 0, 0, 0, 11), new Ring(1.3f, 0.182f * stout, 0.141f, 0.13f, 0, 0.04f, 0, 13), new Ring(1.4f, 0.193f, 0.126f, 0.135f, 0, 0.04f, 0, 17), new Ring(1.452f, 0.158f, 0.1f, 0.112f, 0, 0.02f, 0, 23), new Ring(1.482f, 0.1f, 0.08f, 0.092f, 0, 0, 0, 30) }, true, 0, 2.3f, null, Ink.Sack);
                 }
             }
             Head();
             s.On(Bone.Head);
             s.At(V(0, 1.56f, 0.012f));
-            Hair(hair);
+            Hair(hair, 0.03f, man > 0 && man < 5);
             switch (man)
             {
                 case 1: Coif(Ink.Bone); break;

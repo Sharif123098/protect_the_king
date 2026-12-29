@@ -44,6 +44,7 @@ namespace ProtectTheKing.EditorTools
             all.glass.renderQueue = 3010;
             all.hand = Own("Hand", new Material(Shader.Find("ProtectTheKing/Sword")));
             all.hand.SetTexture("_BaseMap", figure.GetTexture("_BaseMap"));
+            all.hand.SetTexture("_GrainMap", Grain.Map);
             EditorUtility.SetDirty(all);
             AssetDatabase.SaveAssets();
             AssetDatabase.ImportAsset(Path);

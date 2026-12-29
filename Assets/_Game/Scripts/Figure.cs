@@ -350,7 +350,8 @@ namespace ProtectTheKing
         public static Material[] MakePalette(out Texture2D texture)
         {
             texture = PaintPalette("Figure Palette");
-            var cloth = new Material(Shader.Find("Universal Render Pipeline/Simple Lit")) { name = "Figure" };
+            var cloth = new Material(Shader.Find("ProtectTheKing/Stuff")) { name = "Figure" };
+            cloth.SetTexture("_GrainMap", Grain.Map);
             cloth.SetTexture("_BaseMap", texture);
             cloth.SetColor("_BaseColor", Color.white);
             // A trace of light of their own, so that friends do not vanish completely between the lamps.

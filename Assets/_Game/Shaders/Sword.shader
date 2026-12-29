@@ -5,6 +5,7 @@ Shader "ProtectTheKing/Sword"
     Properties
     {
         _BaseMap ("Palette", 2D) = "white" {}
+        _GrainMap ("Stuffs", 2DArray) = "" {}
         _Trace ("Light of its own", Float) = 0.05
         _Softest ("Lights count as no nearer than this (m)", Float) = 0.8
     }
@@ -24,6 +25,7 @@ Shader "ProtectTheKing/Sword"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Stuff.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
@@ -36,7 +38,8 @@ Shader "ProtectTheKing/Sword"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
-                float2 uv : TEXCOORD0;
+                float4 uv : TEXCOORD0; // zw: where it lies on its cloth, in metres
+                half4 colour : COLOR;
             };
 
             struct Varyings
@@ -45,6 +48,8 @@ Shader "ProtectTheKing/Sword"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float3 uv : TEXCOORD2; // z: how much of a mirror it is
+                float2 at : TEXCOORD3;
+                half4 tint : TEXCOORD4; // a: the stuff
             };
 
             Varyings Vert(Attributes input)
@@ -62,7 +67,9 @@ Shader "ProtectTheKing/Sword"
                 float column = floor(input.uv.x * 16), row = floor(input.uv.y * 4);
                 float metal = (row == 0 && column >= 8 && column <= 11) || (row == 1 && column == 3) ? 1 : 0.08;
                 if (row == 3 && column >= 6 && column <= 9) metal = 2; // what shines by itself
-                o.uv = float3(input.uv, metal);
+                o.uv = float3(input.uv.xy, metal);
+                o.at = input.uv.zw;
+                o.tint = half4(input.colour.rgb, StuffOf(input.uv.xy));
                 return o;
             }
 
@@ -80,8 +87,12 @@ Shader "ProtectTheKing/Sword"
             {
                 float3 n = normalize(input.normalWS), eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 float metal = input.uv.z;
-                float3 colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb;
+                float3 colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb * input.tint.rgb;
                 if (metal > 1.5) return half4(colour * 1.35 + 0.05, 1);
+                Grained g = Weave(input.at, input.tint.a);
+                n = Leaned(n, input.positionWS, input.at, g.lean.xy);
+                colour *= g.light;
+                metal *= 0.6 + g.shine * 0.55;
                 float3 soft = SampleSH(n), glint = SampleSH(reflect(-eye, n)) * metal * 1.5;
                 Shine(GetMainLight(), n, eye, metal, soft, glint);
                 #if defined(_ADDITIONAL_LIGHTS)

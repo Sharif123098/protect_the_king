@@ -59,7 +59,7 @@ namespace ProtectTheKing
 
         public static Mesh Draw(string name, Beast kind, int coat, bool fine)
         {
-            var s = new Shape(fine);
+            var s = new Shape(fine) { Living = true };
             var f = Frame(kind);
             var (skin, second, foot) = Colours(kind, coat);
             Body(s, f, kind, coat, skin, second);

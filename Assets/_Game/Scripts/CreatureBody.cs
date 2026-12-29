@@ -484,7 +484,8 @@ namespace ProtectTheKing
             var colours = Figure.PaintPalette("Creature Palette");
             var light = Figure.PaintLight("Creature Light");
             textures = new[] { colours, light };
-            var solid = new Material(Shader.Find("Universal Render Pipeline/Simple Lit")) { name = "Creature" };
+            var solid = new Material(Shader.Find("ProtectTheKing/Stuff")) { name = "Creature" };
+            solid.SetTexture("_GrainMap", Grain.Map);
             solid.SetTexture("_BaseMap", colours);
             solid.SetColor("_BaseColor", Color.white);
             solid.EnableKeyword("_EMISSION");
@@ -552,7 +553,7 @@ namespace ProtectTheKing
         {
             string name = kind + " " + variant + (fine ? "" : " Far");
             if (Meshes.TryGetValue(name, out var mesh) && mesh != null) return mesh;
-            var shape = new Shape(fine);
+            var shape = new Shape(fine) { Living = true };
             plan.Draw(shape, variant);
             return Meshes[name] = shape.Finish(name, bind);
         }

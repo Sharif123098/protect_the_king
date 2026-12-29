@@ -45,7 +45,7 @@ namespace ProtectTheKing
         {
             this.role = role; this.duty = duty; castle = role == Role.Guard && man >= Own; this.man = castle ? man - Own : man;
             guard = role == Role.Guard; king = role == Role.King; enemy = role == Role.Enemy; coachman = role == Role.Coachman;
-            s = new Shape(fine);
+            s = new Shape(fine) { Living = true, Linen = role != Role.King && role != Role.Queen };
         }
 
         public static bool Sheathed(Role role, Duty duty) => role == Role.King || role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Archer || duty == Duty.Hound || duty == Duty.Monk || duty == Duty.Alchemist);
@@ -68,6 +68,7 @@ namespace ProtectTheKing
             var body = new FigureBody(role, duty, man, fine);
             if (role == Role.Dummy) { body.Dummy(); return body.s.Finish(name, null); }
             body.Person();
+            if (role != Role.King && role != Role.Queen && role != Role.Lady) body.s.Stain(body.Roads);
             var bind = new Matrix4x4[Count(role, duty)];
             for (int i = 0; i < bind.Length; i++)
             {
@@ -75,6 +76,15 @@ namespace ProtectTheKing
                 bind[i] = Matrix4x4.TRS(place, turn, Vector3.one).inverse;
             }
             return body.s.Finish(name, bind);
+        }
+
+        /// Mud and dust of the roads on boots and hems, splashed higher here and there; a little grime all over.
+        Color Roads(Vector3 p)
+        {
+            float a = p.x * 21 + man * 1.7f, b = p.z * 24 - man, blot = Mathf.PerlinNoise(a + 40, b + p.y * 9 + 40), high = role >= Role.Queen ? 0.22f : 0.42f;
+            float mud = Mathf.Clamp01(1.25f - p.y / (high * (0.5f + blot))) * (0.35f + 0.65f * Mathf.PerlinNoise(a * 2.3f + 90, p.y * 26 + b + 90));
+            float grime = 0.16f * Mathf.PerlinNoise(p.x * 9 + 7 + man, p.y * 7 + p.z * 8 + 9) * (p.y < 1.45f ? 1 : 0);
+            return Color.Lerp(Color.white, new Color(0.62f, 0.5f, 0.38f), Mathf.Clamp01(mud * 0.85f + grime));
         }
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
@@ -158,8 +168,9 @@ namespace ProtectTheKing
             s.At(V(side * Bone.ShoulderX, 0, 0));
             s.Bones = Joint(arm, fore, 1.13f, 0.045f);
             Ring O(float y, float x, float front, float back, float shade = 0) => new Ring(y, x * thick, front * thick, back * thick, 0, shade);
+            Ring Top(float y, float r, float inward) => new Ring(y, r * thick, r * thick, r * thick, 0, 0.02f, 0, 0, -side * inward); // the shoulder leans in to the neck
             s.Loft(8, sleeve, new[] { O(0.86f, 0.03f, 0.029f, 0.029f), O(0.95f, 0.038f, 0.037f, 0.037f), O(1.05f, 0.046f, 0.046f, 0.044f), O(1.1f, 0.046f, 0.044f, 0.048f, -0.1f), O(1.13f, 0.046f, 0.043f, 0.052f), O(1.17f, 0.049f, 0.046f, 0.05f, -0.05f),
-                O(1.27f, 0.055f, 0.057f, 0.054f), O(1.37f, 0.061f, 0.062f, 0.062f), O(1.43f, 0.058f, 0.06f, 0.06f), O(1.465f, 0.036f, 0.04f, 0.04f), O(1.478f, 0.008f, 0.008f, 0.008f) });
+                O(1.27f, 0.055f, 0.057f, 0.054f), O(1.37f, 0.061f, 0.062f, 0.062f), Top(1.425f, 0.059f , 0.012f), Top(1.452f, 0.05f , 0.026f), Top(1.47f, 0.034f , 0.042f), Top(1.479f, 0.0005f, 0.052f) });
             s.On(fore);
             if (king)
             {
@@ -182,25 +193,22 @@ namespace ProtectTheKing
             bool folk = role >= Role.Queen;
             if (!king && !enemy && !folk) s.Loft(8, hand, new[] { new Ring(0.835f, 0.035f), new Ring(0.905f, 0.05f) }, true);
             bool open = king || folk || guard && (duty == Duty.Scout || duty == Duty.Banner || duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Hound || duty == Duty.Monk || duty == Duty.Alchemist) && side > 0 || enemy && side < 0;
-            s.Ball(V(0, 0.835f, 0), V(0.024f, 0.045f, 0.042f), hand, -90, 8, 4);
+            s.Ball(V(0, 0.835f, 0), V(0.0225f, 0.045f, 0.042f), hand, -90, 9, 5);
             float inner = -side;
             for (int i = 0; i < (s.Fine ? 4 : 1); i++)
             {
-                float z = s.Fine ? -0.03f + i * 0.02f : 0, wide = s.Fine ? 0.0185f : 0.075f;
+                float z = s.Fine ? -0.0305f + i * 0.0205f : 0, thick = s.Fine ? i == 3 ? 0.0092f : 0.0102f : 0.022f;
                 if (open)
                 {
                     float longer = enemy ? 1.5f : i == 0 || i == 3 ? 0.85f : 1;
-                    s.Box(V(inner * 0.004f, 0.788f, z), V(0.019f, 0.045f, wide), hand, Quaternion.Euler(0, 0, inner * 12));
-                    s.Box(V(inner * 0.017f, 0.752f - (longer - 1) * 0.02f, z), V(0.016f, 0.045f * longer, wide * 0.92f), hand, Quaternion.Euler(0, 0, inner * 30), -0.05f, 1);
+                    Vector3 root = V(0, 0.81f, z), knuckle = V(inner * 0.006f, 0.782f, z * 1.04f), middle = V(inner * 0.017f, 0.758f - (longer - 1) * 0.02f, z * 1.02f), tip = V(inner * 0.027f, 0.738f - (longer - 1) * 0.036f, z);
+                    if (s.Fine) Finger(hand, thick, root, knuckle, middle, tip); else s.Box(V(inner * 0.01f, 0.775f, 0), V(0.02f, 0.075f, 0.075f), hand, Quaternion.Euler(0, 0, inner * 18));
                     if (enemy && s.Fine) s.Rod(V(inner * 0.028f, 0.728f, z), V(inner * 0.045f, 0.69f, z + 0.004f), 0.007f, 0.001f, Ink.Night, 4);
                 }
-                else
-                {
-                    s.Box(V(-inner * 0.01f, 0.783f, z), V(0.024f, 0.052f, wide), hand);
-                    s.Box(V(inner * 0.018f, 0.776f, z), V(0.032f, 0.038f, wide), hand, null, -0.08f);
-                }
+                else if (s.Fine) Finger(hand, thick * 1.05f, V(-inner * 0.008f, 0.812f, z), V(-inner * 0.014f, 0.782f, z), V(inner * 0.004f, 0.762f, z), V(inner * 0.026f, 0.772f, z), V(inner * 0.024f, 0.79f, z));
+                else { s.Box(V(-inner * 0.01f, 0.783f, 0), V(0.024f, 0.052f, 0.075f), hand); s.Box(V(inner * 0.018f, 0.776f, 0), V(0.032f, 0.038f, 0.075f), hand, null, -0.08f); }
             }
-            if (s.Fine) s.Rod(V(inner * 0.016f, 0.845f, 0.034f), V(inner * (open ? 0.03f : 0.028f), open ? 0.79f : 0.798f, 0.05f), 0.014f, 0.011f, hand, 6);
+            if (s.Fine) Finger(hand, 0.0125f, V(inner * 0.008f, 0.852f, 0.026f), V(inner * 0.02f, 0.824f, 0.044f), V(inner * (open ? 0.029f : 0.03f), open ? 0.795f : 0.8f, 0.048f));
         }
 
         void Torso(Ink ink, float stout)
@@ -209,7 +217,7 @@ namespace ProtectTheKing
             s.Bones = Trunk;
             Vector4 Under(Vector3 p) => new Vector4(0, 0, 0, -0.18f * Part(0.12f, 0.17f, Mathf.Abs(p.x)) * Part(1.42f, 1.36f, p.y));
             s.Loft(14, ink, new[] { new Ring(0.86f, 0.12f, 0.09f, 0.1f), new Ring(0.94f, 0.15f * stout, 0.105f, 0.122f), new Ring(1.02f, 0.142f * stout, 0.106f, 0.106f), new Ring(1.09f, 0.133f * stout, 0.104f, 0.094f, 0, -0.06f), new Ring(1.18f, 0.147f * stout, 0.116f, 0.102f),
-                new Ring(1.29f, 0.17f * stout, 0.128f, 0.118f, 0, 0.05f), new Ring(1.37f, 0.18f, 0.118f, 0.122f, 0, 0.04f), new Ring(1.42f, 0.166f, 0.1f, 0.115f), new Ring(1.46f, 0.12f, 0.08f, 0.092f), new Ring(1.485f, 0.07f, 0.066f, 0.07f) }, false, 0, 2.3f, Under);
+                new Ring(1.29f, 0.17f * stout, 0.128f, 0.118f, 0, 0.05f), new Ring(1.37f, 0.18f, 0.118f, 0.122f, 0, 0.04f), new Ring(1.42f, 0.17f, 0.1f, 0.115f), new Ring(1.452f, 0.142f, 0.082f, 0.095f, 0, 0.02f), new Ring(1.472f, 0.105f, 0.075f, 0.086f, 0, 0.03f), new Ring(1.488f, 0.074f, 0.068f, 0.074f, 0, 0.05f), new Ring(1.499f, 0.066f, 0.063f, 0.068f, 0, 0.06f), new Ring(1.5f, 0.059f, 0.057f, 0.061f, 0, -0.1f) }, false, 0, 2.3f, Under);
             s.Loft(10, king ? Ink.Tan : role >= Role.Queen ? flesh : enemy ? Ink.DarkRag : guard && duty == Duty.Scout ? Ink.DeepMoss : guard && duty == Duty.Axeman ? Ink.Skin : guard && (duty == Duty.Torch || duty == Duty.Archer || duty == Duty.Gunner || More && duty != Duty.Halberd && duty != Duty.Crossbow) ? Ink.Cloth : Ink.Mail, new[] { new Ring(1.45f, 0.07f, 0.06f, 0.068f), new Ring(1.5f, 0.058f, 0.056f, 0.06f, 0, -0.12f), new Ring(1.6f, 0.056f, 0.052f, 0.06f, 0, -0.12f) });
         }
 
@@ -243,45 +251,12 @@ namespace ProtectTheKing
             if (enemy) { Skull(); s.AtFeet(); return; }
             int man = role >= Role.Queen ? face : this.man;
             Ink skin = king ? Ink.Tan : man % 5 == 3 ? Ink.Brown : man % 3 == 1 ? Ink.Tan : Ink.Skin;
-            float jaw = 1 + (man * 5 % 7 - 3) * 0.02f, lengthwise = 1 + (man * 3 % 5 - 2) * 0.012f;
-            Vector4 Face(Vector3 p)
-            {
-                float x = Mathf.Abs(p.x);
-                if (p.z < 0.03f) return Vector4.zero;
-                float socket = Part(0.03f, 0, Mathf.Abs(p.y - 0.121f)) * Part(0.028f, 0, Mathf.Abs(x - 0.03f)), cheek = Part(0.05f, 0, Mathf.Abs(p.y - 0.085f)) * Part(0.03f, 0, Mathf.Abs(x - 0.045f));
-                return new Vector4(0, 0, -0.012f * socket + 0.004f * cheek, -0.3f * socket + 0.05f * cheek);
-            }
-            s.Loft(14, skin, new[] { new Ring(-0.012f, 0.02f, 0.05f, 0.02f, 0, -0.2f), new Ring(0, 0.04f * jaw, 0.083f, 0.045f, 0, -0.08f), new Ring(0.022f, 0.054f * jaw, 0.092f, 0.06f), new Ring(0.052f, 0.064f * jaw, 0.093f, 0.078f), new Ring(0.085f * lengthwise, 0.071f, 0.094f, 0.09f), new Ring(0.121f, 0.073f, 0.093f, 0.1f),
-                new Ring(0.15f, 0.075f, 0.099f, 0.104f, 0, 0.05f), new Ring(0.19f, 0.071f, 0.087f, 0.098f), new Ring(0.222f, 0.049f, 0.055f, 0.066f), new Ring(0.236f, 0.008f, 0.008f, 0.008f) }, false, 0, 2.25f, Face);
-            // Nose, eyes, brows, mouth.
-            float nose = 0.121f + man * 7 % 4 * 0.004f, broad = 0.014f + man % 3 * 0.002f;
-            Vector3 bridge = V(0, 0.128f, 0.093f), tip = V(0, 0.08f, nose), under = V(0, 0.071f, 0.094f), l = V(-broad, 0.076f, 0.095f), r = V(broad, 0.076f, 0.095f), hump = V(0, 0.105f, 0.108f);
-            s.Facet(V(-1, 0.3f, 0.6f), skin, 0.02f, V(-0.009f, 0.125f, 0.088f), bridge, hump, tip, l);
-            s.Facet(V(1, 0.3f, 0.6f), skin, 0.02f, V(0.009f, 0.125f, 0.088f), bridge, hump, tip, r);
-            s.Facet(V(0, -1, 0.4f), skin, -0.3f, l, tip, r, under);
             Ink hair = king ? Ink.Grey : HairOf(man);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                if (s.Fine) s.Ball(V(side * 0.03f, 0.12f, 0.081f), V(0.0135f, 0.0085f, 0.009f), Ink.White, -90, 6, 3, -0.1f);
-                s.Box(V(side * 0.029f, 0.12f, 0.0885f), V(s.Fine ? 0.009f : 0.018f, 0.0115f, 0.005f), Ink.Night);
-                s.Box(V(side * 0.031f, 0.139f, 0.0935f), V(0.036f, king ? 0.013f : 0.009f, 0.014f), hair, Quaternion.Euler(12, side * 14, side * (man % 2 == 0 ? -9 : 4)));
-                s.Ball(V(side * 0.075f, 0.11f, -0.004f), V(0.01f, 0.026f, 0.016f), skin, -90, 5, 3, -0.05f);
-            }
-            s.Box(V(0, 0.047f, 0.0905f), V(0.036f, 0.0045f, 0.008f), Ink.DeepRed, null, -0.25f);
-            s.Box(V(0, 0.04f, 0.0905f), V(0.028f, 0.008f, 0.008f), skin, null, -0.06f);
+            looks = Looks.Of(role >= Role.Queen ? 40 + face : king ? 7 : this.man + (int)duty * 13, skin, hair, 0, 0, king ? 0.75f : role == Role.Elder ? 1 : man % 5 == 4 ? 0.5f : 0.12f);
+            Visage(looks);
 
             int beard = king ? 5 : new[] { 0, 1, 2, 3, 4, 5, 1, 0, 3, 4, 2 }[man % 11];
-            if (beard == 0 || beard == 5) // full, the old men's is long
-            {
-                float down = beard == 5 ? -0.1f : -0.035f;
-                s.Loft(9, hair, new[] { new Ring(down, 0.012f, 0.012f, 0.012f, 0.085f, -0.1f), new Ring(down * 0.55f, 0.043f, 0.04f, 0.03f, 0.068f, -0.02f), new Ring(0.012f, 0.062f, 0.07f, 0.03f, 0.036f), new Ring(0.04f, 0.071f, 0.066f, 0.03f, 0.032f, 0.03f) }, false, 0, 2, p => new Vector4(0, 0, 0, 0.1f * Mathf.Sin(p.x * 260)));
-                for (int side = -1; side <= 1; side += 2) s.Loft(5, hair, new[] { new Ring(0.02f, 0.012f, 0.04f, 0.035f, 0.035f, 0, 0, 0, side * 0.06f), new Ring(0.075f, 0.009f, 0.026f, 0.03f, 0.028f, 0, 0, 0, side * 0.068f), new Ring(0.13f, 0.006f, 0.012f, 0.02f, 0.01f, 0, 0, 0, side * 0.072f) });
-            }
-            if (beard == 3) s.Loft(7, hair, new[] { new Ring(-0.045f, 0.004f, 0.004f, 0.004f, 0.09f, -0.1f), new Ring(-0.01f, 0.02f, 0.02f, 0.02f, 0.078f), new Ring(0.032f, 0.026f, 0.022f, 0.02f, 0.076f) });
-            if (beard == 4) s.Loft(9, hair, new[] { new Ring(-0.004f, 0.045f * jaw, 0.05f, 0.03f, 0.036f, -0.1f), new Ring(0.03f, 0.062f * jaw, 0.0605f, 0.03f, 0.034f, 0.05f) }, false, 0, 2.2f);
-            if (beard != 2 && beard != 4)
-                for (int side = -1; side <= 1; side += 2)
-                    s.Rod(V(side * 0.002f, 0.063f, 0.099f), V(side * 0.036f, beard == 1 ? 0.04f : 0.05f, 0.083f), 0.0105f, 0.004f, hair, 5);
+            Beard(hair, beard);
             // Hair that shows below helmets and hoods, and a full head of it for those without.
             if (king)
             {
@@ -760,9 +735,9 @@ namespace ProtectTheKing
         }
 
         /// The hair of those without a helmet that covers it. Drawn from the chin.
-        void Hair(Ink hair, float low = 0.03f)
+        void Hair(Ink hair, float low = 0.03f, bool covered = false)
         {
-            s.Loft(12, hair, new[] { new Ring(low, 0.08f, 0.05f, 0.1f, -0.01f, -0.05f, 0.05f, 76), new Ring(0.11f, 0.08f, 0.08f, 0.112f, 0, 0.02f, 0.03f, 58), new Ring(0.185f, 0.079f, 0.097f, 0.108f, 0, 0.03f, 0, 36), new Ring(0.235f, 0.05f, 0.058f, 0.066f), new Ring(0.25f, 0.004f, 0.004f, 0.004f) }, true, 7);
+            Mop(hair, low - 0.03f, 0, covered ? 0.0055f : 0.0085f + 0.003f * (man % 3), 0.183f + 0.006f * (man * 7 % 4), man % 2 == 0 ? 26 : -30);
         }
 
         void Quiver(Vector3 low, Vector3 high, int arrows)

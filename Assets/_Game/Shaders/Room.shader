@@ -5,6 +5,7 @@ Shader "ProtectTheKing/Room"
     Properties
     {
         [MainTexture] _BaseMap ("Palette", 2D) = "white" {}
+        _GrainMap ("Stuffs", 2DArray) = "" {}
         _Strength ("Light", Float) = 1
     }
     SubShader
@@ -21,6 +22,9 @@ Shader "ProtectTheKing/Room"
             half4 Frag(Varyings input) : SV_Target
             {
                 half3 colour = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb * input.light.rgb;
+                // The painted light has no direction, so threads and grooves only grow lighter and darker.
+                Grained g = Weave(input.at.xy, input.at.z);
+                colour *= g.light * (1 + clamp((g.lean.x + g.lean.y) * 0.45, -0.5, 0.6)) * (1 + g.shine * 0.25);
                 return half4(MixFog(colour, input.light.a), 1);
             }
             ENDHLSL

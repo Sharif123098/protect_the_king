@@ -138,6 +138,7 @@ namespace ProtectTheKing
             if (old != null) DestroyImmediate(old.gameObject);
             var material = new Material(Shader.Find("ProtectTheKing/Sword")) { name = "Sword" };
             material.SetTexture("_BaseMap", figures.GetTexture("_BaseMap"));
+            material.SetTexture("_GrainMap", Grain.Map);
             var sword = new GameObject("Sword").AddComponent<Sword>();
             sword.transform.SetParent(eye, false);
             sword.hand = Part("Hand", SwordShape.Hand());

@@ -82,6 +82,7 @@ namespace ProtectTheKing.EditorTools
             painted = AssetDatabase.LoadAssetAtPath<Material>(at);
             if (painted == null) AssetDatabase.CreateAsset(painted = new Material(Shader.Find("ProtectTheKing/Room")), at);
             painted.SetTexture("_BaseMap", looks[0].GetTexture("_BaseMap"));
+            painted.SetTexture("_GrainMap", Grain.Map);
             painted.SetFloat("_Strength", 1.3f);
             EditorUtility.SetDirty(painted);
 

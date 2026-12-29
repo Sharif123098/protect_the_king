@@ -17,7 +17,7 @@ Mesh:
     firstVertex: 0
     vertexCount: 24
     localAABB:
-      m_Center: {x: -0.38450003, y: 1.2857453, z: 0.33450004}
+      m_Center: {x: -0.38450003, y: 1.35, z: 0.33450004}
       m_Extent: {x: 1.3945, y: 1.35, z: 1.1445}
   m_Shapes:
     vertices: []
@@ -101,9 +101,9 @@ Mesh:
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 72
-      m_Range: 4.4147453
+      m_Range: 4.479
       m_Start: -1.779
-      m_Data: f74f2867f74f5a7e2867f74ff74f1192f74f5a7e1192f74ff74f28675a7e5a7e28675a7ef74f11925a7e5a7e11925a7ec49a6f633038baa16f633038c49affff3038baa1ffff3038c49a6f63263fbaa16f63263fc49affff263fbaa1ffff263f00002e6a909c5b202e6a909c00000496909c5b200496909c00002e6aecbc5b202e6aecbc00000496ecbc5b200496ecbc
+      m_Data: d14eae65d14e8a7cae65d14ed14ef98fd14e8a7cf98fd14ed14eae658a7c8a7cae658a7cd14ef98f8a7c8a7cf98f8a7c8c98ae656237689fae6562378c98ffff6237689fffff62378c98ae653e3e689fae653e3e8c98ffff3e3e689fffff3e3e0000ae65519ae41fae65519a0000e390519ae41fe390519a0000ae6536bae41fae6536ba0000e39036bae41fe39036ba
       m_BitSize: 16
     m_UV:
       m_NumItems: 0
@@ -151,7 +151,7 @@ Mesh:
       m_BitSize: 5
     m_UVInfo: 0
   m_LocalAABB:
-    m_Center: {x: -0.38450003, y: 1.2857453, z: 0.33450004}
+    m_Center: {x: -0.38450003, y: 1.35, z: 0.33450004}
     m_Extent: {x: 1.3945, y: 1.35, z: 1.1445}
   m_MeshUsageFlags: 0
   m_CookingOptions: 30

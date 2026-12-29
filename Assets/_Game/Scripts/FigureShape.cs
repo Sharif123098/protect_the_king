@@ -39,11 +39,30 @@ namespace ProtectTheKing
         /// Forms only shade others of the same group.
         public int Group;
         public float Tone; // added to every shade
+        /// What the following is made of, when it is not what its colour usually is. Null: as usual.
+        public Stuff? Made;
+        /// On people the pale colours are linen, not fur and bone.
+        public bool Linen;
+        /// Bodies and what they wear. On all other things brown, red and dark boards are painted wood.
+        public bool Living;
+        bool board, holds;
+        Stuff Own(Ink ink)
+        {
+            if (Linen && (ink == Ink.Fur || ink == Ink.Bone)) return Stuff.Cloth;
+            var usual = Grain.Of(ink);
+            if (Living || !board || usual != Stuff.Cloth && usual != Stuff.Wool && usual != Stuff.Leather) return usual;
+            return ink == Ink.Umber || ink == Ink.Boot || ink == Ink.Hide || ink == Ink.DarkHide || ink == Ink.Rust || ink == Ink.Crimson || ink == Ink.DeepRed ? Stuff.Wood : usual;
+        }
+        /// Laid over the colour of what follows.
+        public Color Tinge = Color.white;
         public bool Flat; // no soft shade between its parts: for things greater than a man
 
         readonly List<Vector3> spots = new List<Vector3>(), normals = new List<Vector3>();
         readonly List<Ink> inks = new List<Ink>();
         readonly List<float> shades = new List<float>();
+        readonly List<Vector2> places = new List<Vector2>(); // where on its cloth a point lies, in metres
+        readonly List<Color> tinges = new List<Color>();
+        readonly List<byte> stuffs = new List<byte>();
         readonly List<int> groups = new List<int>(), tris = new List<int>();
         readonly List<BoneWeight> weights = new List<BoneWeight>();
         Vector3 origin;
@@ -58,8 +77,9 @@ namespace ProtectTheKing
 
         int Sides(int n) => Fine ? n : Mathf.Max(n > 5 ? 5 : 3, Mathf.CeilToInt(n * 0.55f));
 
-        int Add(Vector3 p, Vector3 n, Ink ink, float shade)
+        int Add(Vector3 p, Vector3 n, Ink ink, float shade, Vector2 place = default, Color? tinge = null)
         {
+            places.Add(place + patch); tinges.Add(tinge ?? Tinge); stuffs.Add((byte)(Made ?? Own(ink)));
             p = origin + turn * p;
             n = (turn * n).normalized;
             spots.Add(p); normals.Add(n); inks.Add(ink); groups.Add(Group);
@@ -80,9 +100,14 @@ namespace ProtectTheKing
 
         void Quad(int a, int b, int c, int d) { Tri(a, b, c); Tri(c, b, d); }
 
+        /// Every part is cut from another place of its cloth, so that two boards or sleeves never look alike.
+        Vector2 patch;
+        void Cut() { if (!holds) board = false; holds = false; int k = spots.Count; patch = new Vector2(k * 0.6180339f % 1, k * 0.7548776f % 1) * 3; }
+
         /// A round form through several outlines, from the lowest to the highest. A shell is seen from both sides.
-        public void Loft(int sides, Ink ink, Ring[] rings, bool shell = false, int folds = 0, float box = 2, Func<Vector3, Vector4> warp = null, Ink? lining = null)
+        public void Loft(int sides, Ink ink, Ring[] rings, bool shell = false, int folds = 0, float box = 2, Func<Vector3, Vector4> warp = null, Ink? lining = null, Func<Vector3, Color> blush = null)
         {
+            Cut();
             if (!Fine && rings.Length > 4)
             {
                 var less = new List<Ring>();
@@ -92,15 +117,23 @@ namespace ProtectTheKing
             sides = folds > 0 ? Fine ? folds * 3 : folds * 2 : Sides(sides);
             int row = sides + 1;
             bool round = true;
+            // What is closed all around has its seam behind.
+            float seam = 180;
+            foreach (var r in rings) if (r.open > 0) seam = 0;
             var p = new Vector3[rings.Length * row];
             var tint = new float[p.Length];
+            // Around it goes by the mean girth, so that threads keep running straight up.
+            float girth = 0, up = 0;
+            foreach (var r in rings) girth += (r.x * 2 + r.front + r.back) * (Mathf.PI / 2) * (1 - r.open / 180) / rings.Length;
+            var length = new float[rings.Length];
+            for (int j = 1; j < rings.Length; j++) { float a = (rings[j].front + rings[j].back) / 2 - (rings[j - 1].front + rings[j - 1].back) / 2, b = rings[j].y - rings[j - 1].y, c = rings[j].x - rings[j - 1].x; length[j] = up += Mathf.Sqrt(b * b + (a * a + c * c) / 2); }
             for (int j = 0; j < rings.Length; j++)
             {
                 var r = rings[j];
                 if (r.open > 0) round = false;
                 for (int i = 0; i <= sides; i++)
                 {
-                    float angle = Mathf.Lerp(r.open, 360 - r.open, i / (float)sides) * Mathf.Deg2Rad, sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
+                    float angle = (seam + Mathf.Lerp(r.open, 360 - r.open, i / (float)sides)) * Mathf.Deg2Rad, sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
                     float wave = folds > 0 ? Mathf.Cos(folds * i * Mathf.PI * 2 / sides) : 0, swell = 1 + r.fold * wave;
                     if (box != 2) { sin = Mathf.Sign(sin) * Mathf.Pow(Mathf.Abs(sin), 2 / box); cos = Mathf.Sign(cos) * Mathf.Pow(Mathf.Abs(cos), 2 / box); }
                     var at = new Vector3(r.side + sin * r.x * swell, r.y, r.z + cos * (cos > 0 ? r.front : r.back) * swell);
@@ -122,9 +155,75 @@ namespace ProtectTheKing
                         Vector3 n = Vector3.Cross(around, along).normalized;
                         if (rings[j].x < 0.012f && !shell) n = new Vector3(0, j == 0 ? -1 : 1, 0);
                         int k = j * row + i;
-                        if (face == 0) Add(p[k], n, ink, tint[k]); else Add(p[k] - n * 0.007f, -n, lining ?? ink, tint[k] - 0.22f);
+                        var place = new Vector2(i / (float)sides * girth, length[j]);
+                        Color? red = blush != null ? blush(p[k]) * Tinge : (Color?)null;
+                        if (face == 0) Add(p[k], n, ink, tint[k], place, red); else Add(p[k] - n * 0.007f, -n, lining ?? ink, tint[k] - 0.22f, place, red);
                         if (i > 0 && j > 0) { int v = first + k; Quad(v - row - 1, v - 1, v - row, v); }
                     }
+            }
+        }
+
+        /// A skin over a net of points that the caller works out, as a face needs it. outward: which way is out at a point.
+        public void Skin(Ink ink, float[] us, float[] vs, Func<float, float, (Vector3, float, Color)> at, Func<Vector3, Vector3> outward)
+        {
+            Cut();
+            int wide = us.Length, high = vs.Length, first = spots.Count;
+            var p = new (Vector3 place, float shade, Color tint)[wide * high];
+            for (int j = 0; j < high; j++) for (int i = 0; i < wide; i++) p[j * wide + i] = at(us[i], vs[j]);
+            bool round = (p[0].place - p[wide - 1].place).sqrMagnitude < 1e-8f && (p[wide * (high / 2)].place - p[wide * (high / 2) + wide - 1].place).sqrMagnitude < 1e-8f;
+            var along = new Vector2[p.Length];
+            int middle = wide / 2;
+            for (int j = 0; j < high; j++)
+                for (int i = 0; i < wide; i++)
+                {
+                    int k = j * wide + i;
+                    if (j > 0) along[k].y = along[(j - 1) * wide + middle].y + (p[j * wide + middle].place - p[(j - 1) * wide + middle].place).magnitude;
+                    if (i > 0) along[k].x = along[high / 2 * wide + i - 1].x + (p[high / 2 * wide + i].place - p[high / 2 * wide + i - 1].place).magnitude;
+                }
+            if (high > 0) for (int j = 0; j < high / 2; j++) for (int i = 0; i < wide; i++) along[j * wide + i].x = along[high / 2 * wide + i].x;
+            for (int j = 0; j < high; j++)
+                for (int i = 0; i < wide; i++)
+                {
+                    int left = i > 0 ? i - 1 : round ? wide - 2 : 0, right = i < wide - 1 ? i + 1 : round ? 1 : wide - 1, low = Mathf.Max(0, j - 1), up = Mathf.Min(high - 1, j + 1), k = j * wide + i;
+                    Vector3 around = p[j * wide + right].place - p[j * wide + left].place, rise = p[up * wide + i].place - p[low * wide + i].place, away = outward(p[k].place);
+                    Vector3 n = around.sqrMagnitude < 1e-10f || rise.sqrMagnitude < 1e-10f ? away : Vector3.Cross(around, rise);
+                    if (Vector3.Dot(n, away) < 0) n = -n;
+                    Add(p[k].place, n, ink, p[k].shade, along[k], p[k].tint * Tinge);
+                    if (i > 0 && j > 0) { int v = first + k; Quad(v - wide - 1, v - 1, v - wide, v); }
+                }
+        }
+
+        /// A smooth cord through all the points, thick as told at each.
+        public void Tube(Ink ink, int sides, Vector3[] way, float[] thick, float shade = 0)
+        {
+            int steps = Fine ? 3 : 1, last = (way.Length - 1) * steps;
+            Vector3 On(int k)
+            {
+                int i = Mathf.Min(k / steps, way.Length - 2);
+                float t = k / (float)steps - i;
+                Vector3 b = way[i], c = way[i + 1], a = i > 0 ? way[i - 1] : 2 * b - c, d = i + 2 < way.Length ? way[i + 2] : 2 * c - b;
+                return 0.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+            }
+            sides = Sides(sides);
+            Cut();
+            int first = spots.Count;
+            float far = 0, girth = 0;
+            foreach (float r in thick) girth += r * Mathf.PI * 2 / thick.Length;
+            var turn = Quaternion.identity;
+            for (int k = 0; k <= last; k++)
+            {
+                Vector3 at = On(k), axis = (On(Mathf.Min(last, k + 1)) - On(Mathf.Max(0, k - 1))).normalized;
+                turn = Quaternion.FromToRotation(turn * Vector3.up, axis) * turn;
+                if (k > 0) far += (at - On(k - 1)).magnitude;
+                int j = Mathf.Min(k / steps, way.Length - 2);
+                float r = Mathf.Lerp(thick[j], thick[j + 1], k / (float)steps - j);
+                for (int i = 0; i <= sides; i++)
+                {
+                    float angle = i * Mathf.PI * 2 / sides;
+                    Vector3 n = turn * new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle));
+                    Add(at + n * r, n, ink, shade, new Vector2(i / (float)sides * girth, far));
+                    if (i > 0 && k > 0) { int v = first + k * (sides + 1) + i; Quad(v - sides - 2, v - 1, v - sides - 1, v); }
+                }
             }
         }
 
@@ -134,13 +233,15 @@ namespace ProtectTheKing
             Vector3 axis = (b - a).normalized;
             var way = Quaternion.FromToRotation(Vector3.up, axis);
             sides = Sides(sides);
+            Cut();
             int first = spots.Count;
+            float girth = (ra + rb) * Mathf.PI, far = (b - a).magnitude;
             for (int i = 0; i <= sides; i++)
             {
                 float angle = i * Mathf.PI * 2 / sides;
                 Vector3 n = way * new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle));
-                Add(a + n * ra, n, ink, shade);
-                Add(b + n * rb, n, ink, shade);
+                Add(a + n * ra, n, ink, shade, new Vector2(i / (float)sides * girth, 0));
+                Add(b + n * rb, n, ink, shade, new Vector2(i / (float)sides * girth, far));
                 if (i > 0) { int v = first + i * 2; Quad(v - 2, v - 1, v, v + 1); }
             }
             for (int end = 0; end < 2; end++)
@@ -150,7 +251,7 @@ namespace ProtectTheKing
                 for (int i = 0; i <= sides; i++)
                 {
                     float angle = i * Mathf.PI * 2 / sides;
-                    int v = Add((end == 0 ? a : b) + way * new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * (end == 0 ? ra : rb), end == 0 ? -axis : axis, ink, shade);
+                    int v = Add((end == 0 ? a : b) + way * new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * (end == 0 ? ra : rb), end == 0 ? -axis : axis, ink, shade, new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * (end == 0 ? ra : rb));
                     if (i > 0) Tri(middle, v - 1, v);
                 }
             }
@@ -162,7 +263,9 @@ namespace ProtectTheKing
             var way = turned ?? Quaternion.identity;
             sides = Sides(sides);
             if (!Fine) rings = Mathf.Max(2, rings - 2);
+            Cut();
             int first = spots.Count, row = sides + 1;
+            float girth = (radius.x + radius.z) * Mathf.PI, high = (radius.y * 2 + radius.x + radius.z) * Mathf.PI / 4;
             for (int j = 0; j <= rings; j++)
             {
                 float up = Mathf.Lerp(bottom, 90, j / (float)rings) * Mathf.Deg2Rad;
@@ -170,7 +273,7 @@ namespace ProtectTheKing
                 {
                     float angle = i * Mathf.PI * 2 / sides;
                     var d = new Vector3(Mathf.Sin(angle) * Mathf.Cos(up), Mathf.Sin(up), Mathf.Cos(angle) * Mathf.Cos(up));
-                    int v = Add(middle + way * Vector3.Scale(d, radius), way * new Vector3(d.x / radius.x, d.y / radius.y, d.z / radius.z), ink, shade);
+                    int v = Add(middle + way * Vector3.Scale(d, radius), way * new Vector3(d.x / radius.x, d.y / radius.y, d.z / radius.z), ink, shade, new Vector2(i / (float)sides * girth, up / Mathf.PI * high));
                     if (i > 0 && j > 0) Quad(v - row - 1, v - 1, v - row, v);
                 }
             }
@@ -179,7 +282,9 @@ namespace ProtectTheKing
         /// A block. Taper makes its top smaller.
         public void Box(Vector3 middle, Vector3 size, Ink ink, Quaternion? turned = null, float shade = 0, float taper = 1)
         {
+            board = holds = true;
             var way = turned ?? Quaternion.identity;
+            Cut();
             for (int side = 0; side < 6; side++)
             {
                 Vector3 n = Vector3.zero, u = Vector3.zero, w = Vector3.zero;
@@ -188,11 +293,14 @@ namespace ProtectTheKing
                 u[(axis + 1) % 3] = 1;
                 w[(axis + 2) % 3] = 1;
                 int first = spots.Count;
+                float us = size[(axis + 1) % 3] / 2, ws = size[(axis + 2) % 3] / 2; // the grain runs along the longer side
                 for (int i = 0; i < 4; i++)
                 {
                     var corner = n + u * (i % 2 * 2 - 1) + w * (i / 2 * 2 - 1);
+                    float pu = (i % 2 * 2 - 1) * us, pw = (i / 2 * 2 - 1) * ws;
+                    var place = (us > ws ? new Vector2(pw, pu) : new Vector2(pu, pw)) + Vector2.one * (side * 0.37f);
                     if (corner.y > 0) { corner.x *= taper; corner.z *= taper; }
-                    Add(middle + way * Vector3.Scale(corner, size * 0.5f), way * n, ink, shade);
+                    Add(middle + way * Vector3.Scale(corner, size * 0.5f), way * n, ink, shade, place);
                 }
                 Quad(first, first + 1, first + 2, first + 3);
             }
@@ -203,14 +311,22 @@ namespace ProtectTheKing
         {
             Vector3 n = Vector3.Cross(corners[1] - corners[0], corners[2] - corners[0]).normalized;
             if (Vector3.Dot(n, outward) < 0) n = -n;
+            Cut();
+            // The longest edge shows where the grain runs.
+            Vector3 along = corners[1] - corners[0];
+            for (int i = 1; i < corners.Length; i++) { var e = corners[(i + 1) % corners.Length] - corners[i]; if (e.sqrMagnitude > along.sqrMagnitude) along = e; }
+            along = along.normalized;
+            var aside = Vector3.Cross(n, along);
             int first = spots.Count;
-            foreach (var c in corners) Add(c, n, ink, shade);
+            foreach (var c in corners) Add(c, n, ink, shade, new Vector2(Vector3.Dot(c - corners[0], aside), Vector3.Dot(c - corners[0], along)));
             for (int i = 2; i < corners.Length; i++) Tri(first, first + i - 1, first + i);
         }
 
         /// A flat face in many small cells, so that light can change across it. u and v are its whole edges; skip leaves out cells by their middle in metres along u and v.
         public void Sheet(Vector3 corner, Vector3 u, Vector3 v, Vector3 outward, float[] us, float[] vs, Func<float, float, bool> skip, Func<float, float, (Ink, float)> paint)
         {
+            Cut();
+            float wide = u.magnitude, high = v.magnitude;
             for (int j = 0; j + 1 < vs.Length; j++)
                 for (int i = 0; i + 1 < us.Length; i++)
                 {
@@ -218,7 +334,7 @@ namespace ProtectTheKing
                     if (skip != null && skip(mu, mv)) continue;
                     var (ink, shade) = paint(mu, mv);
                     int first = spots.Count;
-                    for (int k = 0; k < 4; k++) Add(corner + u * us[i + k % 2] + v * vs[j + k / 2], outward, ink, shade);
+                    for (int k = 0; k < 4; k++) Add(corner + u * us[i + k % 2] + v * vs[j + k / 2], outward, ink, shade, new Vector2(us[i + k % 2] * wide, vs[j + k / 2] * high));
                     Quad(first, first + 1, first + 2, first + 3);
                 }
         }
@@ -240,13 +356,15 @@ namespace ProtectTheKing
         /// A flat board with a convex outline, facing along the turned z axis.
         public void Plate(Vector2[] outline, Vector3 middle, Quaternion way, float thick, Ink ink, float shade = 0)
         {
+            board = holds = true;
             Vector3 front = way * Vector3.forward, half = front * (thick * 0.5f);
             Vector2 centre = Vector2.zero;
             foreach (var p in outline) centre += p / outline.Length;
+            Cut();
             for (int side = -1; side <= 1; side += 2)
             {
                 int first = spots.Count;
-                foreach (var p in outline) Add(middle + way * p + half * side, front * side, ink, shade);
+                foreach (var p in outline) Add(middle + way * p + half * side, front * side, ink, shade, p);
                 for (int i = 2; i < outline.Length; i++) Tri(first, first + i - 1, first + i);
             }
             if (thick < 0.004f) return;
@@ -265,17 +383,19 @@ namespace ProtectTheKing
         /// A bulging board facing z: rim, painted field and wooden back. Bulge: how much it falls back at 1 m to the side and up.
         public void Board(Vector2[] outline, Vector2 bulge, Ink rim, Ink field, float edge = 0.9f)
         {
+            board = holds = true;
             float Back(Vector2 p) => -bulge.x * p.x * p.x - bulge.y * p.y * p.y;
             Vector3 Out(Vector2 p) => new Vector3(2 * bulge.x * p.x, 2 * bulge.y * p.y, 1);
             int n = outline.Length;
+            Cut();
             void Band(float outer, float inner, Ink ink, float lift, float dark, float light, int side)
             {
                 int first = spots.Count;
                 for (int i = 0; i <= n; i++)
                 {
                     Vector2 p = outline[i % n] * outer, q = outline[i % n] * inner;
-                    Add(new Vector3(p.x, p.y, Back(p) + lift), Out(p) * side, ink, dark);
-                    Add(new Vector3(q.x, q.y, Back(q) + lift), Out(q) * side, ink, light);
+                    Add(new Vector3(p.x, p.y, Back(p) + lift), Out(p) * side, ink, dark, p);
+                    Add(new Vector3(q.x, q.y, Back(q) + lift), Out(q) * side, ink, light, q);
                     if (i > 0) { int v = first + i * 2; Quad(v - 2, v - 1, v, v + 1); }
                 }
             }
@@ -304,7 +424,7 @@ namespace ProtectTheKing
                 for (int s = -1; s <= 1; s += 2)
                 {
                     Vector2 p = Vector2.Lerp(from, to, i / (float)parts) + across * s;
-                    Add(new Vector3(p.x, p.y, -bulge.x * p.x * p.x - bulge.y * p.y * p.y + 0.011f), new Vector3(2 * bulge.x * p.x, 2 * bulge.y * p.y, 1), ink, 0);
+                    Add(new Vector3(p.x, p.y, -bulge.x * p.x * p.x - bulge.y * p.y * p.y + 0.011f), new Vector3(2 * bulge.x * p.x, 2 * bulge.y * p.y, 1), ink, 0, p);
                     if (i > 0 && s > 0) { int v = spots.Count - 1; Quad(v - 3, v - 2, v - 1, v); }
                 }
         }
@@ -314,6 +434,7 @@ namespace ProtectTheKing
         {
             if (!Fine) { across = Mathf.Max(2, across / 2); down = Mathf.Max(3, down / 2); }
             int row = across + 1;
+            Cut();
             for (int side = -1; side <= 1; side += 2)
             {
                 int first = spots.Count;
@@ -323,27 +444,39 @@ namespace ProtectTheKing
                         float u = i / (float)across, v = j / (float)down;
                         var b = bend(u, v);
                         var (ink, shade) = paint(u, v);
-                        int k = Add(top + new Vector3((u - 0.5f) * width, -v * length - b.x, b.y + side * 0.004f), new Vector3(0, 0, side), ink, shade);
+                        int k = Add(top + new Vector3((u - 0.5f) * width, -v * length - b.x, b.y + side * 0.004f), new Vector3(0, 0, side), ink, shade, new Vector2(u * width, v * length));
                         if (i > 0 && j > 0) Quad(k - row - 1, k - 1, k - row, k);
                     }
             }
         }
 
+        /// Where the palette has the colour of a point. Its place within the column of the colour tells the stuff, see Stuff.hlsl.
+        Vector2 Coat(int i)
+        {
+            int ink = (int)inks[i];
+            return new Vector2((ink % Across + 0.2f + 0.6f * stuffs[i] / 14f) / Across, (ink / Across + (0.5f + Mathf.Clamp01(shades[i]) * (CellHigh - 1)) / CellHigh) / Up);
+        }
+
+        /// Paints over what is there already: mud on hems, soot on a wall.
+        public void Stain(Func<Vector3, Color> by) { for (int i = 0; i < spots.Count; i++) tinges[i] *= by(spots[i]); }
+
         /// Turns the collected forms into a mesh. Rest places of the bones may be null for a mesh without bones.
         public Mesh Finish(string name, Matrix4x4[] bind)
         {
             Shade();
-            var uvs = new Vector2[spots.Count];
+            var uvs = new Vector4[spots.Count];
+            var colours = new Color32[spots.Count];
             for (int i = 0; i < uvs.Length; i++)
             {
-                int ink = (int)inks[i];
-                float shade = Mathf.Clamp01(shades[i]);
-                uvs[i] = new Vector2((ink % Across + 0.5f) / Across, (ink / Across + (0.5f + shade * (CellHigh - 1)) / CellHigh) / Up);
+                var c = Coat(i);
+                uvs[i] = new Vector4(c.x, c.y, places[i].x, places[i].y);
+                colours[i] = tinges[i];
             }
             var mesh = new Mesh { name = name };
             mesh.SetVertices(spots);
             mesh.SetNormals(normals);
-            mesh.uv = uvs;
+            mesh.SetUVs(0, uvs);
+            mesh.colors32 = colours;
             mesh.SetTriangles(tris, 0);
             if (bind != null) { mesh.boneWeights = weights.ToArray(); mesh.bindposes = bind; }
             mesh.RecalculateBounds();
@@ -357,12 +490,12 @@ namespace ProtectTheKing
         /// The same without normals, but with light painted into its corners, for the shader Room: rgb the root of a quarter of the light, a how much of it flickers. breath: how far a corner rises and falls, and when.
         public Mesh Lit(string name, Func<Vector3, Vector3, Ink, Color> light, Func<Vector3, Vector2> breath = null)
         {
-            var uvs = new Vector2[spots.Count]; var colours = new Color32[spots.Count]; var moves = breath != null ? new Vector4[spots.Count] : null;
+            var uvs = new Vector2[spots.Count]; var colours = new Color32[spots.Count]; var lies = new Vector2[spots.Count]; var moves = breath != null ? new Vector4[spots.Count] : null;
             for (int i = 0; i < uvs.Length; i++)
             {
-                int ink = (int)inks[i];
-                uvs[i] = new Vector2((ink % Across + 0.5f) / Across, (ink / Across + (0.5f + Mathf.Clamp01(shades[i]) * (CellHigh - 1)) / CellHigh) / Up);
+                uvs[i] = Coat(i); lies[i] = places[i];
                 var c = light(spots[i], normals[i], inks[i]);
+                c.r *= tinges[i].r; c.g *= tinges[i].g; c.b *= tinges[i].b;
                 float Root(float v) => Mathf.Sqrt(Mathf.Clamp01(v / 4));
                 colours[i] = new Color(Root(c.r), Root(c.g), Root(c.b), Mathf.Clamp01(c.a));
                 if (moves != null) { var b = breath(spots[i]); moves[i] = new Vector4(uvs[i].x, uvs[i].y, b.x, b.y); }
@@ -370,6 +503,7 @@ namespace ProtectTheKing
             var mesh = new Mesh { name = name };
             mesh.SetVertices(spots); mesh.uv = uvs; mesh.colors32 = colours;
             if (moves != null) mesh.SetUVs(0, moves);
+            mesh.SetUVs(1, lies);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
             mesh.Optimize();

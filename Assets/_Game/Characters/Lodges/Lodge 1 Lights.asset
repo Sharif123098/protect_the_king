@@ -106,10 +106,10 @@ Mesh:
       m_Data: 28fd0000fa8a91fed200198c28fdd200c78c28fdf602e38d6ffff602cb8c28fd9c05e38de9fed200938a28fd0000fa8a6fff9c05cb8c28fdc107c78cfffff602548a91fec107198c28fd9208fa8affff9c05548af0fdd2005b8928fd0000fa8a6cfef6025b88e9fec107938a28fd9208fa8a6cfe9c055b8861fcd2005b8928fd0000fa8ae5fbf6025b88f0fdc1075b8928fd9208fa8ae5fb9c055b8867fbd200938a28fd0000fa8a52faf602548a61fcc1075b8928fd9208fa8a52fa9c05548ac0fbd200198c28fd0000fa8ae2faf602cb8c67fbc107938a28fd9208fa8a28fdd200c78c28fd0000fa8a28fdf602e38de2fa9c05cb8c28fd9c05e38dc0fbc107198c28fd9208fa8a28fdc107c78c28fd9208fa8a
       m_BitSize: 16
     m_UV:
-      m_NumItems: 92
-      m_Range: 0.23828125
-      m_Start: 0.21875
-      m_Data: 00b40940aa00a40a00c200200cc0d800a40a409b008c0dc0f000200cc0f000fc0fc0d800a40a409b00200cc0f000fc0fc0d800a40a409b00200cc0f000fc0fc0d800a40a409b00200cc0f000fc0fc0d800a40a409b00200cc0f000fc0f40aa00b40900c2008c0dc0d8000c0fc0ff000c0fc0ff
+      m_NumItems: 184
+      m_Range: 0.8168141
+      m_Start: -0.18849556
+      m_Data: f7cdca1500f715cb9517f715cb8e17f781cb4e2ff781cb552ff7edcbce46f715db9c17f7cdda1c00f7edcbd546f75dcc8e5ef781db5c2ff75dcc955ef7a1cc0e76f7eddbdc46f715dba317f7cdda2300f781db632ff75ddc9c5ef7a1cc1576f7eddbe346f715ebaa17f7cdea2a00f781eb6a2ff75ddca35ef7a1dc1c76f7edebea46f715ebb117f7cdea3100f781eb712ff75decaa5ef7a1dc2376f7edebf146f715fbb817f7cdfa3800f781fb782ff75decb15ef7a1ec2a76f715fbbf17f7cdfa3f00f781fb7f2ff7edfbf846f7edfbff46f75dfcb85ef7a1ec3176f75dfcbf5ef7a1fc3876
       m_BitSize: 10
     m_Normals:
       m_NumItems: 92
@@ -136,9 +136,9 @@ Mesh:
       m_Data: 
       m_BitSize: 0
     m_FloatColors:
-      m_NumItems: 0
+      m_NumItems: 184
       m_Range: 0
-      m_Start: 0
+      m_Start: 1
       m_Data: 
       m_BitSize: 0
     m_BoneIndices:
@@ -149,7 +149,7 @@ Mesh:
       m_NumItems: 168
       m_Data: 402008c11010c3401481411c4640204581248642100a822c49b23048b3280d6238cae3180ea42850d344cb1249cd144153e350504539940541d6345d517461537659d94469d6a6511a67595c9675d7d579d9d7715fa6815c086aa0c871e2f78d5d379260299a25589ea2887ee2897ee878a628aa8e68aa8eea9ab2aacab6
       m_BitSize: 6
-    m_UVInfo: 5
+    m_UVInfo: 7
   m_LocalAABB:
     m_Center: {x: 10.450001, y: 2.32, z: 6.724709}
     m_Extent: {x: 0.092720985, y: 0.1400001, z: 0.090396404}

@@ -2,13 +2,14 @@
 #ifndef PTK_ROOM
 #define PTK_ROOM
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "Stuff.hlsl"
 TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
     float _Strength;
 CBUFFER_END
-struct Attributes { float4 positionOS : POSITION; float4 uv : TEXCOORD0; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
-struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; half4 light : TEXCOORD1;
+struct Attributes { float4 positionOS : POSITION; float4 uv : TEXCOORD0; float2 at : TEXCOORD1; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; half4 light : TEXCOORD1; float3 at : TEXCOORD3;
 #ifdef ROOM_NORMALS
     float3 world : TEXCOORD2;
 #endif
@@ -23,6 +24,7 @@ Varyings Vert(Attributes input)
     float3 world = Place(input);
     o.positionCS = TransformWorldToHClip(world);
     o.uv = input.uv.xy;
+    o.at = float3(input.at, StuffOf(input.uv.xy));
     #ifdef ROOM_NORMALS
     o.world = world;
     #endif

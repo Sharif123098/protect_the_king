@@ -122,6 +122,24 @@ namespace ProtectTheKing.EditorTools
             return null;
         });
 
+        /// Faces and clothes from close by.
+        [BridgeCommand("faceshots")]
+        public static string Faces() => Render("Temp/ptk_faces.png", 24, 30, (i, put, eye, palette) =>
+        {
+            (Role, Duty, int)[] who = { (Role.Guard, Duty.Outer, 0), (Role.Guard, Duty.Torch, 1), (Role.Guard, Duty.Archer, 2), (Role.Guard, Duty.Gunner, 3), (Role.Guard, Duty.Halberd, 4), (Role.King, Duty.Shield, 0),
+                (Role.Worker, 0, 0), (Role.Worker, 0, 3), (Role.Villager, 0, 1), (Role.Villager, 0, 3), (Role.Elder, 0, 0), (Role.Queen, 0, 0), (Role.Lady, 0, 0), (Role.Peasant, 0, 1), (Role.Peasant, 0, 5), (Role.Healer, 0, 0), (Role.Child, 0, 0), (Role.Child, 0, 1) };
+            var (role, duty, which) = who[i < 18 ? i : (i - 18) * 3 % 18];
+            var go = put("Man");
+            var figure = go.AddComponent<Figure>();
+            figure.Setup(role, duty, which);
+            figure.Build(palette);
+            go.transform.rotation = Quaternion.Euler(0, i % 3 == 0 ? 180 : i % 3 == 1 ? 215 : 150, 0);
+            for (float t = 0; t < 0.8f; t += Dt) figure.Rehearse(Dt);
+            float high = figure.Eyes.y;
+            if (i < 18) Aim(eye, new Vector3(figure.Eyes.x, high - 0.05f, 0), 0.95f, 0.02f); else { eye.fieldOfView = 36; Aim(eye, new Vector3(0, high * 0.62f, 0), 2.4f, 0.3f); }
+            return null;
+        });
+
         internal static void Aim(Camera eye, Vector3 at, float far, float up) { eye.transform.position = at + new Vector3(0, up, -far); eye.transform.LookAt(at); }
 
         internal static string Render(string file, int count, float angle, Func<int, Func<string, GameObject>, Camera, Material[], string> stage)

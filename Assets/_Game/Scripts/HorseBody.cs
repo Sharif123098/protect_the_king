@@ -44,7 +44,7 @@ namespace ProtectTheKing
         /// coat: its colours. war: saddle, cloth and a steel plate on the head. Otherwise collar and harness.
         public static Mesh Draw(string name, int coat, bool war, bool fine)
         {
-            var s = new Shape(fine);
+            var s = new Shape(fine) { Living = true };
             Ink skin = coat == 0 ? Ink.Hide : coat == 1 ? Ink.Boot : coat == 2 ? Ink.Grey : Ink.Umber, mane = coat == 2 ? Ink.Mail : coat == 0 ? Ink.Night : coat == 1 ? Ink.Night : Ink.Blond, sock = coat == 1 ? Ink.Night : coat == 3 ? Ink.Fur : mane;
             Barrel(s, skin);
             NeckAndHead(s, skin, mane, coat == 1 || coat == 3);
