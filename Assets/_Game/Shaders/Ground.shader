@@ -33,6 +33,9 @@ Shader "ProtectTheKing/Ground"
         [HideInInspector] _TerrainHolesTexture("Holes Map (RGB)", 2D) = "white" {}
         [ToggleUI] _EnableInstancedPerPixelNormal("Enable Instanced per-pixel normal", Float) = 1.0
         [NoScaleOffset] _GroundTint ("Colour of the land", 2D) = "grey" {}
+        [NoScaleOffset] _GroundWays ("Metres to the road, kind of road", 2D) = "black" {}
+        [NoScaleOffset] _GroundKinds ("What lies about", 2D) = "black" {}
+        [NoScaleOffset] _GroundLitter ("Leaves, needles, stones, moss, tracks, cobbles, clouds", 2DArray) = "" {}
     }
 
     HLSLINCLUDE
@@ -74,11 +77,78 @@ Shader "ProtectTheKing/Ground"
             TEXTURE2D(_GroundTint); SAMPLER(sampler_GroundTint);
             static const float2 PtkMap = float2(2000.0, 2000.0); // size of the world, see WorldLayout
 
+            TEXTURE2D(_GroundWays); SAMPLER(sampler_GroundWays);
+            TEXTURE2D(_GroundKinds); SAMPLER(sampler_GroundKinds);
+            TEXTURE2D_ARRAY(_GroundLitter); SAMPLER(sampler_GroundLitter);
+
+            // dark and bright tone of: leaves, needles, stones, moss, tracks, cobbles
+            static const half3 LitterDark[6] = { half3(0.085, 0.042, 0.018), half3(0.075, 0.04, 0.02), half3(0.09, 0.088, 0.085), half3(0.028, 0.045, 0.014), half3(0.03, 0.022, 0.015), half3(0.075, 0.075, 0.08) };
+            static const half3 LitterBright[6] = { half3(0.42, 0.2, 0.06), half3(0.27, 0.15, 0.07), half3(0.36, 0.34, 0.31), half3(0.13, 0.19, 0.055), half3(0.2, 0.145, 0.095), half3(0.3, 0.29, 0.28) };
+
+            half4 Lying(float2 at, float2 dx, float2 dy, float slice) { return SAMPLE_TEXTURE2D_ARRAY_GRAD(_GroundLitter, sampler_GroundLitter, at, slice, dx, dy); }
+
             half4 PtkGround(InputData inputData, half3 albedo, half metallic, half3 specular, half smoothness, half occlusion, half3 emission, half alpha)
             {
-                half4 land = SAMPLE_TEXTURE2D(_GroundTint, sampler_GroundTint, inputData.positionWS.xz / PtkMap);
-                albedo *= land.rgb * 2.0 * (1.0 - 0.45 * land.a);
-                smoothness = lerp(smoothness, 0.72, land.a * saturate(inputData.normalWS.y * 6.0 - 5.0));
+                float2 at = inputData.positionWS.xz, dx = ddx(at), dy = ddy(at);
+                half4 land = SAMPLE_TEXTURE2D(_GroundTint, sampler_GroundTint, at / PtkMap), kinds = SAMPLE_TEXTURE2D(_GroundKinds, sampler_GroundKinds, at / PtkMap);
+                float2 way = SAMPLE_TEXTURE2D(_GroundWays, sampler_GroundWays, at / PtkMap).rg;
+                float acrossX = ddx(way.x), acrossY = ddy(way.x);
+                half flat = saturate(inputData.normalWS.y * 5.0 - 3.6), wet = land.a;
+                // Clouds of two sizes break up the tiles of the grass and the earth.
+                half4 far = SAMPLE_TEXTURE2D_ARRAY(_GroundLitter, sampler_GroundLitter, at * 0.031, 6), near = SAMPLE_TEXTURE2D_ARRAY(_GroundLitter, sampler_GroundLitter, float2(at.y - at.x * 0.3, at.x + at.y * 0.3) * 0.127, 6);
+                albedo *= (0.66 + 0.68 * far.a) * (0.76 + 0.48 * near.a) * lerp(half3(1.1, 1.0, 0.86), half3(0.9, 1.02, 1.08), far.g);
+
+                half road = 1 - smoothstep(1.3, 2.7, abs(way.x) + (near.r - 0.5) * 1.3);
+                // What lies here: the kind that is commonest in this wood, or in this spot of it.
+                half4 heaps = kinds * (0.3 + 0.8 * far + 0.6 * near.gbar - 0.25);
+                heaps.r += 0.25 * kinds.r * smoothstep(1.2, 2.2, abs(way.x)) * (1 - smoothstep(2.4, 4.2, abs(way.x))); // the wheels push leaves aside
+                float slice = 0; half much = heaps.r;
+                if (heaps.g > much) { much = heaps.g; slice = 1; }
+                if (heaps.b > much) { much = heaps.b; slice = 2; }
+                if (heaps.a > much) { much = heaps.a; slice = 3; }
+                much = saturate(much * 1.9 - 0.12);
+                // The road itself: trodden earth, gravel, or what is left of the old paving.
+                half paved = saturate((way.y + (near.b - 0.5) * 0.9 - 0.62) * 5.0), gravel = saturate((way.y + (far.b - 0.5) * 0.5 - 0.3) * 3.0);
+                if (road > 0.45) { if (paved > 0.4) { slice = 5; much = saturate(paved * 1.6 - 0.2); } else if (gravel > near.g) { slice = 2; much = gravel; } else if (much < 0.75 || near.g > 0.4) { slice = 4; much = 0.9; } else much *= 0.8; }
+                half2 lean = 0;
+                float3 seen = inputData.positionWS - GetCameraPositionWS();
+                half close = saturate(1.6 - dot(seen, seen) / 900.0);
+                half4 lies;
+                UNITY_BRANCH if (close > 0)
+                {
+                    // Two layers, one of them turned and of another size.
+                    float2 turned = float2(at.x * 0.51 - at.y * 0.41, at.x * 0.41 + at.y * 0.51) + 0.37;
+                    lies = Lying(at * 0.71, dx * 0.71, dy * 0.71, slice);
+                    if (slice < 3.5)
+                    {
+                        half4 more = Lying(turned, dx * 0.65, dy * 0.65, slice);
+                        lies = more.a > lies.a + near.r - 0.4 ? more : lies;
+                    }
+                    lean = (lies.rg * 2 - 1) * close;
+                }
+                else lies = half4(0.5, 0.5, 0.45, 0.5);
+                int s = (int)slice;
+                half covers = lies.a * much * lerp(0.55, 1, flat) * smoothstep(0.2, 0.55, much + near.r * 0.35);
+                half3 litter = lerp(LitterDark[s], LitterBright[s], lies.b * (0.75 + 0.5 * near.b));
+                albedo = lerp(albedo, litter, covers * 0.9);
+
+                // Wheel ruts, with water standing in them where the land is wet.
+                half wander = (near.a - 0.5) * 0.22, side = abs(way.x + wander) - 0.76, deep = exp(-side * side * 70.0) * saturate(1.3 - paved * 1.4 - 0.55 * gravel) * (0.35 + 0.9 * far.r) * flat;
+                half puddle = saturate((wet * 0.9 + far.b * 0.8 + deep * 0.75 - 1.12 + road * 0.22 - paved * 0.3) * 5.0) * flat * saturate(road * 1.4 + wet - 0.35);
+                albedo *= 1 - 0.45 * saturate(deep);
+                float3 px = cross(ddy(inputData.positionWS), inputData.normalWS), py = cross(inputData.normalWS, ddx(inputData.positionWS));
+                float3 out3 = px * acrossX + py * acrossY;
+                out3 *= rsqrt(max(1e-12, dot(out3, out3)));
+                half slope = -side * 16.0 * deep * sign(way.x + wander) * (1 - puddle);
+                float3 normal = inputData.normalWS + float3(lean.x, 0, lean.y) * (0.95 * much * (1 - puddle)) - out3 * clamp(slope, -0.9, 0.9);
+                normal = normalize(lerp(normal, float3(0, 1, 0), puddle * 0.92));
+                inputData.bakedGI *= 1 + clamp(dot(normal.xz - inputData.normalWS.xz, float2(0.45, 0.35)), -0.45, 0.6);
+                inputData.normalWS = normal;
+
+                albedo *= lerp(half3(1, 1, 1), land.rgb * 2.0, 0.85) * (1.0 - 0.45 * max(wet, puddle * 0.9));
+                smoothness = lerp(smoothness, 0.72, wet * saturate(normal.y * 6.0 - 5.0));
+                smoothness = lerp(smoothness, 0.93, puddle);
+                occlusion *= 1 - 0.35 * saturate(deep) * (1 - puddle);
                 return UniversalFragmentPBR(inputData, albedo, metallic, specular, smoothness, occlusion, emission, alpha);
             }
             #define UniversalFragmentPBR PtkGround

@@ -27,8 +27,20 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _GroundKinds:
+        m_Texture: {fileID: 2800000, guid: 33cf85ab3fd3bbf448af0444cab6c198, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GroundLitter:
+        m_Texture: {fileID: 18700000, guid: fdc3f2fbf514694478090e1fe254d30c, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _GroundTint:
         m_Texture: {fileID: 2800000, guid: 5ccf780d21f7dcc469e3e24e64fe7dc1, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GroundWays:
+        m_Texture: {fileID: 2800000, guid: 640bf2bab90c1414aa5b4739edde30db, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:

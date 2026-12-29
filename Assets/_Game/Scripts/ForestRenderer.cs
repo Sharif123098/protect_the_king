@@ -18,7 +18,7 @@ public class ForestRenderer : MonoBehaviour
 
     const float CellSize = 20;
     const int BatchLimit = 1000;
-    static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+    static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), Crown = Shader.PropertyToID("_DetailNormalMapScale");
 
     class Cell
     {
@@ -103,6 +103,8 @@ public class ForestRenderer : MonoBehaviour
                     var own = source.sharedMaterial.GetColor(BaseColor);
                     tint.SetColor(BaseColor, new Color(own.r * colour.r / 170f, own.g * colour.g / 170f, own.b * colour.b / 170f, own.a)); // 170 = unchanged, so trees can also be paler
                 }
+                // Crowns of leaves are ragged at the edge, see the shader Land.
+                if (models[m].name.Contains("Tree_") && !models[m].name.Contains("Root")) { tint ??= new MaterialPropertyBlock(); tint.SetFloat(Crown, 2); }
                 for (int shadow = 0; shadow < 2; shadow++)
                     created.Add(new Batch
                     {
