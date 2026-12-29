@@ -50,7 +50,7 @@ Shader "ProtectTheKing/Stuff"
                 float3 world : TEXCOORD1;
                 half3 normal : TEXCOORD2;
                 half4 colour : TEXCOORD3; // a: fog
-                nointerpolation half stuff : TEXCOORD4;
+                nointerpolation float stuff : TEXCOORD4;
                 #ifdef _ADDITIONAL_LIGHTS_VERTEX
                 half3 light : TEXCOORD5;
                 #endif

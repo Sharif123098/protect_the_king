@@ -65,6 +65,35 @@ namespace ProtectTheKing.EditorTools
             return text.Length == 0 ? "all shaders fine" : text.ToString();
         }
 
+        /// Compiles all own shaders the way phones need them. The editor itself only shows what fails on this PC.
+        [BridgeCommand("phoneshaders")]
+        static string PhoneShaders()
+        {
+            var text = new StringBuilder(); int good = 0, bad = 0, odd = 0;
+            var sets = new[] { new string[0], new[] { "_CLUSTER_LIGHT_LOOP" }, new[] { "_CLUSTER_LIGHT_LOOP", "INSTANCING_ON" }, new[] { "_CLUSTER_LIGHT_LOOP", "_EMISSION" } };
+            foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/_Game" }))
+            {
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
+                var sub = ShaderUtil.GetShaderData(shader).GetSubshader(0);
+                for (int p = 0; p < sub.PassCount; p++)
+                {
+                    var pass = sub.GetPass(p);
+                    if (string.IsNullOrEmpty(pass.SourceCode)) continue;
+                    foreach (var platform in new[] { UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan, UnityEditor.Rendering.ShaderCompilerPlatform.GLES3x })
+                        foreach (var words in sets)
+                            foreach (var type in new[] { UnityEditor.Rendering.ShaderType.Vertex }) // for phones both halves are compiled together
+                            {
+                                var made = pass.CompileVariant(type, words, platform, BuildTarget.Android);
+                                var wrong = made.Messages.Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error).ToArray();
+                                if (wrong.Length == 0) { good++; if (!made.Success) odd++; continue; }
+                                bad++;
+                                if (bad < 12) text.Append('\n').Append(shader.name).Append(' ').Append(pass.Name).Append(' ').Append(platform).Append(' ').Append(type).Append(" [").Append(string.Join(" ", words)).Append("] ").Append(wrong[0].message + " line " + wrong[0].line);
+                            }
+                }
+            }
+            return good + " fine, " + bad + " failed, " + odd + " without a result but also without an error" + text;
+        }
+
         /// Which materials the open world is drawn with, and on what.
         [BridgeCommand("landlist")]
         public static string List()

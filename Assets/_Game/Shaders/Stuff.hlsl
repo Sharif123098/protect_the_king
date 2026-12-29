@@ -8,20 +8,20 @@ TEXTURE2D_ARRAY(_GrainMap); SAMPLER(sampler_GrainMap);
 struct Grained { half3 lean; half light; half shine; };
 
 // tiles a metre, lean, contrast, tile of the second look
-static const half4 StuffFine[15] = {
-    half4(13, 0.3, 0.8, 16), half4(11, 0.75, 1.0, 15), half4(8, 0.9, 1.1, 15), half4(9, 0.8, 1.0, 15), half4(8.5, 1.0, 1.0, 16), half4(3.5, 0.4, 0.7, 16), half4(9, 1.0, 1.15, 17),
-    half4(1, 0, 0, 7), half4(5, 1.0, 1.1, 15), half4(2.2, 0.6, 1.0, 18), half4(9, 1.0, 1.1, 15), half4(1.7, 1.1, 1.15, 18), half4(1.5, 0.9, 1.0, 18), half4(5, 0.6, 1.0, 15), half4(6, 0.8, 1.0, 17) };
+static const float4 StuffFine[15] = {
+    float4(13, 0.3, 0.8, 16), float4(11, 0.75, 1.0, 15), float4(8, 0.9, 1.1, 15), float4(9, 0.8, 1.0, 15), float4(8.5, 1.0, 1.0, 16), float4(3.5, 0.4, 0.7, 16), float4(9, 1.0, 1.15, 17),
+    float4(1, 0, 0, 7), float4(5, 1.0, 1.1, 15), float4(2.2, 0.6, 1.0, 18), float4(9, 1.0, 1.1, 15), float4(1.7, 1.1, 1.15, 18), float4(1.5, 0.9, 1.0, 18), float4(5, 0.6, 1.0, 15), float4(6, 0.8, 1.0, 17) };
 // tiles a metre of the second look, its lean, its contrast, shine
-static const half4 StuffBroad[15] = {
-    half4(3.1, 0.06, 0.45, 0.10), half4(2.1, 0.5, 0.9, 0.0), half4(1.7, 0.55, 1.0, 0.0), half4(2.6, 0.3, 0.9, 0.16), half4(1.6, 0.35, 1.0, 0.55), half4(1.9, 0.22, 0.8, 0.75), half4(2.5, 0.2, 0.7, 0.16),
-    half4(1, 0, 0, 0), half4(1.5, 0.4, 0.9, 0.02), half4(0.55, 0.45, 1.0, 0.03), half4(1.5, 0.3, 0.9, 0.0), half4(0.5, 0.5, 1.0, 0.0), half4(0.45, 0.6, 1.0, 0.02), half4(2.0, 0.5, 0.6, 0.32), half4(2.2, 0.5, 1.0, 0.2) };
+static const float4 StuffBroad[15] = {
+    float4(3.1, 0.06, 0.45, 0.10), float4(2.1, 0.5, 0.9, 0.0), float4(1.7, 0.55, 1.0, 0.0), float4(2.6, 0.3, 0.9, 0.16), float4(1.6, 0.35, 1.0, 0.55), float4(1.9, 0.22, 0.8, 0.75), float4(2.5, 0.2, 0.7, 0.16),
+    float4(1, 0, 0, 0), float4(1.5, 0.4, 0.9, 0.02), float4(0.55, 0.45, 1.0, 0.03), float4(1.5, 0.3, 0.9, 0.0), float4(0.5, 0.5, 1.0, 0.0), float4(0.45, 0.6, 1.0, 0.02), float4(2.0, 0.5, 0.6, 0.32), float4(2.2, 0.5, 1.0, 0.2) };
 
-half StuffOf(float2 uv) { return floor(clamp((frac(uv.x * 16.0) - 0.2) / 0.6, 0.0, 1.0) * 14.0 + 0.5); }
+float StuffOf(float2 uv) { return floor(clamp((frac(uv.x * 16.0) - 0.2) / 0.6, 0.0, 1.0) * 14.0 + 0.5); }
 
-Grained Weave(float2 at, half stuff)
+Grained Weave(float2 at, float stuff)
 {
     int s = (int)(stuff + 0.5);
-    half4 fine = StuffFine[s], broad = StuffBroad[s];
+    float4 fine = StuffFine[s], broad = StuffBroad[s];
     half4 a = SAMPLE_TEXTURE2D_ARRAY(_GrainMap, sampler_GrainMap, at * fine.x, s);
     // The second look is turned a little, so that the two never repeat together.
     half4 b = SAMPLE_TEXTURE2D_ARRAY(_GrainMap, sampler_GrainMap, float2(at.x * 0.96 + at.y * 0.28, at.y * 0.96 - at.x * 0.28) * broad.x, (int)(fine.w + 0.5));
