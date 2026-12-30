@@ -81,10 +81,10 @@ namespace ProtectTheKing
 
         void Start()
         {
-            var shader = Resources.Load<Shader>("Realm"); // there, so that a finished game has them too
+            var stuff = Resources.Load<Material>("RealmStuff"); // saved, with instancing: a build throws away what no saved material uses, and a phone would draw nothing
             var floats = Resources.Load<Shader>("RealmMotes");
-            if (shader == null || floats == null) { Debug.LogError("The shaders of the realms are missing"); enabled = false; return; }
-            solid = new Material(shader) { name = "Realm", enableInstancing = true, hideFlags = HideFlags.HideAndDontSave };
+            if (stuff == null || floats == null) { Debug.LogError("The shaders of the realms are missing"); enabled = false; return; }
+            solid = new Material(stuff) { name = "Realm", enableInstancing = true, hideFlags = HideFlags.HideAndDontSave };
             solid.SetTexture("_GrainMap", Grain.Map);
             vault = new Material(solid) { name = "Realm Vault", hideFlags = HideFlags.HideAndDontSave };
             vault.SetFloat("_Cull", 0); vault.SetFloat("_Glow", 1.3f);

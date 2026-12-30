@@ -34,6 +34,19 @@ namespace ProtectTheKing.EditorTools
             }
             return words.ToString();
         }
+        /// The material that keeps the instanced variants of the shader in a build, see RealmPainter.
+        [BridgeCommand("realmstuff")]
+        public static string Stuff()
+        {
+            const string at = "Assets/_Game/Resources/RealmStuff.mat";
+            var stuff = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(at);
+            if (stuff == null) UnityEditor.AssetDatabase.CreateAsset(stuff = new Material(Shader.Find("ProtectTheKing/Realm")), at);
+            stuff.enableInstancing = true;
+            UnityEditor.EditorUtility.SetDirty(stuff);
+            UnityEditor.AssetDatabase.SaveAssetIfDirty(stuff);
+            return at + ", instancing " + stuff.enableInstancing;
+        }
+
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);
     }
 }
