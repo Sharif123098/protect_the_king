@@ -4,12 +4,17 @@ using UnityEngine;
 namespace ProtectTheKing
 {
     /// What grows in the realms. The first ones of each realm stand on the trunks of trees and are tall, the others stand where bushes were.
-    enum Growth { Basalt, Charred, EmberRock, Fissure, TallCap, FlatCap, CapGroup, Puffs, Column, Cluster, Shards, Spike }
-
-    /// Their shapes, made once when the world is loaded. Colour: the paint; its alpha: how much of it shines by itself. All stand on zero.
-    sealed class RealmShape
+    enum Growth
     {
-        public const int Count = 12;
+        Basalt, Charred, EmberRock, Fissure, TallCap, FlatCap, CapGroup, Puffs, Column, Cluster, Shards, Spike,
+        Obelisk, DeadOak, Stones, OpenGrave, IcePillar, SnowPine, SnowRock, IceShards, BlossomTall, BlossomWide, StoneLantern, BlossomBush, Rib, DragonSkull, Bones, Eggs,
+        SunkenColumn, CoralTree, SeaGrass, Anemones, Colossus, GiantHand, Rubble, FallenShield, Pier, GlassWindow, Candles, Pew, PodStalk, StiltTree, Reeds, SlimePool, Monolith, FloatRock, HoverStones, Rift
+    }
+
+    /// Their shapes, each made when it is needed for the first time. Colour: the paint; its alpha: how much of it shines by itself. All stand on zero.
+    sealed partial class RealmShape
+    {
+        public const int Count = 48;
 
         readonly List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
         readonly List<Color> colours = new List<Color>();
@@ -136,18 +141,7 @@ namespace ProtectTheKing
                     }
                     break;
                 case Growth.Fissure: // cracks in the ground: seen from above only, low enough to be walked over
-                    for (int arm = 0; arm < (far ? 3 : 4); arm++)
-                    {
-                        float a = arm * 1.75f + 0.3f; Vector3 at = V(0, 0.055f, 0); float w = 0.085f;
-                        for (int k = 0; k < 4; k++)
-                        {
-                            a += R(-0.65f, 0.65f); Vector3 next = at + Round(a, R(0.55f, 0.95f)), side = Round(a + 1.571f, 1); float thin = k == 3 ? 0.01f : w * R(0.55f, 0.9f);
-                            Color hot = k == 0 ? Hot : Lava, end = k == 3 ? C(0.35f, 0.04f, 0.01f, 0.7f) : Lava, crust = Coal; const float lip = 0.16f;
-                            s.Face(at - side * w, at + side * w, next + side * thin, Vector3.up, hot, hot, end); s.Face(at - side * w, next + side * thin, next - side * thin, Vector3.up, hot, end, end);
-                            foreach (float to in new[] { -1f, 1f }) { Vector3 p = at + side * (w * to), q = next + side * (thin * to), low = side * (lip * to) - V(0, 0.09f, 0); s.Face(p, q, q + low, Vector3.up, crust, crust, crust); s.Face(p, q + low, p + low, Vector3.up, crust, crust, crust); }
-                            at = next; w = thin;
-                        }
-                    }
+                    s.Cracks(far ? 3 : 4, Hot, Lava, C(0.35f, 0.04f, 0.01f, 0.7f), Coal);
                     break;
                 case Growth.TallCap:
                     s.Mushroom(Vector3.zero, 5.6f, 1.9f, 0.62f, V(0.5f, 0, 0.25f), Cap, CapRim, far ? 8 : 14, far ? 5 : 11);
@@ -181,6 +175,7 @@ namespace ProtectTheKing
                 case Growth.Spike: // stalagmites
                     for (int i = 0; i < 3; i++) { float high = i == 0 ? 1.7f : R(0.5f, 1); var at = Round(i * 2.1f, i == 0 ? 0 : 0.42f); s.Turned(new[] { (-0.2f, high * 0.27f, DarkRock), (high * 0.3f, high * 0.15f, Rock), (high * 0.7f, high * 0.07f, Shaded(Rock, 1.25f)), (high, 0.012f, Shaded(Rock, 1.5f)) }, far ? 5 : 7, _ => at, 0.08f); }
                     break;
+                default: s.More(what, far); break;
             }
             return s.Done(what + (far ? " far" : ""));
         }

@@ -14,7 +14,7 @@ namespace ProtectTheKing
         Realm inside;
 
         void Awake() => instance = this;
-        void OnDestroy() { if (instance == this) instance = null; Realms.DarkReach = 0; Realms.Flare = 1; }
+        void OnDestroy() { if (instance == this) instance = null; Realms.DarkReach = 0; Realms.Flare = 1; Realms.Squall = 1; }
 
         void Update()
         {
@@ -52,6 +52,15 @@ namespace ProtectTheKing
                 case RealmKind.Mushrooms: one = Random.value < 0.7f ? Noise.Chime : Noise.Breath; loud = 0.35f; break;
                 case RealmKind.Crystal: one = Random.value < 0.6f ? Noise.Chime : Random.value < 0.5f ? Noise.Choir : Noise.Scrape; loud = 0.5f; break;
                 case RealmKind.BlindFog: one = Random.value < 0.45f ? Noise.Step : Random.value < 0.5f ? Noise.Whisper : Noise.Bell; loud = 0.7f; break;
+                case RealmKind.Graveyard: one = Random.value < 0.4f ? Noise.Bell : Random.value < 0.5f ? Noise.Sob : Noise.Scrape; loud = 0.6f; break;
+                case RealmKind.Swamp: one = Random.value < 0.4f ? Noise.Drink : Random.value < 0.5f ? Noise.Breath : Noise.Rustle; loud = 0.6f; break;
+                case RealmKind.Giants: one = Random.value < 0.5f ? Noise.Scrape : Random.value < 0.5f ? Noise.HugeStep : Noise.Breath; loud = 0.55f; break;
+                case RealmKind.Blossom: one = Random.value < 0.6f ? Noise.Chime : Random.value < 0.5f ? Noise.Song : Noise.Rustle; loud = 0.4f; break;
+                case RealmKind.Dragons: one = Random.value < 0.4f ? Noise.Crunch : Random.value < 0.6f ? Noise.Breath : Noise.Gnaw; loud = 0.6f; break;
+                case RealmKind.Edge: one = Random.value < 0.4f ? Noise.Whisper : Random.value < 0.5f ? Noise.Choir : Noise.Chime; loud = 0.5f; break;
+                case RealmKind.Frozen: one = Random.value < 0.5f ? Noise.Glass : Random.value < 0.6f ? Noise.FarCall : Noise.Crunch; loud = 0.45f; break;
+                case RealmKind.Sunken: one = Random.value < 0.4f ? Noise.Drink : Random.value < 0.5f ? Noise.Bell : Noise.Choir; loud = 0.4f; break;
+                case RealmKind.Cathedral: one = Random.value < 0.5f ? Noise.Choir : Random.value < 0.5f ? Noise.Bell : Noise.Whisper; loud = 0.6f; break;
                 default: one = Random.value < 0.4f ? Noise.TwigSnap : Random.value < 0.5f ? Noise.Breath : Noise.Whisper; loud = 0.8f; break;
             }
             Sounds.Play(one, Beside(7, 18), loud);
@@ -146,6 +155,131 @@ namespace ProtectTheKing
                     else { Sounds.Play(Noise.Laugh, Beside(9, 12), 0.8f); }
                     break;
                 }
+                case RealmKind.Graveyard: // a bell counts them, and the ground answers
+                    AdventureScreen.Tell("A bell. It rings once for each of you.", 3.5f);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Sounds.Play(Noise.Bell, king.Position + RoyalPath.Instance.Direction(king.PathIndex) * 16 + Vector3.up * 4, 1.6f);
+                        if (i == 2) Say("Do not count along!", "Who rings that? There is no church here.", "The lids. Look at the lids.");
+                        for (float t = 0; t < 1; t += Time.deltaTime / 2) { Realms.Flare = 1 + (0.2f + 0.14f * i) * Mathf.Sin(t * Mathf.PI); yield return null; }
+                    }
+                    Realms.Flare = 1;
+                    Startle(Beside(8, 12));
+                    Attack(Ambushes.Sort.Graves, Ambushes.Sort.Horde, Ambushes.Sort.Mourner);
+                    break;
+                case RealmKind.Swamp: // the lights go out, wait, and come back nearer
+                    Sounds.Play(Noise.Laugh, Beside(12, 16), 0.7f);
+                    yield return Swell(1, 0.12f, 3);
+                    AdventureScreen.Tell("Something under the mud has stopped breathing.", 3.5f);
+                    yield return new WaitForSeconds(3);
+                    Sounds.Play(Noise.Drink, Beside(4, 7), 1.5f);
+                    Say("Stay on the road. Whatever you see.", "It has hold of my boot!", "The lights moved. Did you see? They moved.");
+                    yield return Swell(0.12f, 1.5f, 1.6f);
+                    Startle(Beside(6, 10));
+                    Attack(Ambushes.Sort.Burrow, Ambushes.Sort.Falselight, Ambushes.Sort.Bodies);
+                    yield return Swell(1.5f, 1, 3);
+                    break;
+                case RealmKind.Giants: // steps, nearer and nearer, and then nothing
+                {
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), side = Vector3.Cross(Vector3.up, way) * (Random.value < 0.5f ? 1 : -1);
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float near = i / 6f;
+                        Sounds.Play(Noise.HugeStep, king.Position + side * Mathf.Lerp(38, 13, near) - way * Mathf.Lerp(20, 0, near), 1 + 1.4f * near);
+                        Feel.Shake(0.05f + 0.22f * near);
+                        if (i == 2) Say("Tell me that was thunder.", "Count them. Count the statues!", "One of them is missing.");
+                        if (i == 5) { if (Cart.Instance != null) Cart.Instance.Scare(); Startle(king.Position + side * 13); }
+                        yield return new WaitForSeconds(1.7f);
+                    }
+                    yield return new WaitForSeconds(2.5f);
+                    AdventureScreen.Tell("It stands still again. It was not standing there before.", 4);
+                    if (Random.value < 0.6f) Attack(Ambushes.Sort.TreePack, Ambushes.Sort.Shield, Ambushes.Sort.Siege);
+                    break;
+                }
+                case RealmKind.Blossom: // it sings, and it is very beautiful, and that is the trap
+                    Sounds.Play(Noise.Song, Beside(9, 13), 1);
+                    AdventureScreen.Tell("Somebody sings between the trees. You know the song.", 4);
+                    yield return Swell(1, 1.5f, 4);
+                    Say("My mother sang that.", "Do not listen. Sing something else!", "I want to stay here. Just a little.");
+                    yield return new WaitForSeconds(3);
+                    Sounds.Play(Noise.Sting, 0.5f);
+                    yield return Swell(1.5f, 0.35f, 1.2f);
+                    Attack(Ambushes.Sort.Mourner, Ambushes.Sort.Thief, Ambushes.Sort.Hanged);
+                    yield return new WaitForSeconds(6);
+                    yield return Swell(0.35f, 1, 4);
+                    break;
+                case RealmKind.Dragons: // one of them still dreams
+                    Sounds.Play(Noise.Breath, Beside(9, 13), 3);
+                    AdventureScreen.Tell("The skulls. Their eyes are getting brighter.", 3.5f);
+                    for (int i = 0; i < 3; i++) { yield return Swell(1, 1.5f + 0.3f * i, 1.5f); Sounds.Play(Noise.Breath, Beside(7, 10), 2.4f); Feel.Shake(0.08f + 0.05f * i); yield return Swell(1.5f + 0.3f * i, 1, 1.5f); }
+                    Sounds.Play(Noise.FarCall, king.Position + Vector3.up * 14, 2.5f);
+                    if (Cart.Instance != null) Cart.Instance.Scare();
+                    Say("It is dead. It is dead. It has to be dead.", "Something nests in the bones!", "Shields! From the ribs!");
+                    Startle(Beside(9, 12));
+                    Attack(Ambushes.Sort.StalkerPack, Ambushes.Sort.Pack, Ambushes.Sort.Stalker);
+                    break;
+                case RealmKind.Edge: // for a moment nothing has any weight, and no sound
+                    AdventureScreen.Tell("It is quiet. You cannot hear your own steps.", 4);
+                    yield return Swell(1, 0.2f, 4);
+                    Sounds.Play(Noise.Heartbeat, 0.9f);
+                    yield return new WaitForSeconds(1.6f);
+                    Sounds.Play(Noise.Heartbeat, 1);
+                    yield return new WaitForSeconds(1.4f);
+                    Sounds.Play(Noise.Thunder, king.Position + Vector3.up * 20, 1.4f); Feel.Shake(0.3f);
+                    Startle(king.Position + RoyalPath.Instance.Direction(king.PathIndex) * 14);
+                    yield return Swell(0.2f, 1.9f, 0.9f);
+                    Say("Hold on to something!", "There is nothing below us. Nothing!", "Do not look over the edge.");
+                    Attack(Ambushes.Sort.Wraith, Ambushes.Sort.Falselight);
+                    yield return Swell(1.9f, 1, 4);
+                    break;
+                case RealmKind.Frozen: // a squall, and what hunts in it
+                    AdventureScreen.Tell("The wind turns. Hold on to the carriage.", 3.5f);
+                    for (float t = 0; t < 1; t += Time.deltaTime / 6) { Realms.Squall = Mathf.Lerp(1, 3.6f, Mathf.SmoothStep(0, 1, t)); if (Random.value < Time.deltaTime * 0.5f) Sounds.Play(Noise.Glass, Beside(6, 12), 0.6f); yield return null; }
+                    Sounds.Play(Noise.FarCall, Beside(14, 18), 1.6f);
+                    Say("I cannot see the king! Where is the king?", "Close up! Hand on the wheel!", "Wolves. In this?");
+                    yield return new WaitForSeconds(2.5f);
+                    Startle(Beside(8, 12));
+                    Attack(Ambushes.Sort.Pack, Ambushes.Sort.Runner, Ambushes.Sort.Behind);
+                    yield return new WaitForSeconds(9);
+                    for (float t = 0; t < 1; t += Time.deltaTime / 7) { Realms.Squall = Mathf.Lerp(3.6f, 1, Mathf.SmoothStep(0, 1, t)); yield return null; }
+                    Realms.Squall = 1;
+                    break;
+                case RealmKind.Sunken: // something great swims by above them, and its shadow comes with it
+                {
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), side = Vector3.Cross(Vector3.up, way), from = king.Position + side * 42 + way * 10, to = king.Position - side * 42 + way * 10;
+                    AdventureScreen.Tell("A shadow. Something swims above you.", 3.5f);
+                    Realms.DarkPlace = from;
+                    for (float t = 0; t < 1; t += Time.deltaTime / 11)
+                    {
+                        Realms.DarkPlace = Vector3.Lerp(from, to, t); Realms.DarkReach = 20 * Mathf.Sin(t * Mathf.PI);
+                        if (Random.value < Time.deltaTime * 0.35f) Sounds.Play(Noise.Choir, Realms.DarkPlace + Vector3.up * 8, 1.1f);
+                        yield return null;
+                    }
+                    Realms.DarkReach = 0;
+                    Say("It did not see us. I think it did not see us.", "Did you see the size of it?", "It is turning round!");
+                    if (Random.value < 0.7f) Attack(Ambushes.Sort.Bodies, Ambushes.Sort.Stragglers, Ambushes.Sort.Thief);
+                    break;
+                }
+                case RealmKind.Cathedral: // the choir sings, and row after row the candles go out behind them
+                {
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), from = king.Position - way * 34;
+                    Sounds.Play(Noise.Choir, king.Position + way * 12 + Vector3.up * 5, 1.4f);
+                    AdventureScreen.Tell("A choir. The benches are empty.", 3.5f);
+                    for (float t = 0; t < 1; t += Time.deltaTime / 12)
+                    {
+                        Realms.DarkPlace = Vector3.Lerp(from, king.Position - way * 5, t); Realms.DarkReach = Mathf.Lerp(5, 22, t);
+                        if (Random.value < Time.deltaTime * 0.7f) Sounds.Play(Noise.LightsDie, Realms.DarkPlace + Vector3.up, 0.6f);
+                        yield return null;
+                    }
+                    Say("Behind us! The candles!", "Do not look back. Walk!", "They are singing our names.");
+                    Attack(Ambushes.Sort.Wraith, Ambushes.Sort.Hanged, Ambushes.Sort.Behind);
+                    yield return new WaitForSeconds(12);
+                    float had = Realms.DarkReach;
+                    for (float t = 0; t < 1; t += Time.deltaTime / 6) { Realms.DarkReach = Mathf.Lerp(had, 0, t); yield return null; }
+                    Realms.DarkReach = 0;
+                    Sounds.Play(Noise.Bell, king.Position + Vector3.up * 6, 1);
+                    break;
+                }
                 default: // the torches die, a heart beats, and something is very near
                     AdventureScreen.Tell("The torches are dying.", 3);
                     Sounds.Play(Noise.LightsDie, king.Position + Vector3.up * 2, 1);
@@ -158,6 +292,13 @@ namespace ProtectTheKing
                     break;
             }
             busy = false;
+        }
+
+        /// Everything that shines by itself grows brighter or darker.
+        static IEnumerator Swell(float from, float to, float seconds)
+        {
+            for (float t = 0; t < 1; t += Time.deltaTime / seconds) { Realms.Flare = Mathf.Lerp(from, to, Mathf.SmoothStep(0, 1, t)); yield return null; }
+            Realms.Flare = to;
         }
 
         /// Lets it happen at once, for tests.

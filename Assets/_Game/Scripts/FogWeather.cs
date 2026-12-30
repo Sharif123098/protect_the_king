@@ -217,7 +217,7 @@ public class FogWeather : MonoBehaviour
     static float InRealm(float usual, Vector3 eye)
     {
         var realm = ProtectTheKing.Realms.Here;
-        return realm == null ? usual : Mathf.Lerp(usual, realm.Thick * Mathf.Lerp(0.93f, 1.12f, Bank(eye.x, eye.z)) * ProtectTheKing.Boons.Lifted, ProtectTheKing.Realms.Share);
+        return realm == null ? usual : Mathf.Lerp(usual, realm.Thick * Mathf.Lerp(0.93f, 1.12f, Bank(eye.x, eye.z)) * ProtectTheKing.Boons.Lifted * ProtectTheKing.Realms.Squall, ProtectTheKing.Realms.Share);
     }
 
     /// Thick fog catches a little more moonlight.

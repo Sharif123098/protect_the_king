@@ -29,6 +29,7 @@ namespace ProtectTheKing
         readonly Plane[] planes = new Plane[6];
         Vector3 chosenFrom = Vector3.one * 1e6f;
         Realm aired;
+        readonly HashSet<Realm> asked = new HashSet<Realm>();
 
         /// The forest is being sorted anew.
         internal static void Begin() { grown.Clear(); vaulted = false; }
@@ -46,16 +47,16 @@ namespace ProtectTheKing
             float w = Mathf.Clamp(wide, 0.4f, 1.35f), h = Mathf.Clamp(high, 0.4f, 1.4f) * Mathf.Lerp(0.85f, 1.2f, Chance(at, 3));
             if (trunk)
             {
-                kind = realm.Kind == RealmKind.Fire ? dice < 0.55f ? Growth.Basalt : Growth.Charred : realm.Kind == RealmKind.Mushrooms ? dice < 0.55f ? Growth.TallCap : Growth.FlatCap : dice < 0.5f ? Growth.Column : Growth.Cluster;
+                kind = away < 4.5f || dice < 0.5f ? realm.Slim : realm.Wide;
                 if (kind == Growth.Column) h = Mathf.Lerp(0.95f, 1.1f, Chance(at, 3)); // these carry the roof
-                if (kind == Growth.FlatCap && away < 7) h = Mathf.Max(h, 0.85f); // no cap in the riders' faces
+                else if (away < 8) h = Mathf.Max(h, 0.95f); // no cap or crown in the riders' faces
             }
             else
             {
                 if (dice > 0.72f) return true; // some spots stay bare
                 w = h = Mathf.Lerp(0.65f, 1.5f, Chance(at, 4));
-                kind = realm.Kind == RealmKind.Fire ? dice < 0.3f ? Growth.Fissure : Growth.EmberRock : realm.Kind == RealmKind.Mushrooms ? dice < 0.46f ? Growth.CapGroup : Growth.Puffs : dice < 0.44f ? Growth.Shards : Growth.Spike;
-                if (kind == Growth.Fissure) h = 1;
+                kind = realm.Low[dice < 0.32f ? 0 : 1];
+                if (kind == Growth.Fissure || kind == Growth.Rift || kind == Growth.SlimePool) h = 1;
             }
             var stand = Quaternion.Euler(0, turn * Mathf.Rad2Deg, 0);
             if (!trunk && Terrain.activeTerrain != null) // what is low lies on the slope
@@ -73,7 +74,10 @@ namespace ProtectTheKing
             list.Add(new Plant { stand = Matrix4x4.TRS(at, stand, size), at = at, size = (Tall(kind) ? 7 : 1.6f) * Mathf.Max(size.x, size.y), kind = kind });
         }
 
-        static bool Tall(Growth kind) => kind == Growth.Basalt || kind == Growth.Charred || kind == Growth.TallCap || kind == Growth.FlatCap || kind == Growth.Column || kind == Growth.Cluster;
+        /// Which of them stand on the trunks of trees, see Realms.
+        static readonly bool[] tall = Heights();
+        static bool[] Heights() { var some = new bool[RealmShape.Count]; foreach (var realm in Realms.All) if (realm.Changes) some[(int)realm.Wide] = some[(int)realm.Slim] = true; return some; }
+        static bool Tall(Growth kind) => tall[(int)kind];
 
         void Start()
         {
@@ -86,7 +90,7 @@ namespace ProtectTheKing
             vault.SetFloat("_Cull", 0); vault.SetFloat("_Glow", 1.3f);
             air = new Material(floats) { name = "Realm Air", hideFlags = HideFlags.HideAndDontSave };
             shapes = new Mesh[RealmShape.Count * 2];
-            for (int i = 0; i < shapes.Length; i++) { shapes[i] = RealmShape.Make((Growth)(i / 2), i % 2 == 1); ready[i] = new Matrix4x4[32]; }
+            for (int i = 0; i < ready.Length; i++) ready[i] = new Matrix4x4[32];
             motes = RealmShape.Motes(140);
             for (int i = 0; i < Glows; i++) glows.Add(new NightLights.FarGlow());
             Roofs();
@@ -121,7 +125,7 @@ namespace ProtectTheKing
         {
             foreach (var one in glows) NightLights.Far.Remove(one);
             foreach (var roof in roofs) if (roof != null) Destroy(roof.GetComponent<MeshFilter>().sharedMesh);
-            if (shapes != null) foreach (var shape in shapes) Destroy(shape);
+            if (shapes != null) foreach (var shape in shapes) if (shape != null) Destroy(shape);
             Destroy(motes); Destroy(solid); Destroy(vault); Destroy(air);
         }
 
@@ -131,8 +135,13 @@ namespace ProtectTheKing
             if (eye == null) return;
             var from = eye.transform.position;
             if ((from - chosenFrom).sqrMagnitude > Step * Step) Choose(from);
+            // One shape in a frame, long before the fog lets anybody see it.
+            if (wanted.Count > 0) { int k = wanted.Dequeue(); if (shapes[k] == null) shapes[k] = RealmShape.Make((Growth)(k / 2), k % 2 == 1); }
             Draw(eye);
         }
+
+        readonly Queue<int> wanted = new Queue<int>();
+        void Want(Growth kind) { for (int k = (int)kind * 2 + 1; k >= (int)kind * 2; k--) if (shapes[k] == null && !wanted.Contains(k)) wanted.Enqueue(k); }
 
         /// Everything within reach, chosen anew after a few steps.
         void Choose(Vector3 from)
@@ -142,7 +151,8 @@ namespace ProtectTheKing
             float far = 78;
             foreach (var (realm, list) in grown)
             {
-                if (realm.Around.SqrDistance(new Vector3(from.x, realm.Around.center.y, from.z)) > far * far) continue;
+                if (realm.Around.SqrDistance(new Vector3(from.x, realm.Around.center.y, from.z)) > far * far) continue; // its box is wider than its trees
+                if (!asked.Contains(realm)) { asked.Add(realm); if (realm.Roofed) { Want(Growth.Spike); Want(Growth.Cluster); } Want(realm.Wide); Want(realm.Slim); foreach (var low in realm.Low) Want(low); }
                 foreach (var plant in list) { float dx = plant.at.x - from.x, dz = plant.at.z - from.z; if (dx * dx + dz * dz < far * far) around.Add(plant); }
             }
             Shine(from);
@@ -153,15 +163,15 @@ namespace ProtectTheKing
         {
             foreach (var one in glows) NightLights.Far.Remove(one);
             if (Realms.Here == null || !Realms.Here.Changes) return;
-            var colour = Realms.Here.Kind == RealmKind.Fire ? new Color(1, 0.16f, 0.02f) : Realms.Here.Kind == RealmKind.Mushrooms ? new Color(0.05f, 0.9f, 0.6f) : new Color(0.38f, 0.16f, 1);
+            var here = Realms.Here;
             int n = 0;
             foreach (var plant in around)
             {
                 if (n == glows.Count) break;
-                if (plant.kind != Growth.Basalt && plant.kind != Growth.TallCap && plant.kind != Growth.Cluster || (plant.at - from).sqrMagnitude > 28 * 28 || Chance(plant.at, 9) > 0.45f) continue;
+                if (plant.kind != here.Shines || (plant.at - from).sqrMagnitude > 28 * 28 || Chance(plant.at, 9) > 0.45f) continue;
                 var one = glows[n++];
                 bool hangs = plant.stand.m11 < 0;
-                one.place = plant.at + Vector3.up * (plant.kind == Growth.TallCap ? 4.8f * plant.stand.m11 : hangs ? -1.2f : 1); one.radius = 4.5f; one.bright = 0.13f; one.colour = colour;
+                one.place = plant.at + Vector3.up * (hangs ? -1.2f : here.GleamHigh * plant.stand.m11); one.radius = 4.5f; one.bright = 0.13f; one.colour = here.Gleam;
                 NightLights.Far.Add(one);
             }
         }
@@ -188,7 +198,7 @@ namespace ProtectTheKing
                 }
                 var box = new Bounds(from, Vector3.one * 400);
                 var look = new RenderParams(solid) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = box };
-                for (int k = 0; k < counts.Length; k++) for (int at = 0; at < counts[k]; at += 500) Graphics.RenderMeshInstanced(look, shapes[k], 0, ready[k], Mathf.Min(500, counts[k] - at), at);
+                for (int k = 0; k < counts.Length; k++) if (shapes[k] != null) for (int at = 0; at < counts[k]; at += 500) Graphics.RenderMeshInstanced(look, shapes[k], 0, ready[k], Mathf.Min(500, counts[k] - at), at);
             }
             var here = Realms.Here;
             if (here != null && here.MoteShare > 0 && Realms.Share > 0.15f)
@@ -202,7 +212,7 @@ namespace ProtectTheKing
 #endif
         }
 
-        long Points() { long sum = 0; for (int k = 0; k < counts.Length; k++) sum += counts[k] * (long)shapes[k].vertexCount; return sum; }
+        long Points() { long sum = 0; for (int k = 0; k < counts.Length; k++) if (shapes[k] != null) sum += counts[k] * (long)shapes[k].vertexCount; return sum; }
 
         /// Draws once more for a picture that is taken outside of the frame.
         internal static void DrawAgain() { var one = FindFirstObjectByType<RealmPainter>(); if (one != null && one.enabled && Camera.main != null) { one.Choose(Camera.main.transform.position); one.Draw(Camera.main); } }

@@ -48,7 +48,7 @@ namespace ProtectTheKing
             drawnFrom = from;
             Array.Clear(counts, 0, counts.Length);
             var realm = Realms.Here; // where the ground burns, and under stone, nothing green grows
-            bool barren = realm != null && realm.Changes && realm.Kind != RealmKind.Mushrooms;
+            bool barren = realm != null && realm.Barren;
             float near = QualitySettings.GetQualityLevel() == 0 ? 0.65f : 1;
             int x0 = Mathf.Max(0, (int)((from.x - Far) / Square)), x1 = Mathf.Min(all.across - 1, (int)((from.x + Far) / Square)), z0 = Mathf.Max(0, (int)((from.z - Far) / Square)), z1 = Mathf.Min(all.across - 1, (int)((from.z + Far) / Square));
             for (int z = z0; z <= z1; z++)

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
-    public enum RealmKind { Fire, Mushrooms, Crystal, BlindFog, Blackwood }
+    public enum RealmKind { Fire, Mushrooms, Crystal, BlindFog, Blackwood, Graveyard, Swamp, Giants, Blossom, Dragons, Edge, Frozen, Sunken, Cathedral }
 
     /// A stretch of road that is another world: its own light, fog, trees and air.
     public sealed class Realm
@@ -11,7 +11,7 @@ namespace ProtectTheKing
         public RealmKind Kind;
         /// What the commander thinks when he comes in.
         public string Greeting;
-        /// Where on the map it begins and ends, both beside the Forest road.
+        /// Where on the map it begins and ends, both beside the same road.
         public Vector2 From, To;
 
         /// The colours of the air and of the light from above, from the side and from below, as they are painted.
@@ -27,8 +27,21 @@ namespace ProtectTheKing
         public float Torches = 1;
         /// Colours the ground; its alpha says how much.
         public Color Soil;
+        /// Lies upon the ground, as snow or petals or ash; its alpha says how much. The road is trodden, less of it lies there.
+        public Color Cover;
         /// Other things stand here instead of trees and bushes.
         public bool Changes;
+        /// What they are: Wide ones keep away from the road, Slim ones may stand close to it, Low ones stand where bushes were.
+        internal Growth Wide, Slim;
+        internal Growth[] Low;
+        /// The nearest of these throw a little light of this colour into the fog, so many metres above their foot.
+        internal Growth Shines;
+        internal Color Gleam;
+        internal float GleamHigh = 1;
+        /// How far the sky disappears behind the fog: 1 where one sees none at all.
+        public float Closed;
+        /// Nothing green grows beside the road.
+        public bool Barren;
         /// A roof of rock lies over it: no sky, no lightning, no surge of fog.
         public bool Roofed;
         /// What floats in the air: its colour (above 1 it glows), size in metres, how fast it rises, how many of 140.
@@ -38,6 +51,9 @@ namespace ProtectTheKing
         /// The points of the road that lie in it.
         internal Vector3[] Line;
         internal Bounds Around;
+
+        /// The same kind of place somewhere else.
+        internal Realm Like(string greeting, Vector2 from, Vector2 to) { var twin = (Realm)MemberwiseClone(); twin.Greeting = greeting; twin.From = from; twin.To = to; return twin; }
 
         /// Metres to its stretch of road, seen from above.
         internal float Away(Vector3 place)
@@ -61,32 +77,31 @@ namespace ProtectTheKing
         static Color C(float r, float g, float b, float a = 1) => new Color(r, g, b, a);
 
         // On the way out of the castle they come in this order; between them lies the old jungle.
-        static readonly Realm[] book =
-        {
+        static readonly Realm[] book = Fill(
             new Realm
             {
                 Kind = RealmKind.Fire, Greeting = "The ground is warm. It breathes.", From = new Vector2(1445, 1428), To = new Vector2(1585, 1412),
                 Fog = C(0.135f, 0.040f, 0.016f), Sky = C(0.085f, 0.030f, 0.020f), Side = C(0.165f, 0.055f, 0.022f), Ground = C(0.300f, 0.085f, 0.028f), Moon = C(1, 0.32f, 0.14f), Light = 0.16f, Stars = 0.1f, Disc = 0,
-                Thick = 1.05f, Lamps = 0.8f, LampColour = C(1, 0.30f, 0.08f), LampShare = 0.85f, Soil = C(0.42f, 0.34f, 0.32f, 1), Changes = true,
+                Thick = 1.05f, Wide = Growth.Basalt, Slim = Growth.Charred, Low = new[] { Growth.Fissure, Growth.EmberRock }, Shines = Growth.Basalt, Gleam = C(1, 0.16f, 0.02f), Barren = true, Lamps = 0.8f, LampColour = C(1, 0.30f, 0.08f), LampShare = 0.85f, Soil = C(0.42f, 0.34f, 0.32f, 1), Changes = true,
                 Motes = C(3.2f, 0.85f, 0.14f), MoteSize = 0.022f, MoteRise = 0.75f, MoteShare = 1
             },
             new Realm
             {
                 Kind = RealmKind.Mushrooms, Greeting = "They light up when you come near.", From = new Vector2(1652, 1338), To = new Vector2(1602, 1228),
                 Fog = C(0.018f, 0.074f, 0.080f), Sky = C(0.022f, 0.058f, 0.082f), Side = C(0.030f, 0.115f, 0.115f), Ground = C(0.050f, 0.190f, 0.165f), Moon = C(0.45f, 0.85f, 0.95f), Light = 0.12f, Stars = 0.5f, Disc = 0.7f,
-                Thick = 1.15f, Lamps = 0.6f, LampColour = C(0.25f, 1, 0.80f), LampShare = 0.9f, Soil = C(0.55f, 0.85f, 0.80f, 1), Changes = true,
+                Thick = 1.15f, Wide = Growth.FlatCap, Slim = Growth.TallCap, Low = new[] { Growth.CapGroup, Growth.Puffs }, Shines = Growth.TallCap, Gleam = C(0.05f, 0.9f, 0.6f), GleamHigh = 4.8f, Lamps = 0.6f, LampColour = C(0.25f, 1, 0.80f), LampShare = 0.9f, Soil = C(0.55f, 0.85f, 0.80f, 1), Changes = true,
                 Motes = C(0.35f, 1.9f, 1.45f), MoteSize = 0.026f, MoteRise = 0.10f, MoteShare = 1
             },
             new Realm
             {
                 Kind = RealmKind.Crystal, Greeting = "Stone over your head. The walls are humming.", From = new Vector2(1468, 1190), To = new Vector2(1318, 1262),
                 Fog = C(0.066f, 0.042f, 0.125f), Sky = C(0.075f, 0.055f, 0.155f), Side = C(0.065f, 0.085f, 0.185f), Ground = C(0.085f, 0.050f, 0.150f), Moon = C(0.6f, 0.5f, 1), Light = 0.05f, Stars = 0, Disc = 0,
-                Thick = 0.92f, Lamps = 0.55f, LampColour = C(0.62f, 0.36f, 1), LampShare = 0.92f, Soil = C(0.60f, 0.56f, 0.80f, 1), Changes = true, Roofed = true,
+                Thick = 0.92f, Wide = Growth.Cluster, Slim = Growth.Column, Low = new[] { Growth.Shards, Growth.Spike }, Shines = Growth.Cluster, Gleam = C(0.38f, 0.16f, 1), Barren = true, Lamps = 0.55f, LampColour = C(0.62f, 0.36f, 1), LampShare = 0.92f, Soil = C(0.60f, 0.56f, 0.80f, 1), Changes = true, Roofed = true,
                 Motes = C(1.1f, 0.9f, 2.4f), MoteSize = 0.015f, MoteRise = -0.05f, MoteShare = 0.6f
             },
             new Realm
             {
-                Kind = RealmKind.BlindFog, Greeting = "You cannot see your own horse. Stay close.", From = new Vector2(1236, 1236), To = new Vector2(1210, 1128),
+                Kind = RealmKind.BlindFog, Closed = 1, Greeting = "You cannot see your own horse. Stay close.", From = new Vector2(1236, 1236), To = new Vector2(1210, 1128),
                 Fog = C(0.150f, 0.168f, 0.182f), Sky = C(0.135f, 0.150f, 0.165f), Side = C(0.105f, 0.118f, 0.130f), Ground = C(0.050f, 0.056f, 0.062f), Moon = C(0.7f, 0.8f, 0.9f), Light = 0.08f, Stars = 0, Disc = 0,
                 Thick = 5.2f, Lamps = 0.45f, LampColour = C(0.72f, 0.86f, 1), LampShare = 0.7f, Soil = C(0.85f, 0.92f, 0.95f, 0.6f)
             },
@@ -95,8 +110,91 @@ namespace ProtectTheKing
                 Kind = RealmKind.Blackwood, Greeting = "No lamp has ever burned here for long.", From = new Vector2(1312, 1012), To = new Vector2(1322, 880),
                 Fog = C(0.005f, 0.006f, 0.009f), Sky = C(0.011f, 0.013f, 0.018f), Side = C(0.008f, 0.009f, 0.013f), Ground = C(0.004f, 0.004f, 0.006f), Moon = C(0.5f, 0.6f, 0.8f), Light = 0.012f, Stars = 0.12f, Disc = 0,
                 Thick = 1.25f, Lamps = 0, Torches = 0.32f, Soil = C(0.6f, 0.62f, 0.7f, 0.7f)
+            },
+            new Realm
+            {
+                Kind = RealmKind.Graveyard, Greeting = "Read no name aloud here.", From = new Vector2(1235, 632), To = new Vector2(1379, 641),
+                Fog = C(0.05f, 0.076f, 0.062f), Sky = C(0.05f, 0.07f, 0.074f), Side = C(0.062f, 0.088f, 0.08f), Ground = C(0.02f, 0.036f, 0.028f), Moon = C(0.75f, 0.95f, 0.85f), Light = 0.35f, Stars = 0.3f, Disc = 1.6f,
+                Thick = 1.5f, Lamps = 0.4f, LampColour = C(0.45f, 1, 0.55f), LampShare = 0.8f, Torches = 1, Soil = C(0.62f, 0.66f, 0.58f, 1), Cover = C(0, 0, 0, 0), Changes = true, Barren = true,
+                Wide = Growth.DeadOak, Slim = Growth.Obelisk, Low = new[] { Growth.Stones, Growth.OpenGrave }, Gleam = C(0.18f, 0.9f, 0.4f), Shines = Growth.Obelisk, GleamHigh = 1.5f,
+                Motes = C(0.4f, 1.9f, 0.8f), MoteSize = 0.045f, MoteRise = 0.06f, MoteShare = 0.16f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Swamp, Closed = 0.7f, Greeting = "Do not follow the little lights.", From = new Vector2(1520, 555), To = new Vector2(1632, 426),
+                Fog = C(0.055f, 0.078f, 0.018f), Sky = C(0.03f, 0.045f, 0.02f), Side = C(0.05f, 0.075f, 0.02f), Ground = C(0.03f, 0.06f, 0.015f), Moon = C(0.7f, 1, 0.4f), Light = 0.1f, Stars = 0, Disc = 0.5f,
+                Thick = 2.1f, Lamps = 0.35f, LampColour = C(0.6f, 1, 0.2f), LampShare = 0.85f, Torches = 0.8f, Soil = C(0.45f, 0.55f, 0.3f, 1), Cover = C(0, 0, 0, 0), Changes = true, Barren = false,
+                Wide = Growth.StiltTree, Slim = Growth.PodStalk, Low = new[] { Growth.Reeds, Growth.SlimePool }, Gleam = C(0.55f, 1, 0.1f), Shines = Growth.PodStalk, GleamHigh = 3.9f,
+                Motes = C(1, 2, 0.25f), MoteSize = 0.022f, MoteRise = 0.08f, MoteShare = 0.5f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Giants, Greeting = "They were not carved. They stopped.", From = new Vector2(1647, 816), To = new Vector2(1609, 931),
+                Fog = C(0.04f, 0.052f, 0.078f), Sky = C(0.045f, 0.06f, 0.1f), Side = C(0.08f, 0.085f, 0.1f), Ground = C(0.06f, 0.045f, 0.025f), Moon = C(0.85f, 0.9f, 1), Light = 0.5f, Stars = 1, Disc = 1.8f,
+                Thick = 0.8f, Lamps = 0.9f, LampColour = C(1, 0.7f, 0.3f), LampShare = 0.5f, Torches = 1, Soil = C(0.7f, 0.72f, 0.78f, 1), Cover = C(0, 0, 0, 0), Changes = true, Barren = true,
+                Wide = Growth.GiantHand, Slim = Growth.Colossus, Low = new[] { Growth.Rubble, Growth.FallenShield }, Gleam = C(1, 0.55f, 0.15f), Shines = Growth.Colossus, GleamHigh = 7.6f,
+                Motes = C(0.5f, 0.48f, 0.42f), MoteSize = 0.012f, MoteRise = 0.04f, MoteShare = 0.4f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Blossom, Greeting = "Spring, at midnight. Who planted this?", From = new Vector2(1752, 1212), To = new Vector2(1766, 1353),
+                Fog = C(0.115f, 0.052f, 0.085f), Sky = C(0.07f, 0.045f, 0.1f), Side = C(0.16f, 0.085f, 0.13f), Ground = C(0.1f, 0.05f, 0.065f), Moon = C(1, 0.8f, 0.88f), Light = 0.45f, Stars = 0.8f, Disc = 2.2f,
+                Thick = 0.85f, Lamps = 0.9f, LampColour = C(1, 0.55f, 0.55f), LampShare = 0.6f, Torches = 1, Soil = C(1, 0.8f, 0.85f, 0.6f), Cover = C(0.42f, 0.16f, 0.23f, 0.6f), Changes = true, Barren = false,
+                Wide = Growth.BlossomWide, Slim = Growth.BlossomTall, Low = new[] { Growth.StoneLantern, Growth.BlossomBush }, Gleam = C(1, 0.5f, 0.2f), Shines = Growth.StoneLantern, GleamHigh = 1.1f,
+                Motes = C(0.85f, 0.36f, 0.5f), MoteSize = 0.035f, MoteRise = -0.35f, MoteShare = 0.8f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Dragons, Greeting = "These are ribs. All of these are ribs.", From = new Vector2(1901, 1476), To = new Vector2(1887, 1316),
+                Fog = C(0.082f, 0.07f, 0.045f), Sky = C(0.05f, 0.042f, 0.055f), Side = C(0.11f, 0.095f, 0.07f), Ground = C(0.04f, 0.06f, 0.04f), Moon = C(1, 0.9f, 0.65f), Light = 0.32f, Stars = 0.2f, Disc = 1.4f,
+                Thick = 1.1f, Lamps = 0.5f, LampColour = C(0.75f, 1, 0.35f), LampShare = 0.75f, Torches = 1, Soil = C(0.9f, 0.85f, 0.75f, 1), Cover = C(0.24f, 0.21f, 0.17f, 0.7f), Changes = true, Barren = true,
+                Wide = Growth.DragonSkull, Slim = Growth.Rib, Low = new[] { Growth.Bones, Growth.Eggs }, Gleam = C(0.5f, 1, 0.15f), Shines = Growth.DragonSkull, GleamHigh = 1.4f,
+                Motes = C(0.5f, 0.44f, 0.3f), MoteSize = 0.012f, MoteRise = 0.04f, MoteShare = 0.6f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Edge, Greeting = "The world ends here. The road does not know it.", From = new Vector2(1859, 877), To = new Vector2(1745, 800),
+                Fog = C(0.02f, 0.012f, 0.045f), Sky = C(0.02f, 0.016f, 0.055f), Side = C(0.05f, 0.035f, 0.11f), Ground = C(0.015f, 0.03f, 0.08f), Moon = C(0.7f, 0.6f, 1), Light = 0.3f, Stars = 1, Disc = 2.6f,
+                Thick = 0.7f, Lamps = 0.3f, LampColour = C(0.5f, 0.6f, 1), LampShare = 0.9f, Torches = 0.85f, Soil = C(0.5f, 0.5f, 0.7f, 1), Cover = C(0.045f, 0.04f, 0.07f, 0.85f), Changes = true, Barren = true,
+                Wide = Growth.FloatRock, Slim = Growth.Monolith, Low = new[] { Growth.HoverStones, Growth.Rift }, Gleam = C(0.3f, 0.45f, 1), Shines = Growth.Monolith, GleamHigh = 2.2f,
+                Motes = C(1.2f, 1.4f, 2.6f), MoteSize = 0.016f, MoteRise = 0.5f, MoteShare = 0.7f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Frozen, Greeting = "Your breath freezes before it leaves you.", From = new Vector2(1506, 157), To = new Vector2(1482, 305),
+                Fog = C(0.1f, 0.135f, 0.185f), Sky = C(0.11f, 0.15f, 0.22f), Side = C(0.12f, 0.16f, 0.23f), Ground = C(0.1f, 0.13f, 0.18f), Moon = C(0.75f, 0.88f, 1), Light = 0.4f, Stars = 0.9f, Disc = 1.2f,
+                Thick = 1.05f, Lamps = 0.7f, LampColour = C(0.6f, 0.82f, 1), LampShare = 0.6f, Torches = 0.9f, Soil = C(1, 1, 1, 0), Cover = C(0.55f, 0.62f, 0.72f, 1), Changes = true, Barren = true,
+                Wide = Growth.SnowPine, Slim = Growth.IcePillar, Low = new[] { Growth.SnowRock, Growth.IceShards }, Gleam = C(0.35f, 0.65f, 1), Shines = Growth.IcePillar, GleamHigh = 1.5f,
+                Motes = C(0.55f, 0.62f, 0.75f), MoteSize = 0.02f, MoteRise = -0.9f, MoteShare = 1
+            },
+            new Realm
+            {
+                Kind = RealmKind.Sunken, Closed = 1, Greeting = "It feels like walking under a lake.", From = new Vector2(1121, 209), To = new Vector2(978, 285),
+                Fog = C(0.010f, 0.085f, 0.125f), Sky = C(0.015f, 0.110f, 0.155f), Side = C(0.020f, 0.130f, 0.160f), Ground = C(0.015f, 0.075f, 0.080f), Moon = C(0.35f, 0.85f, 0.9f), Light = 0.25f, Stars = 0, Disc = 0,
+                Thick = 1.6f, Lamps = 0.5f, LampColour = C(0.2f, 0.85f, 1), LampShare = 0.9f, Torches = 0.9f, Soil = C(0.6f, 0.85f, 0.9f, 1), Cover = C(0.16f, 0.19f, 0.16f, 0.6f), Changes = true, Barren = true,
+                Wide = Growth.CoralTree, Slim = Growth.SunkenColumn, Low = new[] { Growth.SeaGrass, Growth.Anemones }, Gleam = C(1, 0.35f, 0.25f), Shines = Growth.CoralTree, GleamHigh = 2.4f,
+                Motes = C(0.35f, 0.8f, 0.95f), MoteSize = 0.028f, MoteRise = 0.6f, MoteShare = 0.7f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Cathedral, Greeting = "Somebody has lit the candles.", From = new Vector2(747, 1273), To = new Vector2(777, 1365),
+                Fog = C(0.06f, 0.028f, 0.04f), Sky = C(0.04f, 0.03f, 0.07f), Side = C(0.11f, 0.07f, 0.05f), Ground = C(0.07f, 0.045f, 0.025f), Moon = C(0.8f, 0.75f, 1), Light = 0.35f, Stars = 0.4f, Disc = 1,
+                Thick = 1, Lamps = 1, LampColour = C(1, 0.62f, 0.25f), LampShare = 0.5f, Torches = 1, Soil = C(0.8f, 0.8f, 0.85f, 1), Cover = C(0.13f, 0.12f, 0.13f, 0.6f), Changes = true, Barren = true,
+                Wide = Growth.GlassWindow, Slim = Growth.Pier, Low = new[] { Growth.Candles, Growth.Pew }, Gleam = C(1, 0.45f, 0.12f), Shines = Growth.Candles, GleamHigh = 0.5f,
+                Motes = C(1.4f, 0.8f, 0.3f), MoteSize = 0.014f, MoteRise = 0.03f, MoteShare = 0.5f
             }
-        };
+        );
+
+        /// In the far west some of them come once more, elsewhere and with other surprises.
+        static Realm[] Fill(params Realm[] first)
+        {
+            var all = new List<Realm>(first);
+            void Again(RealmKind kind, string greeting, float x0, float z0, float x1, float z1) => all.Add(System.Array.Find(first, r => r.Kind == kind).Like(greeting, new Vector2(x0, z0), new Vector2(x1, z1)));
+            Again(RealmKind.Mushrooms, "Here they grow again. They have followed you.", 800, 294, 796, 394);
+            Again(RealmKind.Blackwood, "The dark has found you again.", 711, 981, 596, 1031);
+            Again(RealmKind.Fire, "Smoke. The earth is open here too.", 295, 1008, 301, 919);
+            return all.ToArray();
+        }
 
         public static IReadOnlyList<Realm> All { get { Ready(); return book; } }
         static RoyalPath readyFor;
@@ -111,9 +209,11 @@ namespace ProtectTheKing
         public static float DarkReach;
         /// Everything that glows by itself flares up: 1 is usual.
         public static float Flare = 1;
+        /// A squall: the fog is so many times thicker. 1 is usual.
+        public static float Squall = 1;
         internal static float Torches => Here == null ? 1 : Mathf.Lerp(1, Here.Torches, Share);
 
-        static readonly int Soils = Shader.PropertyToID("_PtkRealmSoil"), Dark = Shader.PropertyToID("_PtkRealmDark"), Glow = Shader.PropertyToID("_PtkRealmGlow"), Roof = Shader.PropertyToID("_PtkRoof"), Blind = Shader.PropertyToID("_PtkBlind");
+        static readonly int Soils = Shader.PropertyToID("_PtkRealmSoil"), Covers = Shader.PropertyToID("_PtkRealmCover"), Dark = Shader.PropertyToID("_PtkRealmDark"), Glow = Shader.PropertyToID("_PtkRealmGlow"), Roof = Shader.PropertyToID("_PtkRoof"), Blind = Shader.PropertyToID("_PtkBlind");
 
         float to, looksAt;
         bool first = true;
@@ -131,25 +231,27 @@ namespace ProtectTheKing
 
         static void Quiet()
         {
-            Here = null; Share = 0; Changed = false; DarkReach = 0; Flare = 1;
-            Shader.SetGlobalVector(Soils, Vector4.zero); Shader.SetGlobalVector(Dark, Vector4.zero); Shader.SetGlobalFloat(Glow, 1); Shader.SetGlobalFloat(Roof, 0); Shader.SetGlobalFloat(Blind, 0);
+            Here = null; Share = 0; Changed = false; DarkReach = 0; Flare = 1; Squall = 1;
+            Shader.SetGlobalVector(Soils, Vector4.zero); Shader.SetGlobalVector(Covers, Vector4.zero); Shader.SetGlobalVector(Dark, Vector4.zero); Shader.SetGlobalFloat(Glow, 1); Shader.SetGlobalFloat(Roof, 0); Shader.SetGlobalFloat(Blind, 0);
         }
 
         void OnDestroy() => Quiet();
 
-        /// Finds the stretches on the Forest road, which comes first among the points of all roads. False: there is no such world, as in the menu.
+        /// Finds the stretches among the points of all roads. False: there is no such world, as in the menu.
         static bool Ready()
         {
             var path = RoyalPath.Instance;
             if (path == null) return false;
             if (path == readyFor) return true;
             var all = path.Everything;
-            int end = 1;
-            while (end < all.Length && Flat(all[end] - all[end - 1]) < 36) end++;
-            if (end < 1500) return false; // a small test world
+            if (all.Length < 1500) return false; // a small test world
             foreach (var realm in book)
             {
-                int a = Near(all, end, realm.From), b = Near(all, end, realm.To), low = Mathf.Min(a, b), many = Mathf.Abs(a - b) + 1;
+                int a = Near(all, 0, all.Length, realm.From), begin = a, end = a + 1;
+                // Both ends lie on the same piece of road: between two pieces the points jump.
+                while (begin > 0 && Flat(all[begin] - all[begin - 1]) < 36) begin--;
+                while (end < all.Length && Flat(all[end] - all[end - 1]) < 36) end++;
+                int b = Near(all, begin, end, realm.To), low = Mathf.Min(a, b), many = Mathf.Abs(a - b) + 1;
                 realm.Line = new Vector3[many];
                 System.Array.Copy(all, low, realm.Line, 0, many);
                 realm.Around = new Bounds(realm.Line[0], Vector3.zero);
@@ -161,10 +263,10 @@ namespace ProtectTheKing
         }
 
         static float Flat(Vector3 v) => v.x * v.x + v.z * v.z;
-        static int Near(Vector3[] all, int end, Vector2 to)
+        static int Near(Vector3[] all, int begin, int end, Vector2 to)
         {
-            int best = 0;
-            for (int i = 1; i < end; i++) if (Flat(all[i] - new Vector3(to.x, 0, to.y)) < Flat(all[best] - new Vector3(to.x, 0, to.y))) best = i;
+            int best = begin;
+            for (int i = begin + 1; i < end; i++) if (Flat(all[i] - new Vector3(to.x, 0, to.y)) < Flat(all[best] - new Vector3(to.x, 0, to.y))) best = i;
             return best;
         }
 
@@ -204,15 +306,31 @@ namespace ProtectTheKing
             first = false;
             if (Share <= 0 && before > 0) Here = null;
             Changed = Share != before;
+            if (Changed) Mow(Here != null && Here.Barren ? 1 - Share : 1);
             if (Changed || Here != null)
             {
                 Shader.SetGlobalVector(Soils, Here == null ? Vector4.zero : new Vector4(Here.Soil.r, Here.Soil.g, Here.Soil.b, Here.Soil.a * Share));
+                Shader.SetGlobalVector(Covers, Here == null ? Vector4.zero : new Vector4(Here.Cover.r, Here.Cover.g, Here.Cover.b, Here.Cover.a * Share));
                 Shader.SetGlobalFloat(Roof, Here != null && Here.Roofed ? Share : 0);
-                Shader.SetGlobalFloat(Blind, Here != null && Here.Kind == RealmKind.BlindFog ? Share : 0);
+                Shader.SetGlobalFloat(Blind, Here != null ? Here.Closed * Share : 0);
                 Shader.SetGlobalVector(Dark, new Vector4(DarkPlace.x, DarkPlace.y, DarkPlace.z, DarkReach));
                 Shader.SetGlobalFloat(Glow, Flare);
             }
         }
+
+        // The grass of the terrain draws back as one comes into a barren realm, and that is less to draw there.
+        Terrain mown;
+        float usual;
+        void Mow(float left)
+        {
+            if (mown == null) { mown = Terrain.activeTerrain; if (mown == null) return; usual = mown.detailObjectDistance; }
+            if (left >= 1) { if (cut) mown.detailObjectDistance = usual; cut = false; return; }
+            if (!cut) usual = mown.detailObjectDistance; // it may have been set anew since
+            cut = true;
+            float far = Mathf.Round(usual * left / 3) * 3;
+            if (mown.detailObjectDistance != far) mown.detailObjectDistance = far;
+        }
+        bool cut;
 
         /// Where the realms lie on tonight's road, for tests.
         public static string Tell()

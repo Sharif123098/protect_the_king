@@ -85,6 +85,7 @@ Shader "ProtectTheKing/Ground"
             static const half3 LitterDark[6] = { half3(0.085, 0.042, 0.018), half3(0.075, 0.04, 0.02), half3(0.09, 0.088, 0.085), half3(0.028, 0.045, 0.014), half3(0.03, 0.022, 0.015), half3(0.075, 0.075, 0.08) };
             static const half3 LitterBright[6] = { half3(0.42, 0.2, 0.06), half3(0.27, 0.15, 0.07), half3(0.36, 0.34, 0.31), half3(0.13, 0.19, 0.055), half3(0.2, 0.145, 0.095), half3(0.3, 0.29, 0.28) };
 
+            float4 _PtkRealmCover; // what lies upon it there, as snow
             float4 _PtkRealmSoil; // the colour of the ground in a realm, and how much of it, see Realms.cs
 
             half4 Lying(float2 at, float2 dx, float2 dy, float slice) { return SAMPLE_TEXTURE2D_ARRAY_GRAD(_GroundLitter, sampler_GroundLitter, at, slice, dx, dy); }
@@ -155,6 +156,9 @@ Shader "ProtectTheKing/Ground"
                 inputData.normalWS = normal;
 
                 albedo *= lerp(half3(1, 1, 1), land.rgb * 2.0, 0.85) * (1.0 - 0.45 * max(wet, puddle * 0.9));
+                // Snow, petals, ash: over everything, thinner on the road, and one still sees what is below by its lights and darks.
+                half strewn = _PtkRealmCover.a * saturate(1.05 - 0.5 * road + (far.b - 0.5) * 0.9) * (1 - 0.8 * puddle);
+                albedo = lerp(albedo, _PtkRealmCover.rgb * (0.62 + 1.6 * saturate(dot(albedo, half3(0.3, 0.5, 0.2)))), saturate(strewn));
                 smoothness = lerp(smoothness, 0.72, wet * saturate(normal.y * 6.0 - 5.0));
                 smoothness = lerp(smoothness, 0.93, puddle);
                 occlusion *= 1 - 0.35 * saturate(deep) * (1 - puddle);
