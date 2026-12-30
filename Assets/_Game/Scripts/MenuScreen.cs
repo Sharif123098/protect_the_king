@@ -219,6 +219,7 @@ namespace ProtectTheKing
                 MenuKit.Button(Game.Places[i].name, list, corner, new Vector2(i % 2 == 0 ? -254 : 0, -(i / 2) * 62), new Vector2(244, 54), 20, () => Leave(() => Game.Visit(which)));
             }
             list.gameObject.SetActive(false);
+            MenuKit.Label("Version", root, corner, new Vector2(-340, -40), new Vector2(300, 24), 16, TextAnchor.MiddleRight, MenuKit.Dim, "Test version " + Application.version);
             MenuKit.Button("Visit a place (test)", root, corner, new Vector2(-24, -24), new Vector2(300, 56), 20, () => list.gameObject.SetActive(!list.gameObject.activeSelf));
         }
 

@@ -220,6 +220,9 @@ namespace ProtectTheKing.EditorTools
                     typeof(Journey).GetProperty("Began").SetValue(null, int.Parse(with));
                     typeof(Journey).GetMethod("Reload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
                     break;
+                case "begin": Game.Begin(); break; // as the button "New journey"
+                case "now": var runner = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>(); // what is going on at this moment
+                    Note("now: " + Campaign.Phase + ", scene " + Story.Plays + ", curtain " + Curtain.Covers + ", runs " + runner.Running + ", steps " + runner.Steps.ToString("0") + ", king " + King.Instance.PathIndex + ", " + (Realms.At(runner.transform.position, out float off)?.Kind.ToString() ?? "jungle") + " " + off.ToString("0") + " m, " + Time.timeSinceLevelLoad.ToString("0.0") + " s after loading"); break;
                 case "castle": // an evening at home; with a number: after so many errands
                     Game.Leg = Leg.Out; Campaign.Settle(Phase.Castle); if (with != "") Campaign.Done = int.Parse(with); Journey.StartAt(0, 0); Curtain.Load(Game.World); break;
                 case "errand": Note("errand " + with + ": " + Campaign.Pick(with) + ", road " + Campaign.Road + ", points " + RoyalPath.Instance.Count); break; // before "leg" or "ask"

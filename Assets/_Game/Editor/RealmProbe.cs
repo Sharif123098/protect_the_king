@@ -8,7 +8,11 @@ namespace ProtectTheKing.EditorTools
     static class RealmProbe
     {
         [BridgeCommand("realmspots")]
-        public static string Spots()
+        public static string Spots() => Spots(900, 99999, 64);
+        /// The first stretch behind the castle gate.
+        [BridgeCommand("realmspotsnear")]
+        public static string Near() => Spots(20, 330, 40);
+        static string Spots(int first, int last, int many)
         {
             var path = Object.FindFirstObjectByType<RoyalPath>();
             var land = Terrain.activeTerrain;
@@ -19,18 +23,18 @@ namespace ProtectTheKing.EditorTools
             var roads = System.Enum.GetValues(typeof(Road)).Cast<Road>().Select(r => new System.Collections.Generic.HashSet<Vector3>(path.PointsAlong(r))).ToArray();
             var way = path.PointsAlong(Road.Forest).Reverse().ToArray();
             var words = new StringBuilder();
-            for (int i = 900; i + 64 < way.Length; i += 32)
+            for (int i = first; i < last && i + many < way.Length; i += many / 2)
             {
-                var line = Enumerable.Range(0, 65).Select(k => way[i + k]).ToArray();
+                var line = Enumerable.Range(0, many + 1).Select(k => way[i + k]).ToArray();
                 var some = line.Where((_, k) => k % 6 == 0).ToArray();
                 int tall = 0, low = 0;
                 foreach (var t in trees) if (some.Any(p => { float x = p.x - t.at.x, z = p.z - t.at.z; return x * x + z * z < 900; })) { if (t.tall) tall++; else low++; }
                 float water = some.Min(p => Mathf.Min(WorldLayout.WaterDistance(p.x, p.z), WorldLayout.RiverDistance(p.x, p.z, out _, out _))), yard = some.Min(p => WorldLayout.YardDistance(p.x, p.z));
                 float turn = 0;
-                for (int k = 8; k + 8 < 65; k += 8) turn += Vector3.Angle(Flat(line[k] - line[k - 8]), Flat(line[k + 8] - line[k]));
-                words.Append(i).Append(" (").Append(line[0].x.ToString("0")).Append(',').Append(line[0].z.ToString("0")).Append(")-(").Append(line[64].x.ToString("0")).Append(',').Append(line[64].z.ToString("0")).Append(") trees ").Append(tall).Append(" low ").Append(low)
+                for (int k = 8; k + 8 < many + 1; k += 8) turn += Vector3.Angle(Flat(line[k] - line[k - 8]), Flat(line[k + 8] - line[k]));
+                words.Append(i).Append(" (").Append(line[0].x.ToString("0")).Append(',').Append(line[0].z.ToString("0")).Append(")-(").Append(line[many].x.ToString("0")).Append(',').Append(line[many].z.ToString("0")).Append(") trees ").Append(tall).Append(" low ").Append(low)
                     .Append(" water ").Append(water.ToString("0")).Append(" yard ").Append(yard.ToString("0")).Append(" bend ").Append(turn.ToString("0")).Append(" y ").Append(line.Min(p => p.y).ToString("0")).Append('-').Append(line.Max(p => p.y).ToString("0"))
-                    .Append(' ').Append(WorldLayout.BiomeAt(line[32].x, line[32].z)).Append(" roads ").Append(string.Concat(roads.Select((r, n) => r.Contains(line[32]) ? n.ToString() : ""))).Append('\n');
+                    .Append(' ').Append(WorldLayout.BiomeAt(line[many / 2].x, line[many / 2].z)).Append(" roads ").Append(string.Concat(roads.Select((r, n) => r.Contains(line[many / 2]) ? n.ToString() : ""))).Append('\n');
             }
             return words.ToString();
         }

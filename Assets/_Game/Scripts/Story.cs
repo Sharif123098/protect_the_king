@@ -42,7 +42,8 @@ namespace ProtectTheKing
 
         Canvas canvas;
         RectTransform upper, lower;
-        Text words, hint, title;
+        Text words, title;
+        RectTransform skip;
         CanvasGroup titleFade;
         float shut, titleUntil;
 
@@ -337,7 +338,6 @@ namespace ProtectTheKing
             Hands(false);
             CommandScreen.Show(false);
             canvas.enabled = true;
-            hint.text = Controls.Touch ? "Tap to go on" : "Space: go on";
             words.text = "";
             if (glow == null)
             {
@@ -432,10 +432,25 @@ namespace ProtectTheKing
                 float high = Bars * Mathf.SmoothStep(0, 1, shut);
                 upper.sizeDelta = lower.sizeDelta = new Vector2(0, high);
                 titleFade.alpha = Mathf.MoveTowards(titleFade.alpha, Time.time < titleUntil ? 1 : 0, Time.unscaledDeltaTime * 1.4f);
-                hint.enabled = Plays && shut >= 1;
+                if (skip.gameObject.activeSelf != Skippable) skip.gameObject.SetActive(Skippable);
+                // Clear of the camera hole and the round corners of a phone.
+                skip.anchoredPosition = new Vector2((Screen.safeArea.xMax - Screen.width) / canvas.scaleFactor - 20, -11);
                 if (shut <= 0) canvas.enabled = false;
             }
-            if (Plays && shut >= 1 && !Curtain.Covers && Time.timeScale > 0 && (Controls.Down(Act.Jump) || Controls.Down(Act.Confirm))) Finish();
+            if (Skippable && !Controls.Touch && (Controls.Down(Act.Jump) || Controls.Down(Act.Confirm))) Finish();
+        }
+
+        bool Skippable => Plays && shut >= 1 && !Curtain.Covers && Time.timeScale > 0;
+
+        /// A new finger at this pixel. Only the button passes a scene over, a touch anywhere else does nothing.
+        internal void Tap(Vector2 pixel)
+        {
+            if (!Skippable) return;
+            Vector2 at = skip.InverseTransformPoint(pixel);
+            var box = skip.rect;
+            if (at.x < box.xMin - 16 || at.x > box.xMax + 20 || at.y < box.yMin - 16 || at.y > box.yMax + 11) return;
+            Sounds.Play(Noise.Release, 0.4f);
+            Finish();
         }
 
         void LateUpdate()
@@ -531,12 +546,34 @@ namespace ProtectTheKing
             if (serif == null) serif = plain;
             words = Label(new Vector2(0.5f, 0), new Vector2(0, Bars + 12), new Vector2(980, 60), 25, Bone, serif);
             words.alignment = TextAnchor.LowerCenter;
-            hint = Label(new Vector2(1, 0), new Vector2(-24, 24), new Vector2(200, 24), 15, new Color(0.6f, 0.6f, 0.6f), plain);
-            hint.alignment = TextAnchor.MiddleRight;
+            var rim = new GameObject("Skip").AddComponent<Image>();
+            rim.color = Gold;
+            rim.raycastTarget = false;
+            skip = rim.rectTransform;
+            skip.SetParent(layer.transform, false);
+            skip.anchorMin = skip.anchorMax = skip.pivot = Vector2.one;
+            skip.sizeDelta = new Vector2(Controls.Touch ? 140 : 190, 52);
+            var inner = new GameObject("Inner").AddComponent<Image>();
+            inner.color = new Color(0.07f, 0.075f, 0.09f);
+            inner.raycastTarget = false;
+            Fill(inner.rectTransform, 2);
+            var says = Label(Vector2.zero, Vector2.zero, Vector2.zero, 22, Bone, plain);
+            says.text = Controls.Touch ? "Skip  \u00BB" : "Skip  (Space)";
+            Fill(says.rectTransform, 0);
+            skip.gameObject.SetActive(false);
             title = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 150), new Vector2(1100, 70), 44, Gold, serif);
             titleFade = title.gameObject.AddComponent<CanvasGroup>();
             titleFade.alpha = 0;
             canvas.enabled = false;
+
+            void Fill(RectTransform box, float line)
+            {
+                box.SetParent(skip, false);
+                box.anchorMin = Vector2.zero;
+                box.anchorMax = Vector2.one;
+                box.offsetMin = Vector2.one * line;
+                box.offsetMax = -Vector2.one * line;
+            }
 
             RectTransform Bar(float edge)
             {

@@ -114,7 +114,7 @@ namespace ProtectTheKing
 
             if (menuOpen) Spring();
             if (Input.GetKeyDown(KeyCode.Escape)) OpenMenu(!menuOpen); // the back button of the phone
-            Controls.Press(Act.Confirm, (Journey.Over || Story.Plays && !menuOpen) && AnyFinger());
+            Controls.Press(Act.Confirm, Journey.Over && AnyFinger());
             Assist();
             Show();
         }
@@ -131,6 +131,7 @@ namespace ProtectTheKing
                 f = new Finger { At = at, From = at, On = Find(at) };
                 if (Choices.Open) Choices.Tap(pixel);
                 else if (menuOpen) Pick(at);
+                else if (Story.Plays) Story.Instance.Tap(pixel);
                 else Press(ref f);
                 return;
             }

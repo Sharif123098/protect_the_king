@@ -61,20 +61,21 @@ namespace ProtectTheKing
             Saga.Fresh();
             Chronicle.Fresh();
             Campaign.Begin();
-            Curtain.Load(World, "The King's Evening", "The king is at home, the gates are shut, and for the moment all is quiet. Look around in the castle. Sooner or later somebody will need him.");
+            Summons.Straight = true;
+            Curtain.Load(World, Campaign.Now.Title, Campaign.Now.Reason);
         }
 
         /// For the test version: straight to a place on the forest road. The saved journey stays as it is, nothing of the visit is saved.
         public static readonly (string name, int at)[] Places =
         {
-            ("Valley of Fire", 215), ("Mushroom Wood", 350), ("Crystal Cave", 490), ("Blind Fog", 650), ("Black Wood", 793), ("Graveyard", 1048), ("Swamp", 1240),
+            ("Castle Blossoms", 85), ("Valley of Fire", 215), ("Mushroom Wood", 350), ("Crystal Cave", 490), ("Blind Fog", 650), ("Black Wood", 793), ("Graveyard", 1048), ("Swamp", 1240),
             ("Valley of Giants", 1592), ("Blossom Valley", 1915), ("Dragons", 2264), ("World's Edge", 2680), ("Frozen Pass", 3288), ("Sunken Kingdom", 3800), ("Cathedral", 5272)
         };
         static bool visiting;
         static int visited;
         public static void Visit(int which)
         {
-            visiting = true; visited = which;
+            visiting = true; visited = which; Summons.Straight = false;
             Leg = Leg.Out;
             Purse.SetLost(0);
             Renown.Clear();
@@ -101,7 +102,9 @@ namespace ProtectTheKing
             Score.Set(s.score);
             Saga.Restore(s.saga);
             Chronicle.Read(s.castle);
-            if (Campaign.AtCastle) Curtain.Load(World, "The King's Evening", "The fires burn, the gates are shut, and the king walks up and down as he always does when nobody needs him.");
+            Summons.Straight = Campaign.AtCastle && Campaign.Done == 0;
+            if (Summons.Straight) Curtain.Load(World, Campaign.Now.Title, Campaign.Now.Reason);
+            else if (Campaign.AtCastle) Curtain.Load(World, "The King's Evening", "The fires burn, the gates are shut, and the king walks up and down as he always does when nobody needs him.");
             else Curtain.Load(World, Homeward ? "The Way Home" : Campaign.Now.Title, Homeward ? Campaign.Now.Turning : Campaign.Now.Reason);
         }
 

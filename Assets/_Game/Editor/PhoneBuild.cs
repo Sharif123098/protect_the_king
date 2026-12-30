@@ -165,6 +165,9 @@ namespace ProtectTheKing.EditorTools
             var args = Environment.GetCommandLineArgs();
             string apk = args[Array.IndexOf(args, "-ptkApk") + 1];
             var phone = NamedBuildTarget.Android;
+            // The day and minute it was built: the menu of the test version shows it, and a phone takes it for newer than the last one.
+            PlayerSettings.bundleVersion = System.DateTime.Now.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            PlayerSettings.Android.bundleVersionCode = int.Parse(System.DateTime.Now.ToString("yyMMddHH"));
             PlayerSettings.productName = "Protect the King";
             if (PlayerSettings.companyName == "DefaultCompany") PlayerSettings.companyName = "Protect the King";
             PlayerSettings.SetApplicationIdentifier(phone, "com.protecttheking.game");

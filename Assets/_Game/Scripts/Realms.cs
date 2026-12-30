@@ -190,6 +190,7 @@ namespace ProtectTheKing
         {
             var all = new List<Realm>(first);
             void Again(RealmKind kind, string greeting, float x0, float z0, float x1, float z1) => all.Add(System.Array.Find(first, r => r.Kind == kind).Like(greeting, new Vector2(x0, z0), new Vector2(x1, z1)));
+            Again(RealmKind.Blossom, "The queen's cherry trees. Beyond them the kingdom ends.", 1460, 1582, 1413, 1526);
             Again(RealmKind.Mushrooms, "Here they grow again. They have followed you.", 800, 294, 796, 394);
             Again(RealmKind.Blackwood, "The dark has found you again.", 711, 981, 596, 1031);
             Again(RealmKind.Fire, "Smoke. The earth is open here too.", 295, 1008, 301, 919);

@@ -14,6 +14,10 @@ namespace ProtectTheKing
 
         public static Summons Instance { get; private set; }
 
+        /// A game that has just begun, or that was left before its first errand: no messenger, the king takes leave at once.
+        internal static bool Straight;
+        bool straight; // taken over by the world that is loaded for it, not by the one that closes
+
         Step step;
         float next, since, toldAt, thinkAt;
         bool called, urged;
@@ -28,6 +32,8 @@ namespace ProtectTheKing
 
         void Start()
         {
+            straight = Straight && Campaign.AtCastle;
+            Straight = false;
             // At first he comes soon, so that everybody learns how it goes; later the evenings are of different length.
             next = Time.time + (Campaign.Done == 0 ? Random.Range(95f, 130f) : Random.Range(150f, 280f));
             var found = GameObject.FindWithTag("Player");
@@ -42,6 +48,15 @@ namespace ProtectTheKing
         void Update()
         {
             if (!Campaign.AtCastle || player == null || Time.timeScale == 0) return;
+            if (straight)
+            {
+                if (Time.timeSinceLevelLoad < 0.3f) return; // everybody finds his place first, still behind the curtain
+                straight = false;
+                next = float.MaxValue;
+                Journey.Instance.Prepare();
+                CastleLife.Instance.Hurry();
+                return;
+            }
             if (step == Step.Asks) return;
             float now = Time.time;
             if (step == Step.Waits) AskKing(now);

@@ -22,8 +22,8 @@ public class PlayerMovement : MonoBehaviour
 
     CharacterController body;
     Vector3 going, eyeHome;
-    float up, look, landedAt = -1, dip, dipSpeed, breath = 1, matched = 1, swing;
-    bool grounded = true, winded;
+    float up, look, landedAt = -1, dip, dipSpeed, matched = 1, swing;
+    bool grounded = true;
 
     void Start()
     {
@@ -50,11 +50,7 @@ public class PlayerMovement : MonoBehaviour
         var wish = Controls.Move + TestPush;
         if (wish.sqrMagnitude > 1) wish.Normalize();
         Crouch(Controls.Held(Act.Sneak), dt);
-        Running = (Controls.Held(Act.Run) || TestRun) && wish.y > 0.3f && !Crouching && !winded;
-        // Long running takes his breath; he gets it back while he walks.
-        breath = Mathf.Clamp01(breath + (Running ? -dt / 14 : dt / 7));
-        if (breath <= 0 && !winded) { winded = true; Sounds.Play(Noise.Breath, 0.8f); }
-        if (breath > 0.35f) winded = false;
+        Running = (Controls.Held(Act.Run) || TestRun) && wish.y > 0.3f && !Crouching; // as long as he likes: he never tires
 
         Vector3 way = transform.right * wish.x + transform.forward * wish.y;
         Vector3 wanted = way * (Speed(way, dt) * (wish.y < -0.1f ? 0.72f : Mathf.Abs(wish.x) > 0.8f ? 0.86f : 1));
