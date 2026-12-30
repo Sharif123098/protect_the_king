@@ -57,7 +57,7 @@ public class NightLights : MonoBehaviour
     /// How much of a light at a place is left, from 0.04 to 1.
     public static float Left(Vector3 place)
     {
-        float left = 1, now = Time.time;
+        float left = Realms.Torches, now = Time.time;
         foreach (var g in gusts)
         {
             if (now > g.end || now < g.start) continue;
@@ -123,6 +123,13 @@ public class NightLights : MonoBehaviour
             strength[i] = lights[i].intensity * (Application.isPlaying ? boost : 1);
             reach[i] = lights[i].range;
             places[i] = lights[i].transform.position;
+            if (Application.isPlaying && Realms.At(places[i], out float away) is Realm realm)
+            {
+                // In a realm the lamps burn in its colour, weaker, or not at all.
+                float grip = Realms.Grip(away);
+                strength[i] *= Mathf.Lerp(1, realm.Lamps, grip);
+                lights[i].color = Color.Lerp(lights[i].color, realm.LampColour, realm.LampShare * grip);
+            }
             colours[i] = Halo(lights[i].color);
         }
         nextLook = 0;
@@ -192,7 +199,7 @@ public class NightLights : MonoBehaviour
         {
             if (lights[i] == null || !lights[i].gameObject.activeInHierarchy) continue; // some are lit only later
             float away = (places[i] - eye).sqrMagnitude;
-            bool wanted = away < on * on;
+            bool wanted = away < on * on && strength[i] > 0.05f;
             if (lights[i].enabled != wanted)
             {
                 if (wanted) lights[i].intensity = 0;
@@ -210,7 +217,7 @@ public class NightLights : MonoBehaviour
         for (int i = 0; i < places.Length; i++)
         {
             float away = (places[i] - eye).sqrMagnitude;
-            if (away > widest || found > most && away >= nearest[most]) continue;
+            if (strength[i] <= 0.05f || away > widest || found > most && away >= nearest[most]) continue;
             int at = found <= most ? found++ : most;
             for (; at > 0 && nearest[at - 1] > away; at--) nearest[at] = nearest[at - 1];
             nearest[at] = away;

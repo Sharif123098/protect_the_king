@@ -243,6 +243,8 @@ namespace ProtectTheKing.EditorTools
                     if (button == null) Note("no button " + words + " among " + string.Join(" | ", UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Exclude).Select(b => b.GetComponentInChildren<UnityEngine.UI.Text>()?.text)));
                     else button.onClick.Invoke();
                     break;
+                case "realm": Note(Realms.Tell() + " | " + RealmPainter.Tell()); break; // where they lie on this road, and what is drawn
+                case "realmevent": Note("event: " + RealmEvents.Test()); break;
                 case "calm": Saga.Finale = true; break; // no last fight
                 case "beside": // the commander stands beside the king
                     var me = GameObject.FindWithTag("Player").transform; var legs2 = me.GetComponent<CharacterController>();
@@ -443,7 +445,7 @@ namespace ProtectTheKing.EditorTools
             var mist = UnityEngine.Object.FindFirstObjectByType<MistField>();
             if (mist != null) mist.DrawFor(main, Time.time); // what was drawn for the frame before is gone
             if (Adventures.Instance != null) Adventures.Instance.Draw();
-            Wonders.DrawAgain();
+            Wonders.DrawAgain(); RealmPainter.DrawAgain();
             main.Render();
             main.targetTexture = before;
             Graphics.Blit(wide, target);

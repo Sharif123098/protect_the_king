@@ -104,7 +104,7 @@ namespace ProtectTheKing
             }
             Blow(now);
             float flash = Lightning(now);
-            if (changed || flash > 0 || lit || CastleGlow.Changed) Paint(look, flash);
+            if (changed || flash > 0 || lit || CastleGlow.Changed || Realms.Changed) Paint(look, flash);
             lit = flash > 0;
         }
 
@@ -195,8 +195,22 @@ namespace ProtectTheKing
             Disc = Mathf.Lerp(a.Disc, b.Disc, t), Breeze = Mathf.Lerp(a.Breeze, b.Breeze, t), Gusts = Mathf.Lerp(a.Gusts, b.Gusts, t), Storm = Mathf.Lerp(a.Storm, b.Storm, t)
         };
 
+        /// A realm has a light of its own, whatever the night is like. Under a roof nobody sees the lightning.
+        static Look Within(Look l, ref float flash)
+        {
+            var realm = Realms.Here;
+            float share = Realms.Share;
+            if (realm == null || share <= 0) return l;
+            if (realm.Roofed) flash *= 1 - share;
+            var own = l;
+            own.Fog = realm.Fog / Dim; own.Sky = realm.Sky / Dim; own.Side = realm.Side / Dim; own.Ground = realm.Ground / Dim; own.Moon = realm.Moon;
+            own.Light = realm.Light / Dim; own.Stars = realm.Stars; own.Disc = realm.Disc; own.Lamps = 1;
+            return Mix(l, own, share);
+        }
+
         void Paint(Look l, float flash)
         {
+            l = Within(l, ref flash);
             // The clouds light up where the bolt is.
             Shader.SetGlobalVector(Bolt, new Vector4(boltWay.x, boltWay.y, boltWay.z, flash));
             var bolt = new Color(0.62f, 0.72f, 1);

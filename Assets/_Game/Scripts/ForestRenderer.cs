@@ -127,10 +127,15 @@ public class ForestRenderer : MonoBehaviour
         var trees = data.treeInstances;
         builtCount = trees.Length;
         var sorted = new Dictionary<Vector2Int, Dictionary<int, List<Matrix4x4>>>();
+        // In some realms other things stand where the trees are, on the same trunks.
+        bool playing = Application.isPlaying;
+        var trunk = System.Array.ConvertAll(models, m => m.name.Contains("Snag") || m.name.Contains("Tree_") && !m.name.Contains("Root"));
+        if (playing) ProtectTheKing.RealmPainter.Begin();
         foreach (var tree in trees)
         {
             if (tree.prototypeIndex >= models.Length) continue;
             var position = Vector3.Scale(tree.position, data.size) + terrain.transform.position;
+            if (playing && ProtectTheKing.RealmPainter.Takes(position, trunk[tree.prototypeIndex], tree.widthScale, tree.heightScale, tree.rotation)) continue;
             var key = new Vector2Int(Mathf.FloorToInt(position.x / CellSize), Mathf.FloorToInt(position.z / CellSize));
             if (!sorted.TryGetValue(key, out var lists)) sorted[key] = lists = new Dictionary<int, List<Matrix4x4>>();
             int sort = SortOf(tree.prototypeIndex, tree.color);

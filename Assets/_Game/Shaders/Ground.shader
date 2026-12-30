@@ -85,6 +85,8 @@ Shader "ProtectTheKing/Ground"
             static const half3 LitterDark[6] = { half3(0.085, 0.042, 0.018), half3(0.075, 0.04, 0.02), half3(0.09, 0.088, 0.085), half3(0.028, 0.045, 0.014), half3(0.03, 0.022, 0.015), half3(0.075, 0.075, 0.08) };
             static const half3 LitterBright[6] = { half3(0.42, 0.2, 0.06), half3(0.27, 0.15, 0.07), half3(0.36, 0.34, 0.31), half3(0.13, 0.19, 0.055), half3(0.2, 0.145, 0.095), half3(0.3, 0.29, 0.28) };
 
+            float4 _PtkRealmSoil; // the colour of the ground in a realm, and how much of it, see Realms.cs
+
             half4 Lying(float2 at, float2 dx, float2 dy, float slice) { return SAMPLE_TEXTURE2D_ARRAY_GRAD(_GroundLitter, sampler_GroundLitter, at, slice, dx, dy); }
 
             half4 PtkGround(InputData inputData, half3 albedo, half metallic, half3 specular, half smoothness, half occlusion, half3 emission, half alpha)
@@ -145,7 +147,7 @@ Shader "ProtectTheKing/Ground"
                     deep *= smoothstep(0.34, 0.45, even) * (1 - smoothstep(0.56, 0.7, even));
                 }
                 half puddle = saturate((wet * 0.9 + far.b * 0.8 + deep * 0.75 - 1.12 + road * 0.22 - paved * 0.3) * 5.0) * flat * saturate(road * 1.4 + wet - 0.35);
-                albedo *= 1 - 0.45 * saturate(deep);
+                albedo *= (1 - 0.45 * saturate(deep)) * lerp(half3(1, 1, 1), _PtkRealmSoil.rgb, _PtkRealmSoil.a);
                 half slope = -side * 16.0 * deep * sign(way.x + wander) * (1 - puddle);
                 float3 normal = inputData.normalWS + float3(lean.x, 0, lean.y) * (0.95 * much * (1 - puddle)) - out3 * clamp(slope, -0.9, 0.9);
                 normal = normalize(lerp(normal, float3(0, 1, 0), puddle * 0.92));

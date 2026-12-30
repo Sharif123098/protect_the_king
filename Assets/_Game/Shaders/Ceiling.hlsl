@@ -7,6 +7,7 @@ TEXTURE2D(_PtkHaze); SAMPLER(sampler_PtkHaze);
 float4 _PtkDrift;                       // xy = metres the wind has carried it, z = height of the fog in metres
 float4 _PtkGlow, _PtkGlowX, _PtkGlowZ;  // light of the lamps around: from all sides, more from the right (x), more from the north (z)
 float4 _PtkMoon;                        // colour, w = size of the disc (0 = behind clouds)
+float _PtkBlind;                        // 1 in fog so thick that the sky is no brighter than the wood
 float4 _PtkBolt;                        // direction and strength of a lightning flash
 
 float PtkDensity() { return unity_FogParams.x * 0.8326; }
@@ -25,7 +26,7 @@ float PtkClouds(float3 d)
 // The colour of the closed fog towards a direction. At the horizon it is exactly the fog of the world.
 float3 PtkCeiling(float3 d, float clouds)
 {
-    float up = smoothstep(0.02, 0.42, d.y), dense = PtkDensity();
+    float up = smoothstep(0.02, 0.42, d.y) * (1.0 - 0.9 * _PtkBlind), dense = PtkDensity();
     float3 colour = unity_FogColor.rgb * (1.0 + up * (clouds * 2.7 - 0.6));
     // Lamps light it faintly from below, on the side where they stand.
     float3 lamps = max(0.0, _PtkGlow.rgb + _PtkGlowX.rgb * d.x + _PtkGlowZ.rgb * d.z);

@@ -28,7 +28,7 @@ namespace ProtectTheKing.EditorTools
                 if (i > 0) eye.transform.rotation = Quaternion.Euler(i % 2 == 0 ? 12 : 38, way.eulerAngles.y + i * 45, 0); // the first look is the player's own
                 Object.FindFirstObjectByType<MistField>()?.DrawFor(eye, Time.time);
                 if (Adventures.Instance != null) Adventures.Instance.Draw();
-                Wonders.DrawAgain();
+                Wonders.DrawAgain(); RealmPainter.DrawAgain();
                 eye.Render();
                 RenderTexture.active = target;
                 read.ReadPixels(new Rect(0, 0, W, H), 0, 0);

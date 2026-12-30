@@ -20,6 +20,8 @@ Shader "ProtectTheKing/Veil"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../Ceiling.hlsl"
 
+            float _PtkRoof; // 1 under the roof of a cave: no treetops there
+
             struct Varyings { float4 position : SV_POSITION; };
 
             Varyings Vert(float4 vertex : POSITION)
@@ -44,7 +46,7 @@ Shader "ProtectTheKing/Veil"
                 float far = length(way);
                 float3 d = way / far;
                 // Only the part of the way that lies in the high fog counts.
-                float clouds = PtkClouds(d), thick = PtkDensity() * 3.1 * far * (1.0 - 4.5 / way.y) * (0.45 + 1.1 * clouds);
+                float clouds = PtkClouds(d), thick = (1.0 - _PtkRoof) * PtkDensity() * 3.1 * far * (1.0 - 4.5 / way.y) * (0.45 + 1.1 * clouds);
                 return half4(PtkCeiling(d, clouds), 1.0 - exp(-thick * thick));
             }
             ENDHLSL

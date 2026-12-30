@@ -66,6 +66,9 @@ namespace ProtectTheKing
             }
         }
 
+        /// The points of all roads together, the Forest road first.
+        internal Vector3[] Everything => all;
+
         /// The number on the road of tonight of one of the points of all roads, or -1 if it does not lead there. For what the builders have baked beside the roads.
         public int NumberOf(int point) => Count > 0 && point >= 0 && point < places.Length ? places[point] : -1;
 

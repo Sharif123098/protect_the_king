@@ -201,8 +201,8 @@ public class FogWeather : MonoBehaviour
             float t = (now - surgeStart) / surgeLength;
             target *= 1 + surge * Mathf.SmoothStep(0, 1, t * 3) * Mathf.SmoothStep(0, 1, (1 - t) * 3);
         }
-        target = Mathf.Clamp(target, Clearest, Thickest);
-        current = current == 0 ? target : Mathf.Clamp(Mathf.SmoothDamp(current, target, ref change, 3), Clearest, Thickest);
+        target = InRealm(Mathf.Clamp(target, Clearest, Thickest), view.transform.position);
+        current = current == 0 ? target : Mathf.Max(Clearest, Mathf.SmoothDamp(current, target, ref change, 3));
 
         float fog = density * current;
         if (Lookout > 0) fog = Mathf.Lerp(fog, density * Mathf.Lerp(0.36f, 0.25f, Lookout - 1) * (0.75f + 0.25f * Mathf.Min(current, 2)), Lookout);
@@ -211,6 +211,13 @@ public class FogWeather : MonoBehaviour
         VisibleDistance = DistanceAt(fog);
         view.farClipPlane = VisibleDistance + GlowMargin;
         Overhead(view.transform.position, now, Time.deltaTime);
+    }
+
+    /// A realm has its own thickness of fog, which breathes only a little. Nowhere else does it get as thick as in the blind fog.
+    static float InRealm(float usual, Vector3 eye)
+    {
+        var realm = ProtectTheKing.Realms.Here;
+        return realm == null ? usual : Mathf.Lerp(usual, realm.Thick * Mathf.Lerp(0.93f, 1.12f, Bank(eye.x, eye.z)) * ProtectTheKing.Boons.Lifted, ProtectTheKing.Realms.Share);
     }
 
     /// Thick fog catches a little more moonlight.
