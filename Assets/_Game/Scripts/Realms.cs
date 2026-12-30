@@ -306,7 +306,7 @@ namespace ProtectTheKing
             first = false;
             if (Share <= 0 && before > 0) Here = null;
             Changed = Share != before;
-            if (Changed) Mow(Here != null && Here.Barren ? 1 - Share : 1);
+            if (Changed || cut) Mow(Here != null && Here.Barren ? 1 - Share : 1);
             if (Changed || Here != null)
             {
                 Shader.SetGlobalVector(Soils, Here == null ? Vector4.zero : new Vector4(Here.Soil.r, Here.Soil.g, Here.Soil.b, Here.Soil.a * Share));
@@ -320,15 +320,15 @@ namespace ProtectTheKing
 
         // The grass of the terrain draws back as one comes into a barren realm, and that is less to draw there.
         Terrain mown;
-        float usual;
+        float usual, kept;
         void Mow(float left)
         {
             if (mown == null) { mown = Terrain.activeTerrain; if (mown == null) return; usual = mown.detailObjectDistance; }
             if (left >= 1) { if (cut) mown.detailObjectDistance = usual; cut = false; return; }
-            if (!cut) usual = mown.detailObjectDistance; // it may have been set anew since
+            if (!cut || mown.detailObjectDistance != kept) usual = mown.detailObjectDistance; // the phone may have set it anew
             cut = true;
-            float far = Mathf.Round(usual * left / 3) * 3;
-            if (mown.detailObjectDistance != far) mown.detailObjectDistance = far;
+            kept = Mathf.Round(usual * left / 3) * 3;
+            if (mown.detailObjectDistance != kept) { mown.detailObjectDistance = kept; kept = mown.detailObjectDistance; }
         }
         bool cut;
 

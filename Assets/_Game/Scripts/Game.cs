@@ -24,7 +24,7 @@ namespace ProtectTheKing
         const int Map = 2; // the roads have become longer: points of an older game are converted
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Fresh() => Leg = Leg.Out;
+        static void Fresh() { Leg = Leg.Out; visiting = false; }
 
         // ---- For the menu
 
@@ -51,6 +51,7 @@ namespace ProtectTheKing
         /// A new reign: an evening in the castle, where sooner or later somebody brings the first errand.
         public static void Begin()
         {
+            visiting = false;
             Forget();
             Leg = Leg.Out;
             Journey.StartAt(0);
@@ -63,9 +64,33 @@ namespace ProtectTheKing
             Curtain.Load(World, "The King's Evening", "The king is at home, the gates are shut, and for the moment all is quiet. Look around in the castle. Sooner or later somebody will need him.");
         }
 
+        /// For the test version: straight to a place on the forest road. The saved journey stays as it is, nothing of the visit is saved.
+        public static readonly (string name, int at)[] Places =
+        {
+            ("Valley of Fire", 215), ("Mushroom Wood", 350), ("Crystal Cave", 490), ("Blind Fog", 650), ("Black Wood", 793), ("Graveyard", 1048), ("Swamp", 1240),
+            ("Valley of Giants", 1592), ("Blossom Valley", 1915), ("Dragons", 2264), ("World's Edge", 2680), ("Frozen Pass", 3288), ("Sunken Kingdom", 3800), ("Cathedral", 5272)
+        };
+        static bool visiting;
+        static int visited;
+        public static void Visit(int which)
+        {
+            visiting = true; visited = which;
+            Leg = Leg.Out;
+            Purse.SetLost(0);
+            Renown.Clear();
+            Score.Clear();
+            Saga.Fresh();
+            Chronicle.Fresh();
+            Campaign.Begin();
+            Campaign.Settle(Phase.Road);
+            Journey.StartAt(Places[which].at, 0);
+            Curtain.Load(World, Places[which].name, "A visit, to have a look. Your own journey waits where you left it.");
+        }
+
         /// Goes on from the last resting place.
         public static void Continue()
         {
+            visiting = false;
             var s = Read();
             if (s == null) { Begin(); return; }
             Leg = (Leg)s.leg;
@@ -105,11 +130,12 @@ namespace ProtectTheKing
 
         internal static void Save(int at, int skip, bool home = false)
         {
+            if (visiting) return;
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, map = Map, left = Purse.LostMen, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home), castle = Chronicle.Write() }));
             PlayerPrefs.Save();
         }
 
-        internal static void Forget() { PlayerPrefs.DeleteKey(SaveKey); PlayerPrefs.Save(); }
+        internal static void Forget() { if (visiting) return; PlayerPrefs.DeleteKey(SaveKey); PlayerPrefs.Save(); }
 
         static Saved Read()
         {

@@ -17,7 +17,7 @@ namespace ProtectTheKing
         public static bool Sound { get; private set; } = true;
 
         /// The menu shows errors; to be switched off for the shop.
-        const bool TestVersion = true;
+        internal const bool TestVersion = true;
         const float Beat = 2; // seconds over which the pictures are counted
         const int Least = 480; // rows of dots
         int rows, most, strength;
