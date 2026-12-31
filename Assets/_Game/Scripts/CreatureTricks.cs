@@ -299,7 +299,7 @@ namespace ProtectTheKing
         {
             stage = Stage.None;
             if (hard) { Sounds.Play(Noise.ManFalls, Position, 1.2f); Bursts.At(Position + Vector3.up * 0.1f, Vector3.up, Bursts.Matter.Bark, 0.8f); }
-            if (State == CreatureState.Dead) return;
+            if (State == CreatureState.Dead) { if (falls) { falls = false; Collapse(fallSpeed); } return; }
             walker.Lie(false);
             busyUntil = 0;
             Begin(Act.Prowl, Random.Range(1.5f, 3));

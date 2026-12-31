@@ -443,6 +443,8 @@ namespace ProtectTheKing
         bool crippled, trips;
 
         protected override float Span => 0.56f;
+        protected override float RiseTime => Half ? 1.3f : 2.1f;
+        protected override bool Creeps => Half;
         protected override void Stance(ref Pose p, float k)
         {
             if (Half) return;
@@ -604,7 +606,7 @@ namespace ProtectTheKing
                 case CreatureMove.Hit: Hit(ref p, t); break;
                 case CreatureMove.Down: float over = t / Length(move); if (over < 0.34f) Fall(ref p, Mathf.Clamp01(over / 0.3f)); else if (over < 0.44f) Fall(ref p, 1); else if (Half) Fall(ref p, 1 - Ease(0.44f, 0.95f, over)); else Rise(ref p, (over - 0.44f) / 0.56f); break;
                 case CreatureMove.Die: if (trips) Trip(ref p, t / Length(CreatureMove.Die)); else Fall(ref p, t / Length(CreatureMove.Die)); break;
-                default: if (Half) Snatch(ref p, t, 1); else Blow(ref p, move, t); break;
+                default: if (Half && move != CreatureMove.Up) Snatch(ref p, t, 1); else Blow(ref p, move, t); break;
             }
         }
 

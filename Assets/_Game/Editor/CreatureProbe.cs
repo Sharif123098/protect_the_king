@@ -45,14 +45,14 @@ namespace ProtectTheKing.EditorTools
                 case "champion": // champion,kind,metres
                     var crowned = Ambushes.Instance.Champion((Kind)System.Enum.Parse(typeof(Kind), part[1]), Player.position + Walker.Flat(Player.forward).normalized * float.Parse(part[2], CultureInfo.InvariantCulture), "Old Test");
                     return crowned == null ? "nobody" : crowned.ChampionName + ", " + crowned.Kind + ", hp " + F(crowned.Threat.Health) + " at " + F(Vector3.Distance(crowned.Position, Player.position));
-                case "stage": // stage,kind,metres: one of them alone before him
+                case "stage": // stage,kind,metres[,degrees aside]: one of them alone before him
                     var actor = Creature.All.FirstOrDefault(c => c.Kind.ToString() == part[1] && c.Lives) ?? Object.FindObjectsByType<Creature>(FindObjectsInactive.Include).FirstOrDefault(c => c.Kind.ToString() == part[1] && c.Spare);
                     if (actor == null) return "nobody";
-                    Vector3 stand = Player.position + Walker.Flat(Player.forward).normalized * float.Parse(part[2], CultureInfo.InvariantCulture);
+                    Vector3 stand = Player.position + Quaternion.Euler(0, part.Length > 3 ? float.Parse(part[3], CultureInfo.InvariantCulture) : 0, 0) * Walker.Flat(Player.forward).normalized * float.Parse(part[2], CultureInfo.InvariantCulture);
                     Creature.OnGround(stand, 3, out stand);
                     actor.Lurk(stand, Player.position - stand, new Band { sprung = true }, Hiding.Fog);
                     actor.SetOut();
-                    Aim(actor, "chest");
+                    if (part.Length < 4) Aim(actor, "chest");
                     return "on stage: " + actor.Kind;
                 case "move": // move,name
                     var mover = Closest(false);

@@ -65,6 +65,9 @@ namespace ProtectTheKing
             enabled = !down;
         }
 
+        /// Stands still at once: something else moves him now.
+        public void Freeze() { Stop(); facing = Vector3.zero; if (Ready) agent.velocity = Vector3.zero; }
+
         /// A blow throws him back.
         public void Shove(Vector3 push) { if (Ready) agent.velocity += Flat(push); }
 

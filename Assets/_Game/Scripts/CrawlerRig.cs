@@ -271,6 +271,8 @@ namespace ProtectTheKing
         // ---------------------------------------------------------------- Movement
 
         protected override float Span => 0.78f;
+        protected override float RiseTime => 0.95f;
+        protected override bool Creeps => true;
         protected override void Stance(ref Pose p, float k) { Raise(ref p, k); p.hips.y += 0.2f * k; }
 
         public override float Impact(CreatureMove move)

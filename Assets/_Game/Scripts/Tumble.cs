@@ -19,7 +19,7 @@ namespace ProtectTheKing
         }
 
         const int Head = 0, Neck = 1, Hips = 2, Arm = 3, Leg = 5, Elbow = 7, Hand = 9, Knee = 11, Foot = 13, Points = 15, Most = 6;
-        const float Weight = 9.8f, Fastest = 9, Rub = 0.62f;
+        const float Weight = 9.8f, Fastest = 9, Rub = 0.5f;
         const int Earth = 1; // the layer of everything that does not move
 
         enum Kind : byte { Bone, NotNearer }
@@ -60,6 +60,8 @@ namespace ProtectTheKing
         // Three patches of ground: below chest, hips and feet.
         readonly Vector3[] ground = new Vector3[3], normal = new Vector3[3];
         int probe;
+        /// For the films: the ground is level, where its feet are.
+        internal static bool Level;
         float owed, calm;
 
         // How the bones lay when it began.
@@ -142,7 +144,7 @@ namespace ProtectTheKing
             for (int i = 0; i < Points; i++) { float d = (at[i] - place).sqrMagnitude; if (d < least) { least = d; near = i; } }
             for (int i = 0; i < Points; i++)
             {
-                float d = (at[i] - at[near]).magnitude / b.size, share = i == near ? 1 : 0.75f * Mathf.Exp(-d * d * 7) + 0.12f;
+                float d = (at[i] - at[near]).magnitude / b.size, share = i == near ? 1 : 0.75f * Mathf.Exp(-d * d * 7) + (near >= Knee ? 0.03f : 0.12f);
                 speed[i] += way * (quick * share);
             }
             Rests = false;
@@ -229,6 +231,7 @@ namespace ProtectTheKing
         /// Looks at one of the three patches of ground.
         void Probe()
         {
+            if (Level) return;
             probe = (probe + 1) % 3;
             Vector3 spot = probe == 0 ? at[Neck] : probe == 1 ? at[Hips] : (at[Foot] + at[Foot + 1]) * 0.5f;
             int many = Physics.RaycastNonAlloc(origin + new Vector3(spot.x, Mathf.Max(spot.y, at[Hips].y) + 0.6f, spot.z), Vector3.down, rays, 6, Earth, QueryTriggerInteraction.Ignore);

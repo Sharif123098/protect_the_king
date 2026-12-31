@@ -22,13 +22,16 @@ namespace ProtectTheKing
         float Weigh(Blow blow)
         {
             hit = blow;
+            hitAt = Time.time;
             hitPlace = blow.place;
+            going = stage == Stage.Fall ? fallSpeed : walker != null ? walker.Velocity : Vector3.zero; // before the blow changes it
             bool blunt = !blow.mine && blow.weapon == Weapon.Sword;
             if (blunt && !Threat.Aimed) hitPlace += Vector3.up * Random.Range(-0.8f, 0.55f); // the guards strike where they can
             part = body.PartAt(ref hitPlace, blow.way, blow.weapon != Weapon.Sword, out _);
             caught = Threat.Hidden && State == CreatureState.Hidden && wary < 1;
             if (!blow.mine) return caught ? 1.6f : 1;
-            float more = part == BodyPart.Head ? Skull : part >= BodyPart.ArmL ? 0.85f : 1;
+            if (part == BodyPart.Head && Clean(blow) && !IsChampion) return (Threat.Health + 1) / Mathf.Max(0.1f, blow.damage);
+            float more = part == BodyPart.Head ? IsChampion ? 2.6f : Skull : part >= BodyPart.ArmL ? 0.85f : 1;
             if (caught) more *= Unguarded;
             else if (Exposed) more = part == heart ? 3 : 2;
             else if (Time.time < openUntil) more *= 1.6f; // he has made it open himself
@@ -45,6 +48,7 @@ namespace ProtectTheKing
             float hard = Hard, share = loss / Mathf.Max(1, full);
             bool counter = Time.time < openUntil || Exposed, point = hit.weapon == Weapon.Gun && hit.mine && Ambushes.Eye != null && (Ambushes.Eye.position - Position).sqrMagnitude < 30;
             body.Give(part, hitPlace, hit.way, hard * sways[(int)Kind], hit.weapon, share > 0.13f);
+            body.Push(hitPlace, hit.way, Kick * 0.6f);
             if (hit.mine || Random.value < 0.4f) Bursts.At(hitPlace, hit.way, Matter, hit.mine ? 0.6f + hard * 0.5f : 0.4f);
             Scar(hard);
             Shout(false);
@@ -62,7 +66,14 @@ namespace ProtectTheKing
             Feel.Shake(0.07f + 0.07f * hard);
             if (stage != Stage.None) return; // up there, or under the earth, other things happen to it
             if (walker != null && State != CreatureState.Hidden) walker.Shove(Walker.Flat(hit.way) * (hard * (Kind == Kind.Rootfiend ? 0.3f : Kind == Kind.Stalker ? 1 : 2.2f)));
-            if (IsChampion) return; // it stays on its feet
+            if (IsChampion)
+            {
+                // It stays on its feet, but its skull rings.
+                if (part == BodyPart.Head && State == CreatureState.Attacking && Time.time > reelAt) { reelAt = Time.time + 4; Flinch(1.5f); Rumble(0.15f); }
+                return;
+            }
+            bool leg = part >= BodyPart.LegL, runs = Walker.Flat(going).magnitude > (Kind == Kind.Zombie ? 1.1f : 1.8f);
+            if (leg && Kind != Kind.Rootfiend && Kind != Kind.Wraith && share > 0.1f) Lame();
             if (Kind == Kind.Zombie && State == CreatureState.Attacking && share > 0.2f) Break(hard);
             if (Time.time < downUntil || State != CreatureState.Attacking) return;
             if (point && Kind != Kind.Rootfiend)
@@ -72,6 +83,8 @@ namespace ProtectTheKing
                 Knock();
                 return;
             }
+            // The leg it was running on is gone, but all the rest of it still goes on.
+            if (leg && runs && Topples || body.Crippled && !body.Falls && leg && share > 0.2f) { Knock(); return; }
             // Off its feet: a ball from near by, the last stroke of a row, a leg that gives way.
             float chance = share < 0.14f ? 0 : (hard - 0.9f) * 0.6f + (part >= BodyPart.LegL ? 0.22f : 0) + (part == BodyPart.Head ? 0.12f : 0);
             if (Kind == Kind.Stalker || Kind == Kind.Rootfiend) chance = share > 0.24f ? 0.5f : share > 0.16f ? 0.12f : 0;
@@ -119,9 +132,19 @@ namespace ProtectTheKing
         {
             pain = landsAt = feignAt = 0;
             Letgo();
-            body.Play(CreatureMove.Down);
-            downUntil = busyUntil = Time.time + body.Length(CreatureMove.Down) * 0.94f;
-            if (walker != null) walker.Stop();
+            bool fresh = Time.time - hitAt < 0.1f, leg = part >= BodyPart.LegL;
+            if (body.Topple(going, fresh ? hitPlace : body.Spot(BodyPart.Belly), hit.way, fresh ? Kick : 0, false, fresh && leg ? part - BodyPart.LegL : -1, leg ? 0.35f : 0.15f))
+            {
+                standAt = Time.time + Random.Range(1.2f, 1.9f);
+                downUntil = busyUntil = Time.time + 1;
+                if (walker != null) walker.Freeze();
+            }
+            else
+            {
+                body.Play(CreatureMove.Down);
+                downUntil = busyUntil = Time.time + body.Length(CreatureMove.Down) * 0.94f;
+                if (walker != null) walker.Stop();
+            }
             wish = Vector3.zero;
             if (act != Act.Prowl && (Kind == Kind.Crawler || Kind == Kind.Stalker)) Begin(Act.Prowl, Random.Range(3f, 5f));
         }
@@ -136,15 +159,11 @@ namespace ProtectTheKing
         void Death(bool silent)
         {
             float hard = Hard * (hit.mine ? 1.15f : 1);
-            Vector3 going = walker != null ? walker.Velocity : Vector3.zero;
             body.Give(part, hitPlace, hit.way, hard * sways[(int)Kind], hit.weapon, false);
             Bursts.At(hitPlace, hit.way, Matter, 0.7f + hard * 0.7f);
             Scar(hard);
             Shout(true);
             if (hit.mine && home != null && Threat.Nearest(Position, 30, true) == null) Feel.Slow(0.55f); // the last one: one sees it fall
-            if (Kind != Kind.Rootfiend && Kind != Kind.Wraith) slide = Vector3.ClampMagnitude(going * 0.7f + Walker.Flat(hit.way) * (hard * (hit.weapon == Weapon.Gun ? 2.6f : 1.3f)), 6);
-            // Struck on one side it goes down spinning.
-            if (part == BodyPart.ArmL || part == BodyPart.ArmR || Random.value < 0.15f) spun = (part == BodyPart.ArmL ? -1 : part == BodyPart.ArmR ? 1 : Random.value < 0.5f ? -1 : 1) * Mathf.Sign(Vector3.Dot(hit.way, -transform.forward) + 0.2f) * Random.Range(220f, 420f) * Mathf.Min(hard, 1.5f);
             if (Kind == Kind.Zombie && hit.mine && Random.value < (hit.weapon == Weapon.Gun ? 0.6f : hit.weapon == Weapon.Sword && hit.damage > 45 ? 0.5f : 0.08f) && body.Lose(part, out var off))
             {
                 maimed = true;

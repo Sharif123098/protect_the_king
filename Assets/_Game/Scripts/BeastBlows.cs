@@ -24,7 +24,34 @@ namespace ProtectTheKing
             }
         }
 
-        protected static float NewLength(CreatureMove move)
+        /// Seconds until it stands again.
+        protected abstract float RiseTime { get; }
+        /// It never stands upright: rolls over, and is up.
+        protected virtual bool Creeps => false;
+
+        /// From the ground: over onto its belly, onto its hands, onto its feet. It begins as it lies, see CreatureBody.Mix.
+        void GetUp(ref Pose p, float t)
+        {
+            t /= RiseTime;
+            Pose usual = p;
+            float leg = (m.thigh + m.shin) * 0.93f;
+            p.hips = V(0, 0.15f, 0);
+            p.hipTurn = V(86, 0, 0); p.chestTurn = V(83, 0, 0);
+            p.chestSpin = 180 * supine * (1 - Ease(0, 0.34f, t)); p.hipSpin = 180 * supine * (1 - Ease(0.06f, 0.42f, t));
+            p.gaze = 0; p.loose = 0; p.head = V(-12 * Ease(0.3f, 0.5f, t), 0, 0); p.jaw = 14;
+            p.armL = new Limb(-0.27f, -0.06f, 0.2f, -1, 0.3f, -0.5f, 20, 10); p.armR = new Limb(0.27f, -0.06f, 0.2f, 1, 0.3f, -0.5f, 20, 10);
+            p.legL = new Limb(-0.11f, -0.04f, -leg, -0.3f, -1, 0, 40, 0); p.legR = new Limb(0.11f, -0.04f, -leg, 0.3f, -1, 0, 40, 0);
+            if (Creeps) { p.To(usual, Ease(0.36f, 0.9f, t)); return; }
+            var props = p; // on its hands, one knee drawn up
+            props.hips = V(0, m.hips * 0.52f, -0.16f); props.hipTurn = V(58, 0, 0); props.chestTurn = V(50, 6 * side, 0);
+            props.head = V(-18, 0, 0); props.gaze = 0.5f;
+            props.armL = new Limb(-0.2f, -(m.upper + m.fore) * 0.93f, 0.2f, -1, 0.1f, -0.6f, -50, 10); props.armR = new Limb(0.2f, -(m.upper + m.fore) * 0.93f, 0.2f, 1, 0.1f, -0.6f, -50, 10);
+            props.legL = usual.legL; props.legR = usual.legR;
+            p.To(props, Ease(0.33f, 0.62f, t));
+            p.To(usual, Ease(0.6f, 1, t));
+        }
+
+        protected float NewLength(CreatureMove move)
         {
             switch (move)
             {
@@ -34,6 +61,7 @@ namespace ProtectTheKing
                 case CreatureMove.Hurl: return 1.8f;
                 case CreatureMove.Great: return 2.7f;
                 case CreatureMove.Doom: return 3.1f;
+                case CreatureMove.Up: return RiseTime;
                 default: return 1.7f; // Daze
             }
         }
@@ -42,6 +70,7 @@ namespace ProtectTheKing
         {
             switch (move)
             {
+                case CreatureMove.Up: GetUp(ref p, t); break;
                 case CreatureMove.Low: Reap(ref p, t); break;
                 case CreatureMove.Long: Lunge(ref p, t); break;
                 case CreatureMove.Hold: Clutch(ref p, t); break;

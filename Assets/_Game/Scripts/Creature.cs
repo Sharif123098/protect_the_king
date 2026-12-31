@@ -124,6 +124,8 @@ namespace ProtectTheKing
             raids = false;
             Forget();
             wary = downUntil = 0;
+            falls = false;
+            lamed = 0;
             slide = Vector3.zero;
             way = Walker.Flat(way);
             transform.SetPositionAndRotation(place, way.sqrMagnitude > 0.01f ? Quaternion.LookRotation(way) : transform.rotation);
@@ -218,7 +220,9 @@ namespace ProtectTheKing
         {
             pain = landsAt = feignAt = 0;
             Letgo();
-            body.Play(CreatureMove.Hit);
+            // No move of its own for that: what it was doing breaks off, and the blow itself throws it once more.
+            body.Break();
+            body.Give(this.part, hitPlace, hit.way, Hard * sways[(int)Kind] * 0.8f, hit.weapon, false);
             busyUntil = Time.time + body.Length(CreatureMove.Hit) * part;
         }
 
@@ -231,11 +235,11 @@ namespace ProtectTheKing
             Threat.Hidden = false;
             Cease();
             Death(silent);
-            riseAt = !maimed && fought && Rises() ? Time.time + body.Length(CreatureMove.Die) + Random.Range(1.5f, 5f) : 0;
+            riseAt = !maimed && this.part != BodyPart.Head && fought && Rises() ? Time.time + body.Length(CreatureMove.Die) + Random.Range(1.5f, 5f) : 0;
             if (band != null && riseAt == 0) { band.lost++; band.sprung |= !silent; }
             landsAt = feignAt = 0;
             body.LookAhead();
-            body.Play(CreatureMove.Die);
+            if (stage == Stage.Fall && Topples) { falls = true; body.SetEyes(false); } else Collapse(going);
             Cry(deaths, silent ? 0.5f : 1);
             if (walker != null) walker.Lie(true);
             Mourn(this);
@@ -246,7 +250,8 @@ namespace ProtectTheKing
         void Update()
         {
             float now = Time.time;
-            if (State == CreatureState.Dead) { if (stage != Stage.None) Stunt(now, Time.deltaTime); else if (slide != Vector3.zero || spun != 0) Slide(Time.deltaTime); Perish(now); return; }
+            if (State == CreatureState.Dead) { if (stage != Stage.None) Stunt(now, Time.deltaTime); else if (body.Falls) Follow(); else if (slide != Vector3.zero || spun != 0) Slide(Time.deltaTime); Perish(now); return; }
+            if (body.Falls) { Tumbles(now); return; }
             if (landsAt > 0) Swinging(now);
             if (Holder == this) Holding(now);
             if (stage != Stage.None) Stunt(now, Time.deltaTime);
@@ -286,6 +291,7 @@ namespace ProtectTheKing
                 return;
             }
             if (Journey.Over) Flee();
+            if (State == CreatureState.Fleeing && now < downUntil) { if (walker != null) walker.Stop(); return; }
             if (State == CreatureState.Fleeing) { Run(king, away, now); return; }
             if (stage != Stage.None) { if (!Journey.Over) Perform(king, now); return; }
             if (gripsWheel && Cart.Gap(Position) > (Kind == Kind.Rootfiend ? 4 : 2.6f)) LetWheel();

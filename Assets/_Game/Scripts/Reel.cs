@@ -23,6 +23,8 @@ namespace ProtectTheKing
         public Give shift, hips, chest, head, armL, armR, knees; // metres; turns as axis times degrees; metres of the hands; x and y: left and right leg give way
         /// 1 fresh to 0 healed: the arm hangs, the leg limps.
         public float lameL, lameR, slackL, slackR;
+        /// A leg that has been struck hard never heals quite: the least of its limp.
+        public float hurtL, hurtR;
         /// Of the last blow: which way it went, how hard it was, where it struck, on which side (-1 left, 1 right), and with what.
         public Vector3 way = Vector3.back;
         public float force;
@@ -32,7 +34,7 @@ namespace ProtectTheKing
 
         public bool Busy { get; private set; }
 
-        public void Forget() { shift = hips = chest = head = armL = armR = knees = default; lameL = lameR = slackL = slackR = force = 0; way = Vector3.back; side = 0; Busy = false; }
+        public void Forget() { shift = hips = chest = head = armL = armR = knees = default; lameL = lameR = slackL = slackR = hurtL = hurtR = force = 0; way = Vector3.back; side = 0; Busy = false; }
 
         /// lever: from the middle of the body, about a metre above the ground, to the place that is struck. hard: 0.4 a scratch, 1 a good blow, 1.7 a gun from near by.
         public void Take(BodyPart where, Vector3 lever, Vector3 to, float hard, Weapon with, bool hurts)
@@ -90,7 +92,7 @@ namespace ProtectTheKing
         {
             if (!Busy) return;
             shift.Pull(Way, 10, dt); hips.Pull(Trunk, 8.5f, dt); chest.Pull(Trunk, 7.5f, dt); head.Pull(Neck, 9, dt); armL.Pull(Arm, 6, dt); armR.Pull(Arm, 6, dt); knees.Pull(Knee, 8, dt);
-            lameL = Mathf.Max(0, lameL - dt / 9); lameR = Mathf.Max(0, lameR - dt / 9); slackL = Mathf.Max(0, slackL - dt / 7); slackR = Mathf.Max(0, slackR - dt / 7);
+            lameL = Mathf.Max(hurtL, lameL - dt / 9); lameR = Mathf.Max(hurtR, lameR - dt / 9); slackL = Mathf.Max(0, slackL - dt / 7); slackR = Mathf.Max(0, slackR - dt / 7);
             Busy = lameL + lameR + slackL + slackR > 0 || chest.at.sqrMagnitude + chest.speed.sqrMagnitude * 0.01f + head.at.sqrMagnitude + head.speed.sqrMagnitude * 0.01f > 0.2f || armL.at.sqrMagnitude + armR.at.sqrMagnitude + knees.at.sqrMagnitude + shift.at.sqrMagnitude > 1e-4f;
             if (!Busy) { shift = hips = chest = head = armL = armR = knees = default; }
         }

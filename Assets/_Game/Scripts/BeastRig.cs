@@ -155,6 +155,9 @@ namespace ProtectTheKing
         protected static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
         protected static float Part(float from, float to, float t) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from, to, t));
 
+        /// The next step begins as if it had just been put here.
+        public override void Afresh() => last = Vector3.one * 1e6f;
+
         /// Which bones carry the skin of the trunk and the neck.
         protected (int, int, float) Trunk(Vector3 p)
         {

@@ -64,9 +64,10 @@ namespace ProtectTheKing
             Threat.Setup(Self.title, full * 0.45f, true, Self.girth);
             before = Threat.Health;
             pain = landsAt = 0;
-            body.Return();
+            if (body.Lies) transform.rotation = Quaternion.LookRotation(body.Upward);
+            float seconds = body.Return();
             body.Mood = CreatureMood.Hunt;
-            busyUntil = Time.time + body.Length(CreatureMove.Return) * 0.92f;
+            busyUntil = downUntil = Time.time + seconds * 0.92f;
             prey = null;
             Cry(calls);
             Begin(Act.Close, 0);

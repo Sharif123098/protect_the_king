@@ -292,6 +292,7 @@ namespace ProtectTheKing
         // ---------------------------------------------------------------- Movement
 
         protected override float Span => 0.86f;
+        protected override float RiseTime => 1.4f;
         protected override void Stance(ref Pose p, float k)
         {
             p.hips = Vector3.Lerp(p.hips, V(0, 0.9f, -0.08f), k); p.hipTurn = Vector3.Lerp(p.hipTurn, V(14, 0, 0), k); p.chestTurn = Vector3.Lerp(p.chestTurn, V(26, 0, 0), k);

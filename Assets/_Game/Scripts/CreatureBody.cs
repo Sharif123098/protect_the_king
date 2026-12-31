@@ -6,8 +6,8 @@ namespace ProtectTheKing
 {
     /// Crawler: a fast thing on all fours, comes in packs. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die. Zombie: the buried, slow and many.
     public enum Kind { Crawler, Stalker, Rootfiend, Wraith, Zombie }
-    /// Return: gets up again after it has died. Down: thrown off its feet, and up again. Low: a sweep at the legs. Long: a lunge from further off. Hold: a grip. Hurl: throws something. Great and Doom: only champions. Daze: off its balance, open to every blow.
-    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return, Down, Low, Long, Hold, Hurl, Great, Doom, Daze }
+    /// Return: gets up again after it has died. Down: thrown off its feet, and up again. Low: a sweep at the legs. Long: a lunge from further off. Hold: a grip. Hurl: throws something. Great and Doom: only champions. Daze: off its balance, open to every blow. Up: gets up from the way it lies, see CreatureFall.
+    public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return, Down, Low, Long, Hold, Hurl, Great, Doom, Daze, Up }
     /// What it does while it believes itself alone.
     public enum Manner { None, Stand, Sit, Sleep, Feed, Dig, Lean, Squat, Scratch, Weep }
     /// Lurk: slow and watchful. Hunt: goes for someone.
@@ -62,6 +62,10 @@ namespace ProtectTheKing
         public virtual bool Crippled { get => false; set { } }
         /// How small it makes itself, 0 to 1.
         public float duck;
+        /// It gets up from its back, and rolls over to this side, -1 or 1. 0: it lay on its belly.
+        public float supine;
+        /// What it remembers of its last step is worth nothing any more: it has been moved by others.
+        public virtual void Afresh() { }
         /// It wakes as somebody else: draws lots for all that is its own.
         public virtual void Fate(uint dice) { }
         /// Uses the ghost material instead of the solid one.
@@ -88,7 +92,7 @@ namespace ProtectTheKing
     }
 
     /// The visible body of a creature of the jungle. The brain only talks to this class; the rigs draw and move it.
-    public sealed class CreatureBody : MonoBehaviour
+    public sealed partial class CreatureBody : MonoBehaviour
     {
         const float FarAway = 55, HalfRate = 25, SlowHalfRate = 12, Rough = 13; // metres from the eye; the slow ones need fewer pictures
 
@@ -224,6 +228,7 @@ namespace ProtectTheKing
         /// A blow throws that part of it. hard: 0.4 a scratch, 1 a good blow, 1.7 a gun.
         public void Give(BodyPart part, Vector3 place, Vector3 way, float hard, Weapon weapon, bool hurts)
         {
+            if (Falls) return;
             Vector3 lever = transform.InverseTransformPoint(place) / frame.localScale.y - Vector3.up;
             Rig.reel.Take(part, lever, transform.InverseTransformDirection(way), hard, weapon, hurts && !dead);
             settled = false;
@@ -263,13 +268,15 @@ namespace ProtectTheKing
             now.move = move;
             moveTime = 0;
             settled = false;
-            if (move == CreatureMove.Die) { dead = true; SetEyes(false); var reel = Rig.reel; reel.lameL = reel.lameR = reel.slackL = reel.slackR = 0; }
+            if (move == CreatureMove.Die) { dead = true; SetEyes(false); var reel = Rig.reel; reel.lameL = reel.lameR = reel.slackL = reel.slackR = reel.hurtL = reel.hurtR = 0; }
             if (move != CreatureMove.Hit) wantsManner = Manner.None;
             if (move == CreatureMove.Emerge) Hide(false, Length(move));
         }
 
         /// Breaks off what it is doing.
         public void Break() { if (!dead) { moveTime = -1; flare = 0; } }
+        /// That leg (0 left, 1 right) limps from now on.
+        public void Lame(int leg) { var reel = Rig.reel; if (leg == 0) { reel.hurtL = 0.6f; reel.lameL = 1; } else { reel.hurtR = 0.6f; reel.lameR = 1; } }
 
         /// The eyes blaze up: a blow comes that nobody can hold up.
         public void Flare(float seconds) { flare = 1; flareUntil = Time.time + seconds; }
@@ -290,11 +297,13 @@ namespace ProtectTheKing
         int BoneIndex(BodyPart part) { for (int i = 0; i < bones.Length; i++) if (Rig.Target(i, out var one, out _) && one == part) return i; return 0; }
 
         /// It was dead, and gets up again.
-        public void Return()
+        public float Return()
         {
+            SetEyes(true);
+            if (fall == Fall.Lying) return GetUp();
             dead = false;
             Play(CreatureMove.Return);
-            SetEyes(true);
+            return Length(CreatureMove.Return);
         }
 
         // ---- A great one
@@ -329,6 +338,7 @@ namespace ProtectTheKing
         /// As new, for one that is used again.
         public void Restore()
         {
+            Unfall();
             dead = settled = started = false;
             now = default;
             moveTime = -1;
@@ -370,6 +380,7 @@ namespace ProtectTheKing
             if (((Time.frameCount + turn) & 7) == 0) Fog();
             if (eyes.Length > 0 && eyes[0].enabled && ((Time.frameCount + turn) & 3) == 0) Widen();
             if (great && skin.isVisible) { open = Mathf.MoveTowards(open, dead ? 0 : Heart, Time.deltaTime * 4); regalia.Beat(open, hearts[(int)kind], eye != null ? eye.transform : null); }
+            if (fall == Fall.Falling || fall == Fall.Lying) { Sink(Time.deltaTime); return; }
             if (settled) { if (((Time.frameCount + turn) & 7) == 0) Detail(Away()); return; }
             float dt = Time.deltaTime;
             if (moveTime >= 0 && (moveTime += dt * Haste()) > Length(now.move) && !dead) moveTime = -1;
@@ -390,7 +401,7 @@ namespace ProtectTheKing
             if (now.manner != wantsManner) { mannered -= dt / (now.manner == Manner.Sleep ? 1.1f : 0.7f); if (mannered <= 0) { mannered = 0; now.manner = wantsManner; } }
             else if (now.manner != Manner.None) mannered = Mathf.Min(1, mannered + dt / 1.2f);
             waited += dt;
-            float away = Away();
+            float away = fall == Fall.Losing ? 0 : Away();
             if (away > FarAway) { if (dead && moveTime > Length(CreatureMove.Die)) moveTime = Length(CreatureMove.Die); if (waited > 0.3f) started = false; return; }
             Detail(away);
             if (away > (kind == Kind.Zombie ? SlowHalfRate : HalfRate) && ((Time.frameCount + turn) & 1) == 0) return;
@@ -411,12 +422,14 @@ namespace ProtectTheKing
             now.mood = Mood;
             now.time = moveTime;
             now.hidden = hidden * hidden * (3 - 2 * hidden);
-            now.dead = dead ? Mathf.Clamp01(moveTime / Length(CreatureMove.Die)) : 0;
+            now.dead = dead && fall == Fall.None ? Mathf.Clamp01(moveTime / Length(CreatureMove.Die)) : 0;
             now.near = away < Rough;
             now.mannered = mannered * mannered * (3 - 2 * mannered);
             Rig.duck = Mathf.MoveTowards(Rig.duck, dead ? 0 : Duck, waited * 6);
             Rig.Step(Mathf.Min(waited, 0.1f), now);
+            if (fall == Fall.Losing) Lose(waited); else if (fall == Fall.Rising) Mix(waited);
             waited = 0;
+            if (fall != Fall.None) return;
             settled = (dead && now.dead >= 1 && !Rig.reel.Busy) || (hidden >= 1 && wantsHidden >= 1 && moveTime < 0 && (kind == Kind.Rootfiend || kind == Kind.Zombie));
         }
 
