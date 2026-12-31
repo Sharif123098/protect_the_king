@@ -241,6 +241,53 @@ namespace ProtectTheKing
             return Moved(s.Finish("Ware Potion", null));
         }
 
+        static readonly Mesh[] flasks = new Mesh[Brews.Kinds];
+
+        /// Every potion has a bottle of its own form, so that one knows it by its outline too. Made when it is needed first.
+        internal static Mesh Flask(Brew brew)
+        {
+            ref var made = ref flasks[(int)brew];
+            if (made != null) return made;
+            var s = Begin();
+            void Neck(float from, float wide) { s.Loft(10, Ink.Pale, new[] { new Ring(from, wide), new Ring(from + 0.024f, wide * 0.9f), new Ring(from + 0.029f, wide * 1.3f), new Ring(from + 0.035f, wide * 1.3f), new Ring(from + 0.036f, 0.002f) }); s.Rod(V(0, from + 0.031f, 0), V(0, from + 0.053f, 0), wide * 0.74f, wide * 0.86f, Ink.Wood, 8); }
+            void Band(float y, float wide, Ink ink) => s.Loft(12, ink, new[] { new Ring(y, wide), new Ring(y + 0.008f, wide) }, true);
+            switch (brew)
+            {
+                case Brew.Healing: return made = Potion();
+                case Brew.Light: // a ball in a golden ring
+                    s.Ball(V(0, -0.008f, 0), V(0.042f, 0.042f, 0.042f), Ink.EmberGlow, -90, 14, 9);
+                    Band(-0.012f, 0.0445f, Ink.Gold); Neck(0.03f, 0.014f);
+                    break;
+                case Brew.Seer: // flat, with an eye on it
+                    s.Loft(14, Ink.Violet, new[] { new Ring(-0.05f, 0.004f), new Ring(-0.047f, 0.03f), new Ring(-0.008f, 0.046f), new Ring(0.026f, 0.018f), new Ring(0.032f, 0.013f) });
+                    foreach (int side in new[] { -1, 1 }) { s.Ball(V(0, -0.008f, side * 0.04f), V(0.022f, 0.012f, 0.008f), Ink.Bone, -90, 12, 6); s.Ball(V(0, -0.008f, side * 0.047f), V(0.008f, 0.009f, 0.004f), Ink.Night, -90, 9, 5); }
+                    Neck(0.028f, 0.0135f);
+                    break;
+                case Brew.Swift: // tall and thin
+                    s.Loft(10, Ink.SapGlow, new[] { new Ring(-0.052f, 0.004f), new Ring(-0.05f, 0.02f), new Ring(0, 0.024f), new Ring(0.03f, 0.016f), new Ring(0.04f, 0.011f) });
+                    Band(-0.03f, 0.0245f, Ink.Leather); Band(0.004f, 0.025f, Ink.Leather); Neck(0.037f, 0.0115f);
+                    break;
+                case Brew.Stone: // a heavy jug
+                    s.Loft(7, Ink.Grey, new[] { new Ring(-0.05f, 0.004f), new Ring(-0.05f, 0.04f), new Ring(-0.028f, 0.049f), new Ring(0.006f, 0.046f), new Ring(0.026f, 0.022f), new Ring(0.034f, 0.018f) });
+                    Band(-0.018f, 0.0505f, Ink.Iron); Neck(0.03f, 0.018f);
+                    break;
+                case Brew.Courage: // with two handles, as a cup for a winner
+                    s.Loft(12, Ink.Crimson, new[] { new Ring(-0.05f, 0.026f), new Ring(-0.042f, 0.016f), new Ring(-0.03f, 0.03f), new Ring(0, 0.04f), new Ring(0.022f, 0.03f), new Ring(0.034f, 0.0145f) });
+                    foreach (int side in new[] { -1, 1 }) { s.Rod(V(side * 0.026f, 0.022f, 0), V(side * 0.057f, 0.018f, 0), 0.0045f, 0.0045f, Ink.Gold, 6); s.Rod(V(side * 0.057f, 0.018f, 0), V(side * 0.036f, -0.016f, 0), 0.0045f, 0.0045f, Ink.Gold, 6); }
+                    Band(-0.004f, 0.0405f, Ink.Gold); Neck(0.03f, 0.014f);
+                    break;
+                case Brew.Hush: // a drop
+                    s.Loft(12, Ink.DeepBlue, new[] { new Ring(-0.052f, 0.004f), new Ring(-0.046f, 0.028f), new Ring(-0.026f, 0.04f), new Ring(-0.004f, 0.034f), new Ring(0.018f, 0.018f), new Ring(0.036f, 0.01f) });
+                    s.Loft(12, Ink.White, new[] { new Ring(-0.03f, 0.0405f), new Ring(-0.026f, 0.041f) }, true); Neck(0.033f, 0.0105f);
+                    break;
+                default: // cut like ice
+                    s.Loft(6, Ink.GhostGlow, new[] { new Ring(-0.052f, 0.012f), new Ring(-0.03f, 0.036f), new Ring(0.004f, 0.038f), new Ring(0.026f, 0.016f), new Ring(0.032f, 0.013f) });
+                    Band(0.02f, 0.024f, Ink.Steel); Neck(0.028f, 0.013f);
+                    break;
+            }
+            return made = Moved(s.Finish("Flask " + brew, null));
+        }
+
         // ---- What blows leave on the carriage. Everything lies in the y-z plane and looks along x
 
         internal const float PaneWide = 1.06f, PaneHigh = 0.82f;

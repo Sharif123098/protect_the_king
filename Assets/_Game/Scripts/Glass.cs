@@ -14,7 +14,7 @@ namespace ProtectTheKing
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Gold = new Color(0.92f, 0.72f, 0.36f), Night = new Color(0.02f, 0.03f, 0.045f, 0.42f);
 
-        enum Part { None, Stick, Look, Strike, Guard, Jump, Sneak, Swap, Use, Wheel, Order, Pause, Menu, Heal }
+        enum Part { None, Stick, Look, Strike, Guard, Jump, Sneak, Swap, Use, Wheel, Order, Pause, Menu, Heal, Brew }
 
         sealed class Button
         {
@@ -38,7 +38,7 @@ namespace ProtectTheKing
         readonly Finger[] fingers = new Finger[Fingers];
         readonly bool[] touched = new bool[Fingers];
         Button[] buttons;
-        Button strike, guard, jump, sneak, swap, use, wheel, order, pause;
+        Button strike, guard, jump, sneak, swap, use, wheel, order, pause, brew;
         Canvas canvas, menuCanvas;
         RectTransform root, stickBase, stickTop;
         CanvasGroup stickFade;
@@ -302,6 +302,7 @@ namespace ProtectTheKing
             sneak.On = plays && !seated;
             use.On = plays && (Prompts.Words != null || drives); // while driving the hand is the only way down
             wheel.On = order.On = plays;
+            brew.On = plays && BrewBelt.Usable;
             pause.On = !over && !menuOpen && !choosing;
             float dt = Time.unscaledDeltaTime, pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5);
             foreach (var b in buttons)
@@ -351,7 +352,7 @@ namespace ProtectTheKing
                 Vector2 off = b.Part switch
                 {
                     Part.Strike => new Vector2(130, 135), Part.Guard => new Vector2(282, 96), Part.Jump => new Vector2(82, 288), Part.Sneak => new Vector2(212, 262),
-                    Part.Swap => new Vector2(398, 74), Part.Use => new Vector2(330, 236), Part.Wheel => new Vector2(168, High - 62), Part.Order => new Vector2(278, High - 62), _ => new Vector2(56, High - 52)
+                    Part.Swap => new Vector2(398, 74), Part.Use => new Vector2(330, 236), Part.Brew => new Vector2(456, 156), Part.Wheel => new Vector2(168, High - 62), Part.Order => new Vector2(278, High - 62), _ => new Vector2(56, High - 52)
                 };
                 bool high = off.y > High / 2;
                 b.Middle = new Vector2(right - off.x, high ? top - (High - off.y) : low + off.y);
@@ -380,7 +381,8 @@ namespace ProtectTheKing
             wheel = Make(Part.Wheel, Act.Wheel, 90, Sign("0,0.9,0,0.45 0,-0.9,0,-0.45 0.9,0,0.45,0 -0.9,0,-0.45,0 0.64,0.64,0.36,0.36 -0.64,0.64,-0.36,0.36 0.64,-0.64,0.36,-0.36 -0.64,-0.64,-0.36,-0.36"), "orders");
             order = Make(Part.Order, Act.Order, 80, Sign("-0.45,-0.85,-0.45,0.85 -0.45,0.8,0.6,0.45 0.6,0.45,-0.45,0.1"), "attack, hold");
             pause = Make(Part.Pause, Act.Help, 66, Sign("-0.28,0.5,-0.28,-0.5 0.28,0.5,0.28,-0.5"), null);
-            buttons = new[] { strike, guard, jump, sneak, swap, use, wheel, order, pause };
+            brew = Make(Part.Brew, Act.Brew, 80, MenuArt.Of(Crest.Flask), "potions");
+            buttons = new[] { strike, guard, jump, sneak, swap, use, wheel, order, pause, brew };
 
             stickBase = Box("Stick", root, new Vector2(StickReach * 2.3f, StickReach * 2.3f), ring, new Color(Bone.r, Bone.g, Bone.b, 0.5f), out stickRing);
             stickFade = stickBase.gameObject.AddComponent<CanvasGroup>();

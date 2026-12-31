@@ -636,7 +636,7 @@ namespace ProtectTheKing
                 if ((it.Sort == Sort.Branch || it.Sort == Sort.Hanged) && !it.Found) Glimpse(it);
                 if (!it.Found && away < 24 && !Tricky(it.Sort))
                     foreach (var c in it.dwellers) if (c.Lives && Walker.Flat(c.Position - friend).sqrMagnitude < 484 && InView(c.Position, 0.7f)) { Spot(it, c); break; }
-                bool sets = !Tricky(it.Sort) && it.Temper == Temper.Strike || it.Temper == Temper.Roam ? gap < it.reach || ahead < 2 && gap < Mathf.Abs(it.Off) + 8 : it.Temper == Temper.Follow && ahead < -9;
+                bool sets = !Tricky(it.Sort) && it.Temper == Temper.Strike || it.Temper == Temper.Roam ? gap < it.reach * Brews.Hush || ahead < 2 && gap < Mathf.Abs(it.Off) + 8 : it.Temper == Temper.Follow && ahead < -9;
                 if (sets && !Pressed(it)) { it.Band.sprung = it.Roused = true; foreach (var c in it.dwellers) c.Swear(); }
                 if (it.Roused) { it.rousedAt = now; it.waveAt = now + Random.Range(12f, 22f); }
                 else if (it.Passed && gap > 55 && away > 45) Empty(it);
@@ -746,7 +746,7 @@ namespace ProtectTheKing
         /// Whoever dawdles, leaves the king alone or lets his men scatter is not left in peace.
         void Hurry(King king, float now)
         {
-            if (Fighting || Adventures.Busy || Story.Plays || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
+            if (Fighting || Adventures.Busy || Story.Plays || Brews.On(Brew.Hush) || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
             bool dawdles = now > Mathf.Max(movedAt, overAt) + restless, open = Open(king) && Random.value < 0.012f;
             if (!dawdles && !open) return;
             restless = Random.Range(70f, 140f);

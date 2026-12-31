@@ -368,7 +368,7 @@ namespace ProtectTheKing
         Pose Swing(float dt, in Pose rest)
         {
             if (tension > 0) { tension -= dt; dt *= 0.08f; }
-            strokeTime += dt *= blade.Haste;
+            strokeTime += dt *= blade.Haste * Brews.Hands;
             float t = strokeTime;
             var s = stroke;
             if (t < s.UpTime) { float k = t / s.UpTime; return Pose.Mix(from, s.Up, 1 - (1 - k) * (1 - k)); }

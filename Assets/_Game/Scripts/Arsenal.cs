@@ -257,7 +257,7 @@ namespace ProtectTheKing
             bool aims = !sword && Ready && !down && Controls.Held(Act.Guard);
             aim = Mathf.MoveTowards(aim, aims ? 1 : 0, dt * 5);
             if (view != null) { float to = wide * (1 - 0.26f * Soft(aim) - (held == Weapon.Bow ? 0.06f * draw : 0)); if (Mathf.Abs(view.fieldOfView - to) > 0.01f) view.fieldOfView = to; }
-            draw = Mathf.MoveTowards(draw, drawing ? 1 : 0, dt / (drawing ? DrawTime / bowIs.Haste : 0.05f));
+            draw = Mathf.MoveTowards(draw, drawing ? 1 : 0, dt * Brews.Hands / (drawing ? DrawTime / bowIs.Haste : 0.05f));
             if (byCode && draw >= 1) LetGo();
             twang = Mathf.MoveTowards(twang, 0, dt * 3.5f);
             recoil = Mathf.MoveTowards(recoil, 0, dt * 2.6f);
@@ -265,7 +265,7 @@ namespace ProtectTheKing
             if (Loaded < 1 && held == Weapon.Gun && shown >= 1 && Shots > 0)
             {
                 float before = Loaded;
-                Loaded = Mathf.MoveTowards(Loaded, 1, dt * Renown.Might * gunIs.Haste / LoadTime);
+                Loaded = Mathf.MoveTowards(Loaded, 1, dt * Renown.Might * Brews.Hands * gunIs.Haste / LoadTime);
                 if (before < 0.16f && Loaded >= 0.16f) Sounds.Play(Noise.GunLoad, 0.8f);
             }
             if (held == Weapon.Bow) MoveBow(dt); else if (held == Weapon.Gun) MoveGun(dt);

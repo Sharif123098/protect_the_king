@@ -195,7 +195,7 @@ namespace ProtectTheKing
             PayLost = Purse.LostMen + Guard.Fallen.Count;
             Pay = Purse.PayFor(PayLost);
             Purse.Earn(Pay);
-            if (Purse.Worn(Shelf.Aboard).Potion) Purse.GivePotion();
+            if (Purse.Worn(Shelf.Aboard).Potion) Purse.Give(Brew.Healing, 1);
             Purse.SetLost(0);
             Films.PrepareBreak();
             Campaign.Finish();

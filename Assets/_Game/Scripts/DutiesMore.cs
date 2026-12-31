@@ -220,7 +220,7 @@ namespace ProtectTheKing
         /// Blows follow each other faster near a drummer who beats for a fight, and near the colours.
         static float Courage(Vector3 at)
         {
-            float heart = Colours(at) * Cart.Cheers(at);
+            float heart = Colours(at) * Cart.Cheers(at) * Brews.Heart;
             if (many[(int)Duty.Drummer] == 0) return heart;
             foreach (var g in All) if (g.duty == Duty.Drummer && g.warlike && !g.down && (g.Position - at).sqrMagnitude < DrumReach * DrumReach) return DrumBeat * heart;
             return heart;

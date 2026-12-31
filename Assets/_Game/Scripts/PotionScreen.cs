@@ -1,14 +1,17 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace ProtectTheKing
 {
-    /// A man lies there and no healing potion is left: buy one, watch an ad for one, or leave him. The night stands still meanwhile.
+    /// He reaches for a potion and has none of that kind: watch an ad for two of them, buy one, or go on without. The night stands still meanwhile.
     sealed class PotionScreen : MonoBehaviour
     {
         internal static PotionScreen Now { get; private set; }
 
-        Guard man;
+        Brew brew;
+        Guard man; // whom it is for, when it is to heal; null: the commander himself
+        Text words;
         System.Action refused;
         float openedAt;
         PlayerMovement stopped;
@@ -17,10 +20,11 @@ namespace ProtectTheKing
         static void NewGame() => Now = null;
 
         /// refused: he would rather not, just now.
-        internal static void Ask(Guard man, System.Action refused = null)
+        internal static void Ask(Brew brew, Guard man = null, System.Action refused = null)
         {
-            if (Now != null || man == null || Journey.Over || Time.timeScale < 0.5f || Choices.Open) return;
+            if (Now != null || Journey.Over || Time.timeScale < 0.5f || Choices.Open) return;
             Now = new GameObject("Potion Screen").AddComponent<PotionScreen>();
+            Now.brew = brew;
             Now.man = man;
             Now.refused = refused;
             Now.Build();
@@ -46,19 +50,19 @@ namespace ProtectTheKing
             dark.transform.SetAsFirstSibling();
             bool pays = Purse.Coins >= Purse.PotionPrice;
             Vector2 middle = Vector2.one * 0.5f, top = new Vector2(0.5f, 1);
-            var card = MenuKit.Board("Card", root, middle, Vector2.zero, new Vector2(640, pays ? 420 : 344)).transform;
-            MenuKit.Label("Title", card, top, new Vector2(0, -20), new Vector2(600, 48), 34, TextAnchor.MiddleCenter, MenuKit.Bone, man.Title + (Lies ? " is struck down" : " is injured badly"), true);
-            MenuKit.Label("Words", card, top, new Vector2(0, -72), new Vector2(580, 56), 19, TextAnchor.UpperCenter, MenuKit.Dim, "You have no healing potion left. " + (Lies ? "If he stays behind, the pay for this mission is smaller." : "He can hardly stand, and the next blow may be his last.") + "\nYour coins: " + Purse.Coins, false, true);
-            float at = -146;
+            var card = MenuKit.Board("Card", root, middle, Vector2.zero, new Vector2(640, pays ? 432 : 356)).transform;
+            MenuKit.Label("Title", card, top, new Vector2(0, -20), new Vector2(600, 48), 34, TextAnchor.MiddleCenter, MenuKit.Bone, man == null ? "No " + Brews.Of(brew).Name + " left" : man.Title + (Lies ? " is struck down" : " is injured badly"), true);
+            words = MenuKit.Label("Words", card, top, new Vector2(0, -72), new Vector2(580, 72), 19, TextAnchor.UpperCenter, MenuKit.Dim, (man == null ? Brews.Of(brew).Words : "You have no healing potion left. " + (Lies ? "If he stays behind, the pay for this mission is smaller." : "He can hardly stand, and the next blow may be his last.")) + "\nYour coins: " + Purse.Coins, false, true);
+            float at = -158;
             MenuButton first = null;
             if (pays)
             {
-                first = MenuKit.Button("Buy a potion for " + Purse.PotionPrice + " coins", card, top, new Vector2(0, at), new Vector2(560, 64), 24, Buy, TextAnchor.MiddleCenter).Dress(Worth.Usual, Crest.Flask);
+                first = MenuKit.Button("Buy one for " + Purse.PotionPrice + " coins", card, top, new Vector2(0, at), new Vector2(560, 64), 24, Buy, TextAnchor.MiddleCenter).Dress(Worth.Usual, Crest.Flask);
                 at -= 76;
             }
-            FilmButton.Make(card, top, new Vector2(0, at), new Vector2(560, 84), 27, "WATCH AD - SAVE HIM", "a potion for him, and " + (Purse.PerFilm - Purse.PotionPrice) + " coins for you", "Save " + man.Title, Earned);
+            FilmButton.Make(card, top, new Vector2(0, at), new Vector2(560, 84), 27, man != null ? "WATCH AD - SAVE HIM" : "WATCH AD - GET " + Purse.PotionsPerFilm, man != null ? Purse.PotionsPerFilm + " healing potions, one of them for him" : Purse.PotionsPerFilm + " x " + Brews.Of(brew).Name, Purse.PotionsPerFilm + " x " + Brews.Of(brew).Name, Earned);
             at -= 96;
-            var leave = MenuKit.Button(Lies ? "Leave him here" : "Not now", card, top, new Vector2(0, at), new Vector2(560, 58), 22, Leave, TextAnchor.MiddleCenter).Dress(Worth.Small, Crest.Door);
+            var leave = MenuKit.Button(man != null && Lies ? "Leave him here" : "Not now", card, top, new Vector2(0, at), new Vector2(560, 58), 22, Leave, TextAnchor.MiddleCenter).Dress(Worth.Small, Crest.Door);
             events.SetSelectedGameObject((first != null ? first : leave).gameObject);
         }
 
@@ -70,21 +74,25 @@ namespace ProtectTheKing
             if (!Early && Controls.Down(Act.Cancel)) Leave();
         }
 
-        internal void Buy() { if (!Early && Purse.BuyPotion()) Drink(); }
+        internal void Buy() { if (!Early && Purse.Buy(brew)) Take(); }
         void Leave() { if (Early) return; refused?.Invoke(); Close(); }
         bool Lies => Guard.Fallen.Contains(man);
 
         void Earned(bool earned)
         {
-            if (!earned) return;
-            Purse.Earn(Purse.PerFilm);
-            if (Purse.BuyPotion()) Drink();
+            if (this == null) return;
+            if (!earned) { words.text = "The ad did not run to its end, so there is no potion this time. No harm done: try again whenever you like."; return; }
+            Purse.Give(brew, Purse.PotionsPerFilm);
+            Take();
         }
 
-        void Drink()
+        /// Now he has it. A wounded man gets his at once; everything else the commander uses himself.
+        void Take()
         {
-            if (Purse.DrinkPotion()) WoundedCall.Bring(man);
+            var to = man;
             Close();
+            if (to == null) BrewBelt.Reach(brew);
+            else if (Purse.Use(Brew.Healing)) WoundedCall.Bring(to);
         }
 
         void Close()
@@ -101,7 +109,7 @@ namespace ProtectTheKing
 
         void OnDestroy() { if (Now == this) { Now = null; Time.timeScale = 1; Choices.Open = false; } }
 
-        /// For tests: buy, ad, leave.
-        internal void Test(string how) { openedAt = -9; if (how == "buy") Buy(); else if (how == "ad") Films.Ask("Save him", Earned); else Leave(); }
+        /// For tests: buy, ad, early (an ad that was closed), leave.
+        internal void Test(string how) { openedAt = -9; if (how == "buy") Buy(); else if (how == "ad") Films.Ask("Test", Earned); else if (how == "early") Earned(false); else Leave(); }
     }
 }

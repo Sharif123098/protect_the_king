@@ -153,8 +153,8 @@ namespace ProtectTheKing.EditorTools
             {
                 case "end": Finish(); return;
                 case "coins": Purse.Earn(int.Parse(with)); break;
-                case "potions": Purse.Earn(int.Parse(with) * Purse.PotionPrice); for (int i = 0; i < int.Parse(with); i++) Purse.BuyPotion(); break;
-                case "nopotion": while (Purse.DrinkPotion()) { } break;
+                case "potions": Purse.Earn(int.Parse(with) * Purse.PotionPrice); for (int i = 0; i < int.Parse(with); i++) Purse.Buy(Brew.Healing); break;
+                case "nopotion": while (Purse.Use(Brew.Healing)) { } break;
                 case "buy": Note("bought " + with + ": " + Purse.Buy(Goods.Find(with))); break;
                 case "wear": Purse.Wear(Goods.Find(with)); break;
                 case "purse": Note("coins " + Purse.Coins + ", potions " + Purse.Potions + ", left behind " + Purse.LostMen + ", breaks shown " + Films.Breaks + ", cabin " + (cart != null ? cart.Whole.ToString("0.00") : "none") + ", king " + King.Instance?.GetComponent<Life>().Share.ToString("0.00") + ", fallen " + Guard.Fallen.Count); break;
@@ -164,6 +164,9 @@ namespace ProtectTheKing.EditorTools
                 case "scores": Note(Scores.Tell()); break;
                 case "mods": Note(cart.TellMods()); break; // what is fixed to the carriage, and what it does just now
                 case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
+                case "brew": Note(BrewBelt.Test(with)); break; // brew Light: reaches for that potion; brew open: the bottles; brew: how it stands
+                case "stock": var few = with.Split(','); var sort = (Brew)Enum.Parse(typeof(Brew), few[0]); while (Purse.Use(sort)) { } Purse.Give(sort, int.Parse(few[1])); break; // stock Light,0
+                case "purseis": PlayerPrefs.SetString("ptk.purse", with); Purse.Again(); Note(BrewBelt.Test("")); break; // purseis 120|3||: a purse as an older game has saved it
                 case "film": Note("film finished: " + TestFilm.Finish(with != "early")); break;
                 case "shop": if (with == "close") ShopScreen.Now?.Close(); else if (ShopScreen.Now != null) ShopScreen.Now.Turn(int.Parse(with)); else ShopScreen.Open(null); break;
                 case "strike": for (int i = 0; i < int.Parse(with); i++) King.Instance.GetComponent<Life>().TakeHit(60, King.Instance.Position + new Vector3(UnityEngine.Random.Range(-3f, 3f), 0, UnityEngine.Random.Range(-3f, 3f))); break; // at the king, wherever he sits

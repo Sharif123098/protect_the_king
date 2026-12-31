@@ -40,7 +40,8 @@ namespace ProtectTheKing
         internal static bool Hit(Vector2 pixel) => now != null && now.Asks && touches.Contains(pixel);
         bool Asks => who != null && fade != null && fade.alpha > 0.3f;
 
-        static bool Free => !Journey.Over && !Story.Plays && !Choices.Open && PotionScreen.Now == null && Time.timeScale > 0.05f && (Commander.Instance == null || !Commander.Instance.WheelOpen) && (Campaign.Travels || CastleLife.Raided);
+        /// He can reach for a potion: nothing else is on the glass.
+        internal static bool Free => !Journey.Over && !Story.Plays && !Choices.Open && PotionScreen.Now == null && Time.timeScale > 0.05f && (Commander.Instance == null || !Commander.Instance.WheelOpen) && (Campaign.Travels || CastleLife.Raided);
 
         void Update()
         {
@@ -80,11 +81,15 @@ namespace ProtectTheKing
             if (passed.Count > 40) passed.Clear();
         }
 
+        /// Whom the card speaks of, otherwise the worst within his reach, or null.
+        internal static Guard Patient => now == null || Commander.Instance == null ? null : now.who != null ? now.who : Guard.Worst(Commander.Instance.transform.position, Reach, nobody);
+        static readonly Dictionary<Guard, float> nobody = new Dictionary<Guard, float>();
+
         void Give(float t)
         {
             var man = who;
-            if (Purse.Potions <= 0) { PotionScreen.Ask(man, () => { passed[man] = Time.time + Refused; quietUntil = Time.time + Refused * 0.5f; who = null; }); return; }
-            if (!Purse.DrinkPotion()) return;
+            if (Purse.Potions <= 0) { PotionScreen.Ask(Brew.Healing, man, () => { passed[man] = Time.time + Refused; quietUntil = Time.time + Refused * 0.5f; who = null; }); return; }
+            if (!Purse.Use(Brew.Healing)) return;
             Throw(man, t);
         }
 
@@ -155,7 +160,7 @@ namespace ProtectTheKing
             if (potions != Purse.Potions)
             {
                 potions = Purse.Potions;
-                string words = potions > 0 ? "give him a healing potion (" + potions + ")" : "no potion left: watch an ad to save him";
+                string words = potions > 0 ? "give him a healing potion (" + potions + ")" : "no potion left: an ad brings two";
                 deed.text = Controls.Touch ? char.ToUpper(words[0]) + words.Substring(1) : "C: " + words;
                 deed.color = potions > 0 ? MenuKit.Gold : new Color(1, 0.82f, 0.5f);
             }

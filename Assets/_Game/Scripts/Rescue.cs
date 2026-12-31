@@ -17,7 +17,7 @@ namespace ProtectTheKing
         bool waits; // until the key is let go
 
         void Awake() => Instance = this;
-        void Start() { WorkHands.Prepare(); WoundedCall.Make(gameObject); }
+        void Start() { WorkHands.Prepare(); WoundedCall.Make(gameObject); gameObject.AddComponent<BrewBelt>(); }
 
         void Update()
         {
@@ -45,7 +45,7 @@ namespace ProtectTheKing
             if (poured < needs) return;
             poured = 0;
             waits = true;
-            if (Purse.DrinkPotion()) Near.Cure(); else PotionScreen.Ask(Near);
+            if (Purse.Use(Brew.Healing)) Near.Cure(); else PotionScreen.Ask(Brew.Healing, Near);
         }
 
         static Guard FindNear()

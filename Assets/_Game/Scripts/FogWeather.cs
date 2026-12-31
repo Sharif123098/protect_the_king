@@ -201,7 +201,7 @@ public class FogWeather : MonoBehaviour
             float t = (now - surgeStart) / surgeLength;
             target *= 1 + surge * Mathf.SmoothStep(0, 1, t * 3) * Mathf.SmoothStep(0, 1, (1 - t) * 3);
         }
-        target = InRealm(Mathf.Clamp(target, Clearest, Thickest), view.transform.position);
+        target = ProtectTheKing.Brews.Through(InRealm(Mathf.Clamp(target, Clearest, Thickest), view.transform.position));
         current = current == 0 || ProtectTheKing.Realms.Jumped ? target : Mathf.Max(Clearest, Mathf.SmoothDamp(current, target, ref change, 3));
 
         float fog = density * current;

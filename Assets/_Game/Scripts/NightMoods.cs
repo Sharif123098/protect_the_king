@@ -104,7 +104,7 @@ namespace ProtectTheKing
             }
             Blow(now);
             float flash = Lightning(now);
-            if (changed || flash > 0 || lit || CastleGlow.Changed || Realms.Changed) Paint(look, flash);
+            if (changed || flash > 0 || lit || CastleGlow.Changed || Realms.Changed || Brews.Changed) Paint(look, flash);
             lit = flash > 0;
         }
 
@@ -229,14 +229,14 @@ namespace ProtectTheKing
             FogWeather.MoodColour = l.Fog * Dim + bolt * (0.16f * flash) + CastleGlow.Haze;
             FogWeather.MoodThickness = l.Thick;
             NightLights.Mood = l.Lamps;
-            RenderSettings.ambientSkyColor = l.Sky * Dim + bolt * (0.5f * flash);
-            RenderSettings.ambientEquatorColor = l.Side * Dim + bolt * (0.3f * flash);
-            RenderSettings.ambientGroundColor = l.Ground * Dim + bolt * (0.08f * flash);
+            RenderSettings.ambientSkyColor = l.Sky * Dim + bolt * (0.5f * flash) + Brews.Dawn(1);
+            RenderSettings.ambientEquatorColor = l.Side * Dim + bolt * (0.3f * flash) + Brews.Dawn(0.85f);
+            RenderSettings.ambientGroundColor = l.Ground * Dim + bolt * (0.08f * flash) + Brews.Dawn(0.5f);
             CastleGlow.Warm(1);
             if (moon != null)
             {
-                moon.color = Color.Lerp(l.Moon, bolt, flash);
-                moon.intensity = l.Light * Dim + 1.5f * flash;
+                moon.color = Color.Lerp(Color.Lerp(l.Moon, new Color(0.66f, 0.76f, 0.9f), Brews.Clearly * 0.75f), bolt, flash);
+                moon.intensity = Mathf.Max(l.Light * Dim, Brews.Moon) + 1.5f * flash;
             }
             Shader.SetGlobalVector(SkyTint, new Vector4(l.Stars * Mathf.Lerp(1, l.Moon.r, 0.4f), l.Stars * Mathf.Lerp(1, l.Moon.g, 0.4f), l.Stars * Mathf.Lerp(1, l.Moon.b, 0.4f), 1));
             Shader.SetGlobalVector(MoonDisc, new Vector4(l.Moon.r, l.Moon.g, l.Moon.b, l.Disc));

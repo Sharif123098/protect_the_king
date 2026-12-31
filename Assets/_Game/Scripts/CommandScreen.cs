@@ -850,12 +850,12 @@ namespace ProtectTheKing
 
         void BuildHints()
         {
-            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -96), new Vector2(326, 352), Night); // the commander's sword is in the lower corner
+            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -96), new Vector2(326, 374), Night); // the commander's sword is in the lower corner
             hintFade = panel.gameObject.AddComponent<CanvasGroup>();
-            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 340), 14, TextAnchor.MiddleLeft, Gold).text =
-                "Left mouse\nRight mouse\nWheel, V\nCtrl or R\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nF1";
-            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 340), 14, TextAnchor.MiddleLeft, Bone).text =
-                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\ncrouch: creep up on enemies\nhold: healing potion for a fallen guard\nclimb onto the carriage, drive it\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\nshow or hide these keys";
+            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 362), 14, TextAnchor.MiddleLeft, Gold).text =
+                "Left mouse\nRight mouse\nWheel, V\nCtrl or R\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nB\nF1";
+            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 362), 14, TextAnchor.MiddleLeft, Bone).text =
+                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\ncrouch: creep up on enemies\nhold: healing potion for a fallen guard\nclimb onto the carriage, drive it\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\npotions\nshow or hide these keys";
             foreach (var text in panel.GetComponentsInChildren<Text>()) text.lineSpacing = 1.45f;
         }
 

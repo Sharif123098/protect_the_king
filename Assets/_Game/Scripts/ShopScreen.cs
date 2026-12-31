@@ -15,7 +15,7 @@ namespace ProtectTheKing
         /// The frame in which it was closed: its key means nothing to others then.
         internal static int Left { get; private set; } = -1;
 
-        const int Supplies = 0, CellWide = 192, CellHigh = 96, Across = 4, Down = 8;
+        const int Supplies = 0, CellWide = 192, CellHigh = 96, Across = 4, Down = 10;
         const float Wide = 812, High = 690, TabWide = 158, RowHigh = 72, RowGap = 6, Bar = 12;
         /// The tabs on the left. Everything about the carriage lies under one of them, and there one chooses the part of it. 0: supplies, otherwise a shelf and one more.
         static readonly (string name, Crest sign, int[] shelves)[] groups =
@@ -26,7 +26,7 @@ namespace ProtectTheKing
         static int[] On(params Shelf[] shelves) => Array.ConvertAll(shelves, s => (int)s + 1);
 
         /// One thing on the shelf that is open.
-        sealed class Line { public Goods Ware; public Image Back; public Text Name; public MenuButton Button; public ScoreTable Scores; public int State = -1; }
+        sealed class Line { public Goods Ware; public Brew Brew; public Image Back; public Text Name; public MenuButton Button; public ScoreTable Scores; public int State = -1; }
 
         static int shelf = 1; // the one that was open last
         Action closed;
@@ -36,7 +36,7 @@ namespace ProtectTheKing
         readonly List<Score10> scores = new List<Score10>(), worn = new List<Score10>();
         ScrollRect list;
         RectTransform window;
-        Text coins, note, potions;
+        Text coins, note;
         RenderTexture pictures;
         Material paint;
         bool inWorld;
@@ -195,12 +195,11 @@ namespace ProtectTheKing
             window.sizeDelta = new Vector2(window.sizeDelta.x, carriage ? 416 : 540);
             for (int i = goods.childCount - 1; i >= 0; i--) { var old = goods.GetChild(i).gameObject; old.SetActive(false); Destroy(old); }
             lines.Clear();
-            potions = null;
             list.velocity = Vector2.zero;
             goods.anchoredPosition = Vector2.zero;
             goods.sizeDelta = new Vector2(window.sizeDelta.x - Bar, 0);
             float y = 0;
-            if (shelf == Supplies) Show(Row(null, ref y), Cell(null));
+            if (shelf == Supplies) for (int i = 0; i < Brews.Kinds; i++) Show(Row(null, ref y, (Brew)i), Cell((Brew)i));
             else foreach (var ware in Goods.All) if ((int)ware.Shelf == shelf - 1) Picture(Row(ware, ref y), ware);
             goods.sizeDelta = new Vector2(goods.sizeDelta.x, y - RowGap);
             Refresh();
@@ -226,10 +225,10 @@ namespace ProtectTheKing
         void Refresh()
         {
             coins.text = Purse.Coins.ToString();
-            if (potions != null) potions.text = PotionWords;
             foreach (var line in lines)
             {
                 var ware = line.Ware;
+                if (ware == null) line.Name.text = Brews.Of(line.Brew).Name + "  (" + Purse.Stock(line.Brew) + ")";
                 bool owned = ware != null && Purse.Owns(ware), used = ware != null && Purse.Worn(ware.Shelf) == ware;
                 int price = ware == null ? Purse.PotionPrice : ware.Price, state = used ? 0 : owned ? 1 : Purse.Coins >= price ? 2 : 3;
                 if (ware != null)
@@ -249,7 +248,7 @@ namespace ProtectTheKing
                     line.Button.gameObject.SetActive(false);
                     Destroy(line.Button.gameObject);
                 }
-                line.Button = MenuKit.Button(used ? "In use" : owned ? "Use" : price.ToString(), line.Back.transform, Vector2.one, new Vector2(-6, -8), new Vector2(122, 56), 21, () => Press(ware), TextAnchor.MiddleCenter);
+                line.Button = MenuKit.Button(used ? "In use" : owned ? "Use" : price.ToString(), line.Back.transform, Vector2.one, new Vector2(-6, -8), new Vector2(122, 56), 21, () => Press(ware, line.Brew), TextAnchor.MiddleCenter);
                 line.Button.Dress(Worth.Usual, used ? Crest.Tick : owned ? Crest.None : Crest.Coin);
                 if (state == 2) { line.Button.Golden = true; line.Button.Paint(); }
                 if (used) line.Button.Allow(false);
@@ -257,23 +256,22 @@ namespace ProtectTheKing
             }
         }
 
-        static string PotionWords => "Hold it to the lips of a fallen man, and he stands up as good as new. You carry " + Purse.Potions + ".";
+        static string WordsOf(Brew brew) => Brews.Of(brew).Words + (Brews.Of(brew).Lasts > 0 ? " Works for " + Brews.Of(brew).Lasts + " seconds." : "");
 
-        /// ware: null for the potion. Gives the place for its picture.
-        Transform Row(Goods ware, ref float y)
+        /// ware: null for a potion. Gives the place for its picture.
+        Transform Row(Goods ware, ref float y, Brew brew = Brew.Healing)
         {
             var topLeft = new Vector2(0, 1);
             float wide = goods.sizeDelta.x, room = wide - 136 - 134;
             if (ware != null) Scores.Of(ware, scores); else scores.Clear();
             float high = RowHigh + (scores.Count + 1) / 2 * ScoreTable.Line + (scores.Count > 0 ? 6 : 0);
-            var line = new Line { Ware = ware, Back = MenuKit.Box("Row", goods, topLeft, new Vector2(0, -y), new Vector2(wide, high), Color.clear) };
+            var line = new Line { Ware = ware, Brew = brew, Back = MenuKit.Box("Row", goods, topLeft, new Vector2(0, -y), new Vector2(wide, high), Color.clear) };
             var row = line.Back.transform;
             y += high + RowGap;
             var picture = MenuKit.Box("Picture", row, topLeft, new Vector2(6, -6), new Vector2(120, 60), new Color(0.03f, 0.04f, 0.06f, 0.9f)).transform;
-            line.Name = MenuKit.Label("Name", row, topLeft, new Vector2(136, -5), new Vector2(room, 24), 20, TextAnchor.MiddleLeft, MenuKit.Bone, ware == null ? "Healing potion" : ware.Name, true);
-            var words = MenuKit.Label("Words", row, topLeft, new Vector2(136, -30), new Vector2(room, 40), 16, TextAnchor.UpperLeft, new Color(0.78f, 0.79f, 0.81f), ware == null ? PotionWords : ware.Tribute > 0 ? ware.Words + " +" + ware.Tribute + (ware.Tribute == 1 ? " coin" : " coins") + " after every mission." : ware.Words, false, true);
-            if (ware == null) potions = words;
-            else line.Scores = ScoreTable.Make(row, new Vector2(12, -RowHigh), wide - 20, 2, scores.Count, outOf: true);
+            line.Name = MenuKit.Label("Name", row, topLeft, new Vector2(136, -5), new Vector2(room, 24), 20, TextAnchor.MiddleLeft, MenuKit.Bone, ware == null ? "" : ware.Name, true);
+            MenuKit.Label("Words", row, topLeft, new Vector2(136, -30), new Vector2(room, 40), 16, TextAnchor.UpperLeft, new Color(0.78f, 0.79f, 0.81f), ware == null ? WordsOf(brew) : ware.Tribute > 0 ? ware.Words + " +" + ware.Tribute + (ware.Tribute == 1 ? " coin" : " coins") + " after every mission." : ware.Words, false, true);
+            if (ware != null) line.Scores = ScoreTable.Make(row, new Vector2(12, -RowHigh), wide - 20, 2, scores.Count, outOf: true);
             lines.Add(line);
             return picture;
         }
@@ -287,17 +285,17 @@ namespace ProtectTheKing
         static Sprite light_;
         static Sprite Light { get { if (light_ == null) light_ = MenuKit.Paint(48, 48, (x, y) => { float k = Mathf.Clamp01(1.15f - Mathf.Sqrt(x * x + y * y) * 1.15f); return k * k * (3 - 2 * k); }); return light_; } }
 
-        void Press(Goods ware)
+        void Press(Goods ware, Brew brew)
         {
-            if (ware == null) BuyPotion();
+            if (ware == null) Fetch(brew);
             else if (Purse.Owns(ware)) { Purse.Wear(ware); Say(ware.Name + ": in use now."); }
             else if (Purse.Buy(ware)) { Sounds.Play(Noise.Coins, 0.7f); Say(ware.Name + " is yours."); }
             else Missing(ware.Price);
         }
 
-        void BuyPotion()
+        void Fetch(Brew brew)
         {
-            if (Purse.BuyPotion()) { Sounds.Play(Noise.Coins, 0.7f); Say("You carry " + Purse.Potions + " healing potions now."); }
+            if (Purse.Buy(brew)) { Sounds.Play(Noise.Coins, 0.7f); Say(Brews.Of(brew).Name + ": you carry " + Purse.Stock(brew) + " now."); }
             else Missing(Purse.PotionPrice);
         }
 
@@ -307,9 +305,9 @@ namespace ProtectTheKing
 
         static bool Drawn(Goods ware) => ware.Shelf <= Shelf.Guns || ware.Shelf >= Shelf.Wheels && Goods.Shaped(ware) != null;
 
+        static int Cell(Brew brew) => Across * Down - 1 - (int)brew;
         static int Cell(Goods ware)
         {
-            if (ware == null) return Across * Down - 1;
             int before = 0;
             foreach (var one in Goods.All) { if (one == ware) return before; if (Drawn(one)) before++; }
             return 0;
@@ -337,7 +335,7 @@ namespace ProtectTheKing
             draw.SetRenderTarget(pictures);
             draw.ClearRenderTarget(true, true, Color.clear);
             foreach (var ware in Goods.All) if (Drawn(ware)) Draw(Cell(ware), Goods.Shaped(ware), ware.Shelf >= Shelf.Wheels ? Turned(ware) : ware.Shelf == Shelf.Blades ? Quaternion.LookRotation(new Vector3(0.97f, 0.22f, 0), new Vector3(-0.22f, 0.97f, 0)) : ware.Shelf == Shelf.Bows ? Quaternion.LookRotation(Vector3.up, Vector3.right) : Quaternion.LookRotation(new Vector3(0.98f, 0.17f, 0), Vector3.up), ware.Shelf >= Shelf.Wheels ? CartShape.Look(ware.Shelf, Goods.Shaped(ware)) : (Bounds?)null);
-            Draw(Cell(null), models.potion, Quaternion.identity);
+            for (int i = 0; i < Brews.Kinds; i++) Draw(Cell((Brew)i), WareShape.Flask((Brew)i), Quaternion.Euler(-9, 25, 0));
             Graphics.ExecuteCommandBuffer(draw);
             draw.Release();
 

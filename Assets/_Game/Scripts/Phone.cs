@@ -141,7 +141,7 @@ namespace ProtectTheKing
         public static bool Open;
         public static int Count;
         /// Where the cards are, in dots of the screen from the lower left corner.
-        public static readonly Rect[] Cards = new Rect[4];
+        public static readonly Rect[] Cards = new Rect[10];
         public static System.Action<int> Choose;
 
         public static bool Tap(Vector2 at)

@@ -171,7 +171,7 @@ namespace ProtectTheKing
         /// Eyes and ears. What comes near makes it wary, the nearer the faster; quiet calms it again.
         void Sense(float now)
         {
-            float sight = Mathf.Clamp(Ambushes.Sight * 0.42f, 9, 20) * keen, ears = keen, gain = 0;
+            float sight = Mathf.Clamp(Ambushes.Sight * 0.42f, 9, 20) * keen * Brews.Hush, ears = keen * Brews.Hush, gain = 0;
             if (manner == Manner.Sleep) { sight *= 0.1f; ears *= 0.5f; }
             else if (manner == Manner.Feed || manner == Manner.Dig || manner == Manner.Weep) { sight *= 0.6f; ears *= 0.8f; }
             if (wary >= Suspects) sight *= 1.25f;

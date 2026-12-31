@@ -106,7 +106,7 @@ public class PlayerMovement : MonoBehaviour
             if (his.sqrMagnitude > 1 && Vector3.Dot(his.normalized, way) > 0.5f) with = Mathf.Clamp(his.magnitude / Pace.Walk / ground, 0.8f, 1.3f);
         }
         matched = Mathf.MoveTowards(matched, with, dt * 0.6f);
-        return Pace.Walk * matched * ground;
+        return Pace.Walk * matched * ground * Brews.Feet;
     }
 
     /// The feet stay where they are, the head goes down.
