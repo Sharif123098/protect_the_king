@@ -52,6 +52,27 @@ namespace ProtectTheKing.EditorTools
 
         /// Puts the best score and the saved journey back as they were before the test plays.
         [BridgeCommand("cleartests")]
+        static string ClearTests()
+        {
+            string had = "best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save") + ", touch " + SessionState.GetBool("ptk.touch", false);
+            if (!File.Exists(Kept)) return "nothing kept, nothing changed: " + had;
+            var kept = File.ReadAllText(Kept).Split(new[] { '\n' }, 2);
+            if (int.Parse(kept[0]) > 0) PlayerPrefs.SetInt("ptk.bestscore", int.Parse(kept[0])); else PlayerPrefs.DeleteKey("ptk.bestscore");
+            if (kept[1].Length > 0) PlayerPrefs.SetString("ptk.save", kept[1]); else PlayerPrefs.DeleteKey("ptk.save");
+            if (File.Exists(KeptPurse))
+            {
+                string purse = File.ReadAllText(KeptPurse);
+                if (purse.Length > 0) PlayerPrefs.SetString("ptk.purse", purse); else PlayerPrefs.DeleteKey("ptk.purse");
+                Purse.Again();
+                File.Delete(KeptPurse);
+            }
+            PlayerPrefs.DeleteKey("ptk.advice");
+            PlayerPrefs.Save();
+            SessionState.SetBool("ptk.touch", false);
+            File.Delete(Kept);
+            return "was: " + had + "; now: best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save");
+        }
+
         /// One errand after the other, as a new reign would bring them. Afterwards everything is as it was.
         static string Picks(int many)
         {
@@ -76,27 +97,6 @@ namespace ProtectTheKing.EditorTools
             Campaign.Read(was, false);
             Campaign.Settle(phase);
             return words.ToString();
-        }
-
-        static string ClearTests()
-        {
-            string had = "best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save") + ", touch " + SessionState.GetBool("ptk.touch", false);
-            if (!File.Exists(Kept)) return "nothing kept, nothing changed: " + had;
-            var kept = File.ReadAllText(Kept).Split(new[] { '\n' }, 2);
-            if (int.Parse(kept[0]) > 0) PlayerPrefs.SetInt("ptk.bestscore", int.Parse(kept[0])); else PlayerPrefs.DeleteKey("ptk.bestscore");
-            if (kept[1].Length > 0) PlayerPrefs.SetString("ptk.save", kept[1]); else PlayerPrefs.DeleteKey("ptk.save");
-            if (File.Exists(KeptPurse))
-            {
-                string purse = File.ReadAllText(KeptPurse);
-                if (purse.Length > 0) PlayerPrefs.SetString("ptk.purse", purse); else PlayerPrefs.DeleteKey("ptk.purse");
-                Purse.Again();
-                File.Delete(KeptPurse);
-            }
-            PlayerPrefs.DeleteKey("ptk.advice");
-            PlayerPrefs.Save();
-            SessionState.SetBool("ptk.touch", false);
-            File.Delete(Kept);
-            return "was: " + had + "; now: best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save");
         }
 
         /// The whole game from its first scene, as the player gets it.
