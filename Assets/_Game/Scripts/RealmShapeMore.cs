@@ -360,6 +360,7 @@ namespace ProtectTheKing
                     for (int i = 0; i < (far ? 4 : 8); i++) { float b = R(0.06f, 0.24f); Lump(Round(i * 2.4f, 0.10f * i, 0.12f + 0.22f * i), V(b, b * 0.75f, b), 6, 3, 0.2f, i % 3 == 0 ? Shaded(Star, 0.5f) : Void, VoidPale); }
                     break;
                 case Growth.Rift: Cracks(far ? 3 : 4, Shaded(Star, 1.4f), Star, Shaded(Star, 0.3f), Void); break;
+                default: Late(what, far); break;
             }
         }
     }

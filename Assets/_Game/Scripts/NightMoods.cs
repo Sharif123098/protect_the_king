@@ -104,7 +104,7 @@ namespace ProtectTheKing
             }
             Blow(now);
             float flash = Lightning(now);
-            if (changed || flash > 0 || lit || CastleGlow.Changed || Realms.Changed || Brews.Changed) Paint(look, flash);
+            if (changed || flash > 0 || lit || CastleGlow.Changed || Realms.Changed || Woods.Changed || Brews.Changed) Paint(look, flash);
             lit = flash > 0;
         }
 
@@ -202,10 +202,11 @@ namespace ProtectTheKing
             return new Color(One(a.r, b.r), One(a.g, b.g), One(a.b, b.b));
         }
 
-        /// A realm has a light of its own, whatever the night is like. Under a roof nobody sees the lightning. Between two realms both are felt a little.
+        /// A wood only tints the light of the night. A realm has a light of its own, whatever the night is like. Under a roof nobody sees the lightning. Between two realms both are felt a little.
         static Look Within(Look l, ref float flash)
         {
             flash *= 1 - Realms.Roof;
+            l.Fog *= Woods.Fog; l.Sky *= Woods.Sky; l.Side *= Woods.Sky; l.Moon *= Woods.Moon; l.Light *= Woods.Light;
             float have = 1;
             foreach (var realm in Realms.Near) have -= realm.Now * Realms.Evened;
             foreach (var realm in Realms.Near)

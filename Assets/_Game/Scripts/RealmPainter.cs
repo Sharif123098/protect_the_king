@@ -38,7 +38,7 @@ namespace ProtectTheKing
         /// The forest is being sorted anew.
         internal static void Begin() { grown.Clear(); vaulted = false; }
 
-        static float Chance(Vector3 at, float which) => Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f + which * 37.719f) * 43758.5453f, 1);
+        internal static float Chance(Vector3 at, float which) => Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f + which * 37.719f) * 43758.5453f, 1);
 
         /// How many of the trees at a place have turned into something else: all in the realm, then fewer and fewer, in groves and gaps, never up to a line.
         static float Turned(Realm realm, Vector3 at, float away, out float out01)

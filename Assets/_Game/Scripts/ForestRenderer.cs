@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 /// Draws the terrain's trees and big plants in a few large batches. Unity's own terrain trees cost far more processor time.
 /// The terrain keeps the positions, the colours and the collision; its own tree prefabs are invisible.
 /// Trees of one kind and colour go into one batch, so the builder uses only a few colours in one place.
+/// While playing, the woods of Woods draw other models on the same trunks, some of them shapes made in code.
 [ExecuteAlways]
 [RequireComponent(typeof(Terrain))]
 public class ForestRenderer : MonoBehaviour
@@ -30,6 +31,9 @@ public class ForestRenderer : MonoBehaviour
     /// Trees of one sort (a model in one colour) in a cell.
     struct Group { public int sort; public bool plant; public Matrix4x4[] all; }
 
+    /// What a tree of the terrain has become. model below 0: a shape made in code, -1 - its Growth.
+    struct Sapling { public int model; public Color32 colour; public float wide, high, turn; public bool plant; }
+
     class Batch
     {
         public Mesh mesh;
@@ -37,11 +41,16 @@ public class ForestRenderer : MonoBehaviour
         public Matrix4x4 offset;
         public Matrix4x4[] matrices = new Matrix4x4[16];
         public int count;
+        public int shape = -1; // made when the eye comes near: Growth * 2, + 1 for the simple one
     }
 
     readonly List<Cell> cells = new List<Cell>();
     readonly Plane[] planes = new Plane[6];
     Batch[] batches; // sort * 6 + detail level * 2 + (casts shadow ? 1 : 0)
+    readonly List<Batch> used = new List<Batch>(); // those of the last picture: of hundreds only a few dozen are ever in sight
+    readonly List<Cell> near = new List<Cell>(); // the cells one could see from where the eye was lately
+    Vector3 nearFrom;
+    float nearFar = -1;
     float[] heights;
     Terrain terrain;
     int builtCount;
@@ -59,7 +68,38 @@ public class ForestRenderer : MonoBehaviour
         RenderPipelineManager.beginCameraRendering += Draw;
     }
 
-    void OnDisable() { RenderPipelineManager.beginCameraRendering -= Draw; }
+    void OnDisable() { RenderPipelineManager.beginCameraRendering -= Draw; Forget(); }
+
+    // ---- Shapes made in code
+
+    Material own;
+    bool wants;
+    readonly Dictionary<int, Mesh> shapes = new Dictionary<int, Mesh>();
+
+    void Forget()
+    {
+        foreach (var shape in shapes.Values) Destroy(shape);
+        shapes.Clear();
+        if (own != null) Destroy(own);
+        own = null;
+    }
+
+    Mesh Shape(int which)
+    {
+        if (!shapes.TryGetValue(which, out var shape)) shapes[which] = shape = ProtectTheKing.RealmShape.Make((ProtectTheKing.Growth)(which / 2), which % 2 == 1);
+        return shape;
+    }
+
+    /// One shape in a frame, while the trees that need it are still deep in the fog.
+    void LateUpdate()
+    {
+        if (own == null || !wants) return;
+        foreach (var cell in near)
+            foreach (var group in cell.groups)
+                for (int k = group.sort * 6; k < group.sort * 6 + 6; k += 2)
+                    if (batches[k].shape >= 0 && batches[k].mesh == null) { batches[k].mesh = batches[k + 1].mesh = Shape(batches[k].shape); return; }
+        wants = false;
+    }
 
 #if UNITY_EDITOR
     // Shows trees painted or removed with the terrain tools.
@@ -72,6 +112,8 @@ public class ForestRenderer : MonoBehaviour
     void Rebuild()
     {
         cells.Clear();
+        near.Clear(); used.Clear();
+        nearFar = -1;
         batches = null;
         terrain = GetComponent<Terrain>();
         if (models.Length == 0 || terrain.terrainData == null) return;
@@ -87,12 +129,19 @@ public class ForestRenderer : MonoBehaviour
         var created = new List<Batch>();
         var sorts = new Dictionary<(int model, int colour), int>();
         var modelOf = new List<int>();
+        var everywhere = new Bounds(terrain.transform.position + terrain.terrainData.size / 2, terrain.terrainData.size * 1.2f);
         int SortOf(int m, Color32 colour)
         {
-            var key = (m, colour.r << 16 | colour.g << 8 | colour.b);
+            var key = (m, m < 0 ? 0 : colour.r << 16 | colour.g << 8 | colour.b);
             if (sorts.TryGetValue(key, out int sort)) return sort;
             sorts[key] = sort = sorts.Count;
             modelOf.Add(m);
+            if (m < 0)
+            {
+                var look = new RenderParams(Stuff()) { layer = gameObject.layer, receiveShadows = false, shadowCastingMode = ShadowCastingMode.Off, worldBounds = everywhere };
+                for (int k = 0; k < 6; k++) created.Add(new Batch { shape = (-1 - m) * 2 + (k < 2 ? 0 : 1), offset = Matrix4x4.identity, settings = look });
+                return sort;
+            }
             for (int level = 0; level < 3; level++)
             {
                 var source = lods[m][Mathf.Min(level, lods[m].Length - 1)].renderers[0];
@@ -116,7 +165,7 @@ public class ForestRenderer : MonoBehaviour
                             matProps = tint,
                             receiveShadows = true,
                             shadowCastingMode = shadow == 1 ? ShadowCastingMode.On : ShadowCastingMode.Off,
-                            worldBounds = new Bounds(terrain.transform.position + terrain.terrainData.size / 2, terrain.terrainData.size * 1.2f)
+                            worldBounds = everywhere
                         }
                     });
             }
@@ -136,12 +185,19 @@ public class ForestRenderer : MonoBehaviour
             if (tree.prototypeIndex >= models.Length) continue;
             var position = Vector3.Scale(tree.position, data.size) + terrain.transform.position;
             if (playing && ProtectTheKing.RealmPainter.Takes(position, trunk[tree.prototypeIndex], tree.widthScale, tree.heightScale, tree.rotation)) continue;
+            var sapling = new Sapling { model = tree.prototypeIndex, colour = tree.color, wide = tree.widthScale, high = tree.heightScale, turn = tree.rotation };
+            if (playing)
+            {
+                if (!ProtectTheKing.Woods.Turn(position, trunk[tree.prototypeIndex], ref sapling.model, ref sapling.colour, ref sapling.wide, ref sapling.high, out var shape)) continue;
+                if (shape != null) sapling.model = -1 - (int)shape.Value;
+            }
+            sapling.plant = sapling.model < 0 ? !trunk[tree.prototypeIndex] : heights[sapling.model] < 5;
             var key = new Vector2Int(Mathf.FloorToInt(position.x / CellSize), Mathf.FloorToInt(position.z / CellSize));
             if (!sorted.TryGetValue(key, out var lists)) sorted[key] = lists = new Dictionary<int, List<Matrix4x4>>();
-            int sort = SortOf(tree.prototypeIndex, tree.color);
+            int sort = SortOf(sapling.model, sapling.colour);
             if (!lists.TryGetValue(sort, out var list)) lists[sort] = list = new List<Matrix4x4>();
-            var turn = Stand(ref position, tree, data.GetInterpolatedNormal(tree.position.x, tree.position.z));
-            list.Add(Matrix4x4.TRS(position, turn, new Vector3(tree.widthScale, tree.heightScale, tree.widthScale)) *
+            var turn = Stand(ref position, sapling, data.GetInterpolatedNormal(tree.position.x, tree.position.z));
+            list.Add(Matrix4x4.TRS(position, turn, new Vector3(sapling.wide, sapling.high, sapling.wide)) *
                      created[sort * 6].offset);
         }
         foreach (var lists in sorted.Values)
@@ -150,8 +206,8 @@ public class ForestRenderer : MonoBehaviour
             int n = 0;
             foreach (var (sort, list) in lists)
             {
-                cell.groups[n] = new Group { sort = sort, plant = heights[modelOf[sort]] < 5, all = list.ToArray() };
-                var mesh = created[sort * 6].mesh.bounds;
+                cell.groups[n] = new Group { sort = sort, plant = modelOf[sort] < 0 ? ProtectTheKing.RealmShape.Low((ProtectTheKing.Growth)(-1 - modelOf[sort])) : heights[modelOf[sort]] < 5, all = list.ToArray() };
+                var mesh = modelOf[sort] < 0 ? ProtectTheKing.RealmShape.Measure((ProtectTheKing.Growth)(-1 - modelOf[sort])) : created[sort * 6].mesh.bounds;
                 foreach (var matrix in list)
                 {
                     var box = new Bounds(matrix.MultiplyPoint3x4(mesh.center), Vector3.one * (mesh.size.magnitude * matrix.lossyScale.y));
@@ -169,7 +225,7 @@ public class ForestRenderer : MonoBehaviour
 
     /// Every tree leans its own way, always the same for the same place. Low plants follow the slope;
     /// trees grow upwards, but sink in a little there so that no root hangs in the air.
-    Quaternion Stand(ref Vector3 position, TreeInstance tree, Vector3 normal)
+    Quaternion Stand(ref Vector3 position, Sapling tree, Vector3 normal)
     {
         uint h;
         unchecked
@@ -179,21 +235,47 @@ public class ForestRenderer : MonoBehaviour
             h ^= h >> 13;
         }
         float direction = (h & 0xffff) / 65536f * Mathf.PI * 2, amount = (h >> 16) / 65536f;
-        float most = tree.prototypeIndex < lean.Length ? lean[tree.prototypeIndex] : 0;
+        float most = tree.model < 0 ? tree.plant ? 0 : 5 : tree.model < lean.Length ? lean[tree.model] : 0;
         // Most stand nearly straight, a few lean a lot.
         var turn = Quaternion.AngleAxis(most * amount * Mathf.Sqrt(amount), new Vector3(Mathf.Cos(direction), 0, Mathf.Sin(direction))) *
-                   Quaternion.Euler(0, tree.rotation * Mathf.Rad2Deg, 0);
-        if (heights[tree.prototypeIndex] < 5) return Quaternion.FromToRotation(Vector3.up, normal) * turn;
+                   Quaternion.Euler(0, tree.turn * Mathf.Rad2Deg, 0);
+        if (tree.plant) return Quaternion.FromToRotation(Vector3.up, normal) * turn;
         float slope = Mathf.Sqrt(normal.x * normal.x + normal.z * normal.z) / Mathf.Max(0.3f, normal.y);
-        position.y -= Mathf.Min(1.2f, slope * 0.7f * tree.widthScale);
+        position.y -= Mathf.Min(1.2f, slope * 0.7f * tree.wide);
         return turn;
+    }
+
+    /// The saved material of the realms, painted with bark. A build throws away what no saved material uses, and a phone would draw nothing.
+    Material Stuff()
+    {
+        if (own != null) return own;
+        own = new Material(Resources.Load<Material>("RealmStuff")) { name = "Woods", enableInstancing = true, hideFlags = HideFlags.HideAndDontSave };
+        own.SetTexture("_GrainMap", ProtectTheKing.Grain.Map);
+        own.SetFloat("_Slice", (float)ProtectTheKing.Stuff.Bark);
+        return own;
+    }
+
+    /// Of ten thousand cells only some dozens lie near enough. They are looked for anew after a few steps, or when the fog lifts.
+    void Gather(Vector3 eye, float far)
+    {
+        const float Step = 9;
+        if (nearFar >= far && nearFar < far * 1.6f + 40 && (eye - nearFrom).sqrMagnitude < Step * Step) return;
+        nearFrom = eye; nearFar = far * 1.15f + 8;
+        near.Clear();
+        wants = true;
+        foreach (var cell in cells)
+        {
+            float dx = cell.x - eye.x, dz = cell.z - eye.z, reach = nearFar + Step + cell.radius;
+            if (dx * dx + dz * dz <= reach * reach) near.Add(cell);
+        }
     }
 
     void Draw(ScriptableRenderContext context, Camera camera)
     {
         if (batches == null || camera.cameraType == CameraType.Preview || camera.cameraType == CameraType.Reflection) return;
         if ((camera.cullingMask & (1 << gameObject.layer)) == 0) return;
-        foreach (var batch in batches) batch.count = 0;
+        foreach (var batch in used) batch.count = 0;
+        used.Clear();
 
         // While editing, look further so the whole forest can be seen from above.
         float far = camera.cameraType == CameraType.SceneView ? 2900 : treeDistance;
@@ -201,7 +283,8 @@ public class ForestRenderer : MonoBehaviour
         bool shadows = RenderSettings.sun != null && RenderSettings.sun.shadows != LightShadows.None;
         var eye = camera.transform.position;
         GeometryUtility.CalculateFrustumPlanes(camera, planes);
-        foreach (var cell in cells)
+        Gather(eye, far);
+        foreach (var cell in near)
         {
             float dx = cell.x - eye.x, dz = cell.z - eye.z, reach = far + cell.radius;
             if (dx * dx + dz * dz > reach * reach) continue;
@@ -216,15 +299,16 @@ public class ForestRenderer : MonoBehaviour
                 if (group.plant && distance > plantDistance) continue;
                 var source = group.all;
                 var batch = batches[group.sort * 6 + level * 2 + (shadow && !group.plant ? 1 : 0)];
+                if (batch.count == 0) used.Add(batch);
                 if (batch.matrices.Length < batch.count + source.Length)
                     System.Array.Resize(ref batch.matrices, Mathf.Max(batch.matrices.Length * 2, batch.count + source.Length));
                 System.Array.Copy(source, 0, batch.matrices, batch.count, source.Length);
                 batch.count += source.Length;
             }
         }
-        foreach (var batch in batches)
+        foreach (var batch in used)
         {
-            if (batch.count == 0) continue;
+            if (batch.shape >= 0 && batch.mesh == null) batch.mesh = Shape(batch.shape); // set down right before it
             batch.settings.camera = camera;
             for (int start = 0; start < batch.count; start += BatchLimit)
                 Graphics.RenderMeshInstanced(batch.settings, batch.mesh, 0, batch.matrices, Mathf.Min(BatchLimit, batch.count - start), start);

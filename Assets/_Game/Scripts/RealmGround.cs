@@ -68,13 +68,13 @@ namespace ProtectTheKing
 
         internal static void Clear() { if (soils != null) Object.Destroy(soils); if (covers != null) Object.Destroy(covers); soils = covers = null; }
 
-        /// How little green grows at a place: 0 as everywhere, 1 nothing.
+        /// How little green grows at a place, in a realm or in a poor wood: 0 as everywhere, 1 nothing.
         internal static float Bare(Vector3 at)
         {
             if (bare == null) return 0;
             float x = Mathf.Clamp(at.x / Texel - 0.5f, 0, Size - 1.001f), z = Mathf.Clamp(at.z / Texel - 0.5f, 0, Size - 1.001f);
             int i = (int)z * Size + (int)x; x -= (int)x; z -= (int)z;
-            return Mathf.Lerp(Mathf.Lerp(bare[i], bare[i + 1], x), Mathf.Lerp(bare[i + Size], bare[i + Size + 1], x), z);
+            return Mathf.Max(Woods.Bare(at), Mathf.Lerp(Mathf.Lerp(bare[i], bare[i + 1], x), Mathf.Lerp(bare[i + Size], bare[i + Size + 1], x), z));
         }
 
         /// Metres to the middle of the next road, to about two metres; beyond ten it only says: far.
