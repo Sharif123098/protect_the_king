@@ -18,7 +18,7 @@ namespace ProtectTheKing
             public bool halved;
         }
 
-        const int Head = 0, Neck = 1, Hips = 2, Arm = 3, Leg = 5, Elbow = 7, Hand = 9, Knee = 11, Foot = 13, Points = 15, Most = 6;
+        const int Head = 0, Neck = 1, Hips = 2, Arm = 3, Leg = 5, Elbow = 7, Hand = 9, Knee = 11, Foot = 13, Points = 15, Most = 8;
         const float Weight = 9.8f, Fastest = 9, Rub = 0.5f;
         const int Earth = 1; // the layer of everything that does not move
 

@@ -342,6 +342,7 @@ namespace ProtectTheKing
             Met = true;
             if (band != null) band.sprung = true;
             if (home != null) home.Found = true;
+            body.Flare(1.4f);
             if (State == CreatureState.Attacking) { body.SetEyes(true); body.Mood = CreatureMood.Hunt; return; }
             Rise();
         }

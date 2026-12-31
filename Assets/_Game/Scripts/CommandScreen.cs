@@ -509,7 +509,13 @@ namespace ProtectTheKing
             bar.rectTransform.sizeDelta = new Vector2(width * share, bar.rectTransform.sizeDelta.y);
         }
 
-        void FindNearest() => nearest = eye != null ? Threat.Nearest(eye.position, DangerReach, true) : null;
+        void FindNearest()
+        {
+            if (eye == null) { nearest = null; return; }
+            var unseen = Creature.FromAside(eye, out pressing); // who comes at him from where he does not look goes before who is only near
+            nearest = unseen != null ? unseen.Threat : Threat.Nearest(eye.position, DangerReach, true);
+        }
+        bool pressing; // it is about to strike
 
         /// His own health while it matters, where the nearest enemy is when he cannot see it, and the fallen guard beside him.
         void ShowFight(float now)
@@ -527,7 +533,7 @@ namespace ProtectTheKing
             float turn = 0;
             if (nearest != null && nearest.Alive && !nearest.Hidden && eye != null)
                 turn = Vector3.SignedAngle(Walker.Flat(eye.forward), Walker.Flat(nearest.Position - eye.position), Vector3.up);
-            Fade(arcFade, Mathf.MoveTowards(arcFade.alpha, Mathf.Abs(turn) > 38 ? 0.6f : 0, Time.unscaledDeltaTime * 4));
+            Fade(arcFade, Mathf.MoveTowards(arcFade.alpha, Mathf.Abs(turn) > 38 ? pressing ? 0.8f + 0.2f * Mathf.Sin(Time.unscaledTime * 14) : 0.5f : 0, Time.unscaledDeltaTime * (pressing ? 9 : 4)));
             if (turn != 0) arc.rectTransform.localRotation = Quaternion.Euler(0, 0, 14 - turn);
 
             string ask = Prompts.Words;

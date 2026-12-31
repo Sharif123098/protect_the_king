@@ -473,10 +473,10 @@ namespace ProtectTheKing
                 flip = now.move == CreatureMove.Attack ? -flip : Next() < 0.5f ? -1 : 1;
                 if (now.move == CreatureMove.Die)
                 {
-                    // Away from the blow that felled it; sometimes over the arm that struck.
+                    // Away from the blow that felled it.
                     fallen = shown;
                     var away = new Vector3(reel.way.x, 0, reel.way.z);
-                    fallWay = reel.force > 0.3f && away.sqrMagnitude > 0.1f && Next() < 0.7f ? Quaternion.Euler(0, Next(-28, 28), 0) * away.normalized : Out(Next(20, 42) * flip);
+                    fallWay = reel.force > 0.3f && away.sqrMagnitude > 0.1f ? Quaternion.Euler(0, Next(-28, 28), 0) * away.normalized : Out(Next(20, 42) * flip);
                 }
             }
             else if (acting && now.time < 0) { before = shown; mix = 1; } // broken off

@@ -377,7 +377,7 @@ namespace ProtectTheKing
         {
             if (frame == null) return;
             costume?.Follow(gone || beyond, eye != null ? eye.transform : null);
-            if (((Time.frameCount + turn) & 7) == 0) Fog();
+            if (((Time.frameCount + turn) & 7) == 0) { Fog(); Notice(); }
             if (eyes.Length > 0 && eyes[0].enabled && ((Time.frameCount + turn) & 3) == 0) Widen();
             if (great && skin.isVisible) { open = Mathf.MoveTowards(open, dead ? 0 : Heart, Time.deltaTime * 4); regalia.Beat(open, hearts[(int)kind], eye != null ? eye.transform : null); }
             if (fall == Fall.Falling || fall == Fall.Lying) { Sink(Time.deltaTime); return; }
@@ -444,6 +444,18 @@ namespace ProtectTheKing
         /// The same for a blow.
         public void RehearseBlow(BodyPart part, Vector3 lever, Vector3 way, float hard, Weapon weapon) => Rig.reel.Take(part, lever, way, hard, weapon, true);
 
+        float noticed;
+        int told;
+        /// How much its hide stands out in the dark, see Stuff.shader. What hides or pretends to be a man looks like everything else; what comes stands out, and most of all what strikes.
+        void Notice()
+        {
+            if (gone || beyond || kind == Kind.Wraith) return;
+            float want = costume != null && costume.Man ? 0 : (dead ? 0.3f : Time.time < flareUntil ? 1 : Mood == CreatureMood.Hunt ? 0.8f : 0.5f) * (1 - hidden);
+            noticed = Mathf.MoveTowards(noticed, want, 0.12f);
+            int now = Mathf.RoundToInt(noticed * 255) | (turn * 97 & 255) << 8;
+            if (now != told) skin.SetShaderUserValue((uint)(told = now));
+        }
+
         /// What the fog hides completely needs no drawing. The eyes are seen from further off.
         void Fog()
         {
@@ -461,7 +473,7 @@ namespace ProtectTheKing
         {
             if (eye == null) eye = Camera.main;
             if (eye == null) return;
-            var size = Vector3.one * Mathf.Clamp(Vector3.Distance(eye.transform.position, transform.position) * 0.002f / eyeSize, 1, 3.5f) * (1 + 1.3f * flare);
+            var size = Vector3.one * Mathf.Clamp(Vector3.Distance(eye.transform.position, transform.position) * 0.002f / eyeSize, 1, 3.5f) * (1 + 0.5f * flare);
             if (Time.time > flareUntil) flare = 0;
             foreach (var one in eyes) one.transform.localScale = size;
         }

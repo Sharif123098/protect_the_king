@@ -104,6 +104,9 @@ namespace ProtectTheKing
             seed = Random.value * 50;
         }
 
+        /// It passes for a soldier.
+        public bool Man => worn == Costume.Man;
+
         public void Wear(Costume what)
         {
             worn = what;

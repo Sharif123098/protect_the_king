@@ -81,6 +81,9 @@ Shader "ProtectTheKing/Stuff"
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                // Only creatures say this about themselves, see CreatureBody.Notice: how much they stand out (0 for everything else), and which way their hide leans.
+                uint told = unity_RendererUserValue;
+                half beast = (told & 255) / 255.0, hide = ((told >> 8) & 255) / 255.0;
                 Grained g = Weave(input.uv.zw, input.stuff);
                 half3 paint = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb * _BaseColor.rgb * input.colour.rgb;
                 half metal = step(3.5, input.stuff) * step(input.stuff, 5.5), skin = step(input.stuff, 0.5), soft = step(0.5, input.stuff) * step(input.stuff, 2.5);
@@ -100,6 +103,7 @@ Shader "ProtectTheKing/Stuff"
 
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = paint * g.light;
+                surface.albedo = lerp(surface.albedo, (surface.albedo * 1.7 + 0.026) * lerp(half3(1.12, 0.97, 0.84), half3(0.88, 1.02, 1.12), hide), beast);
                 surface.alpha = 1;
                 surface.occlusion = 1;
                 surface.specular = lerp(half3(1, 1, 1), paint * 1.6 + 0.15, metal) * g.shine;
@@ -112,8 +116,14 @@ Shader "ProtectTheKing/Stuff"
                 surface.emission += data.bakedGI * paint * (rim * (soft * 0.9 + skin * 0.7));
                 surface.emission += SampleSH(reflect(-data.viewDirectionWS, data.normalWS)) * surface.specular * (0.35 + rim);
 
+                // The night lies on a creature as a thin edge from above, and a trace of it on the hide, so that its form can be read where no lamp is.
+                half above = data.normalWS.y * 0.5 + 0.5;
+                surface.emission += beast * ((1 - facing) * (1 - facing) * (0.25 + 0.75 * above) * half3(0.045, 0.056, 0.07) + surface.albedo * (0.06 + 0.12 * above));
+
                 half4 colour = UniversalFragmentBlinnPhong(data, surface);
-                return half4(MixFog(min(colour.rgb, 12), data.fogCoord), 1); // a lamp right beside a thing must not blind the glow
+                half3 seen = min(colour.rgb, 12); // a lamp right beside a thing must not blind the glow
+                float3 off = input.world - GetCameraPositionWS();
+                return half4(lerp(MixFog(seen, data.fogCoord), seen, beast * 0.5 * saturate(1.25 - dot(off, off) * 0.002)), 1); // near by, fog hides what attacks a little less
             }
             ENDHLSL
         }

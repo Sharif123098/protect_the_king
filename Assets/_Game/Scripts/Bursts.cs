@@ -17,7 +17,7 @@ namespace ProtectTheKing
             if (volley == null) return;
             var system = all[(int)matter];
             if (system == null) all[(int)matter] = system = Make(matter, Ambushes.Stuff);
-            int many = Mathf.RoundToInt(Random.Range(4f, 7f) * strong) + 2;
+            int many = Mathf.RoundToInt(Random.Range(5f, 9f) * strong) + 3;
             float spread = Random.Range(0.35f, 0.8f), quick = Random.Range(1.6f, 3f) * (0.7f + 0.4f * strong);
             var one = new ParticleSystem.EmitParams();
             for (int i = 0; i < many; i++)

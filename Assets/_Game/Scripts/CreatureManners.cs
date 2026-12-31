@@ -74,6 +74,7 @@ namespace ProtectTheKing
             Threat.Open = true;
             body.Mood = CreatureMood.Hunt;
             body.SetEyes(true);
+            body.Flare(1.4f);
             if (IsChampion)
             {
                 Begin(Kind == Kind.Rootfiend || Kind == Kind.Zombie || Kind == Kind.Wraith ? Act.Close : Act.Advance, 9);

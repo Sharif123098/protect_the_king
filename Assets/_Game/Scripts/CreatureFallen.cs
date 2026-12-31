@@ -24,7 +24,7 @@ namespace ProtectTheKing
             Vector3 head = body.Spot(BodyPart.Head), from = blow.place, way = blow.way;
             bool blade = blow.weapon == Weapon.Sword;
             if (blade) { if (Ambushes.Eye == null) return false; from = Ambushes.Eye.position; way = Ambushes.Eye.forward; }
-            return Vector3.Cross(head - from, way).magnitude < (blade ? 0.15f : 0.18f) * Mathf.Max(1, body.Tall);
+            return Vector3.Cross(head - from, way).magnitude < (blade ? 0.26f : 0.18f) * Mathf.Max(1, body.Tall);
         }
 
         /// Nothing holds it up any more. speed: how fast it goes just now.

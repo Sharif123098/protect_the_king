@@ -368,7 +368,7 @@ namespace ProtectTheKing
             {
                 if (acting) { before = shown; mix = 1; }
                 flip = now.move == CreatureMove.Attack ? -flip : Next() < 0.5f ? -1 : 1;
-                if (now.move == CreatureMove.Die) for (int i = 0; i < shreds.Length; i++) shreds[i] = new Vector3(Next(-0.42f, 0.42f), Next(0.1f, 0.6f), Next(-0.42f, 0.42f)) + reel.way * (reel.force * Next(0.1f, 0.7f)); // the blow takes her along
+                if (now.move == CreatureMove.Die) for (int i = 0; i < shreds.Length; i++) shreds[i] = new Vector3(Next(-0.42f, 0.42f), Next(0.1f, 0.6f), Next(-0.42f, 0.42f)) + reel.way * (reel.force * Next(0.4f, 1.5f)); // the blow takes her along
             }
             else if (acting && now.time < 0) { before = shown; mix = 1; } // broken off
             acting = now.time >= 0;
@@ -398,12 +398,12 @@ namespace ProtectTheKing
             if (acting && now.move == CreatureMove.Down)
             {
                 // The blow goes through her and takes half of her along; she gathers herself again.
-                if (now.time < dt * 1.5f) for (int i = 0; i < shreds.Length; i++) shreds[i] = reel.way * Next(0.1f, 0.6f) + new Vector3(Next(-0.2f, 0.2f), Next(-0.15f, 0.3f), Next(-0.2f, 0.2f));
+                if (now.time < dt * 1.5f) for (int i = 0; i < shreds.Length; i++) shreds[i] = reel.way * (Mathf.Clamp(reel.force, 0.6f, 2) * Next(0.1f, 0.6f)) + new Vector3(Next(-0.2f, 0.2f), Next(-0.15f, 0.3f), Next(-0.2f, 0.2f));
                 tear = 0.75f * Ease(0, 0.12f, now.time) * (1 - Ease(0.35f, 1.4f, now.time));
             }
 
             float gone = Mathf.Max(now.hidden, 0.09f + 0.09f * Drift(0.8f, seed + 4)); // she is never quite there
-            if (acting && now.move == CreatureMove.Hit) gone = Mathf.Max(gone, 0.42f * Ease(0, 0.07f, now.time) * (1 - Ease(0.12f, 0.5f, now.time)));
+            if (reel.Busy) gone = Mathf.Max(gone, 0.5f * Mathf.Clamp01((reel.chest.at.magnitude + reel.head.at.magnitude * 0.6f + reel.hips.at.magnitude * 0.5f) / 34)); // as much of her flickers away as the blow has thrown her
             if (acting && now.move == CreatureMove.Down) gone = Mathf.Max(gone, 0.65f * Ease(0, 0.12f, now.time) * (1 - Ease(0.4f, 1.3f, now.time)));
             if (now.dead > 0) gone = Mathf.Max(gone, Ease(0.12f, 0.98f, now.dead));
             skin.SetShaderUserValue((uint)(Mathf.Clamp01(gone) * 65535));
