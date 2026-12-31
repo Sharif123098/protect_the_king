@@ -12,6 +12,7 @@ namespace ProtectTheKing.EditorTools
         const float Beat = 0.1f, AtKing = 6; // metres from the wall of the carriage: so near he is with the king
 
         static readonly Dictionary<string, float> does = new Dictionary<string, float>();
+        static readonly Dictionary<string, float> idleBy = new Dictionary<string, float>();
         static float began = -1, all, acts, ready, covers, idles, pressed, pressedMen, reacted, next;
         static float fought, home, crowd, moods, sides;
         static int reactions, hurts, dead, downs, leastHome, mostOn;
@@ -37,7 +38,7 @@ namespace ProtectTheKing.EditorTools
 
         internal static void Begin()
         {
-            does.Clear(); seen.Clear(); foes.Clear();
+            does.Clear(); idleBy.Clear(); seen.Clear(); foes.Clear();
             began = Time.time;
             all = acts = ready = covers = idles = pressed = pressedMen = reacted = fought = home = crowd = moods = sides = harm = 0;
             reactions = hurts = dead = downs = mostOn = 0;
@@ -52,7 +53,7 @@ namespace ProtectTheKing.EditorTools
             return "FIGHTCARE " + string.Join(", ", Names.Select((n, i) => n + " " + N(numbers[i]))) + "\n   " + N(fought) + " s of fighting, " + N(all, "0") + " man-seconds within 22 m; while one is at the king " + N(pressedMen / Mathf.Max(0.01f, pressed)) + " men on it over " + N(pressed) + " s; worst man " + N(least * 100, "0") + "%, they killed " + dead + "\n   " + Doings(18);
         }
 
-        internal static string Doings(int most) => string.Join(", ", does.OrderByDescending(p => p.Value).Take(most).Select(p => p.Key + " " + N(p.Value / Mathf.Max(0.01f, all) * 100, "0") + "%"));
+        internal static string Doings(int most) => "idle while " + string.Join(", ", idleBy.OrderByDescending(p => p.Value).Take(5).Select(p => p.Key + " " + N(p.Value, "0.0") + " s")) + " | " + string.Join(", ", does.OrderByDescending(p => p.Value).Take(most).Select(p => p.Key + " " + N(p.Value / Mathf.Max(0.01f, all) * 100, "0") + "%"));
 
         /// Every frame of a test. A word for the log, or null.
         public static string Frame()
@@ -94,7 +95,7 @@ namespace ProtectTheKing.EditorTools
                 if (g.TestFoe != null) { acts += Beat; continue; }
                 // Weapon up and eyes on it, or weapon up and his back to the king: both are at work. Whoever does neither is idle.
                 bool faces = Threat.All.Any(t => t.ScaresKing && !t.Hidden && (t.Position - g.Position).sqrMagnitude < 484 && Vector3.Angle(Walker.Flat(t.Position - g.Position), g.transform.forward) < 45), outward = Vector3.Angle(off, g.transform.forward) < 75;
-                if (!g.TestTense) idles += Beat; else if (faces) ready += Beat; else if (outward) covers += Beat; else idles += Beat;
+                if (g.TestTense && faces) ready += Beat; else if (g.TestTense && outward) covers += Beat; else { idles += Beat; idleBy[g.Doing] = (idleBy.TryGetValue(g.Doing, out float n) ? n : 0) + Beat; }
             }
             // In the first two seconds nobody can be where he wants to be.
             if (fought > 2) leastHome = Mathf.Min(leastHome, with);

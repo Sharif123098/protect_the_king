@@ -117,6 +117,7 @@ namespace ProtectTheKing
             bool first = Spotter == this || (sees != null && (sees.Position - Position).sqrMagnitude < 64);
             noticeAt = now + (first ? Random.Range(0, 0.4f) : Random.Range(0.15f, duty == Duty.Scout || duty == Duty.Hound ? 0.6f : 1.1f)); // some are slow to grasp it, but not those whose ears are their trade
             nextTrick = noticeAt + Random.Range(0.2f, 1.5f);
+            Steel();
         }
 
         static Vector3 ToDanger(King king)
@@ -488,7 +489,7 @@ namespace ProtectTheKing
             if (figure == null) return;
             if (Alarmed && now >= noticeAt)
             {
-                figure.LookAt((opponent != null ? opponent.Position : DangerPlace) + Vector3.up * 1.4f);
+                figure.LookAt((opponent != null ? opponent.Position : (task == Task.Watch || task == Task.Close) && now > glimpseUntil ? Position + eyes.normalized * 9 : DangerPlace) + Vector3.up * 1.4f);
                 watched = null;
                 glancing = true;
                 glanceUntil = now + 0.5f;

@@ -190,6 +190,7 @@ namespace ProtectTheKing
             WatchPlayer();
             CatchBreath();
             var king = King.Instance;
+            if (!Alarmed || CastleLife.Home || Order != Order.ProtectKing) { task = Task.None; quarry = null; }
             if (CastleLife.Home && Order == Order.ProtectKing) { ThinkAtHome(king); return; }
             if (idle != Ease.None || seated) Rouse();
             WeighUp(king);
@@ -201,6 +202,7 @@ namespace ProtectTheKing
             KeepClear(king);
             React();
             Spy(king);
+            Uneasy(king);
             walker.Strafes = false;
 
             if (!Sags(king) && !Covering() && !Spying() && !Bless() && !Tend() && (opponent != null || rides || !StepAside()))
@@ -248,6 +250,7 @@ namespace ProtectTheKing
             Vector3 centre = Stead(king, out float near);
             if (Alarmed && !Aware && (sees == null || (sees.Position - Position).sqrMagnitude > 49)) fights = false; // has not grasped it yet
             else if (centre != king.Position) fights = Engage(centre, near, true, Position);
+            else if (Aware && Ruled && Acts(king)) { EndErrand(); BeginDuty(); return; }
             else if (Outpost) fights = Engage(Post, 10, true, Post);
             else switch (duty)
             {
@@ -265,7 +268,7 @@ namespace ProtectTheKing
                 default: fights = Engage(Post, Venture, true, Post); break;
             }
             if (fights && !ForCommander) EndErrand();
-            if (fights) { if (opponent != null) minds = opponent; BeginDuty(); } else if (!Alarmed || !Join(king)) DoDuty(king);
+            if (fights) { if (opponent != null) minds = opponent; BeginDuty(); } else if (duty != Duty.Torch || !Aware || Outpost || ForCommander || !LightFight(king)) DoDuty(king);
         }
 
         void Hold()
@@ -560,6 +563,7 @@ namespace ProtectTheKing
                 foreach (var g in All) if (g != this && g.opponent == t && g.side >= 0) busy++;
                 bool upon = (t.Position - Position).sqrMagnitude < 5.8f; // it is upon him: no time to count
                 if (busy >= Enough(t) + (upon ? 1 : 0) || t != opponent && Time.time < breathUntil && !upon) continue;
+                if (!upon && task != Task.None && task != Task.Light && t != quarry && !(task == Task.Close && Pressing(t))) continue; // others have it in hand
                 if (!upon && opponent == null && far > 36 && Plenty()) continue;
                 float worth = (t.Position - Position).magnitude + Mathf.Sqrt(far) * 0.5f + (busy < 2 ? 0 : (busy - 1) * 4) - (t == opponent ? 4 : 0) - (Pressing(t) ? 5 : 0) + (!upon && CartBetween(Position, t.Position) ? 7 : 0); // whoever stands on its side of the carriage takes it
                 if (worth < least) { least = worth; best = t; }

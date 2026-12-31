@@ -54,6 +54,10 @@ namespace ProtectTheKing
         /// The blow that lands right now goes exactly where it was aimed.
         public static bool Aimed;
 
+        /// From when until when it is open: its blow has come down and it has not found its balance yet, or it reels.
+        public float OpenFrom { get; private set; } = -1;
+        public float OpenUntil { get; private set; } = -1;
+
         public event Action<Vector3> Struck; // from where
         public event Action Fell;
         /// Its blow was parried so well that it reels. From where.
@@ -67,8 +71,8 @@ namespace ProtectTheKing
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
         public void Restore() => Health = health;
-        public void Stagger(Vector3 from) { if (Alive) Staggered?.Invoke(from); }
-        public void WindUp(Life victim, float landsIn) { if (Alive) Winding?.Invoke(this, victim, landsIn); }
+        public void Stagger(Vector3 from) { if (!Alive) return; OpenFrom = Time.time; OpenUntil = OpenFrom + 1.2f; Staggered?.Invoke(from); }
+        public void WindUp(Life victim, float landsIn) { if (!Alive) return; OpenFrom = Time.time + landsIn + 0.05f; OpenUntil = OpenFrom + 0.8f; Winding?.Invoke(this, victim, landsIn); }
 
         /// The simple blow of a guard, or of anything that does not know where it strikes.
         public void TakeHit(float damage, Vector3 from)

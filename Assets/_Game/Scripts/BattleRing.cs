@@ -4,28 +4,28 @@ using Random = UnityEngine.Random;
 
 namespace ProtectTheKing
 {
-    /// Nobody only watches a fight. Whoever finds no room at an enemy closes the ring around it: weapon up, a feint, a quick stab from the side, a cry, and in for a comrade who can bear no more. When king or carriage are struck everybody runs there.
+    /// Around one enemy: those who find no room at it close the ring, weapon up, a feint, a quick stab when it is open, a cry, and in for a comrade who can bear no more. Who goes there at all: BattleShares.cs.
     public sealed partial class Guard
     {
         const float NearBy = 26, FarOff = 45, PostNear = 17, PostFar = 34; // from how far he comes: to any enemy, to one that is at the king; the last two for those with a post further out
 
         static Threat kingsFoe; // who has struck at king or carriage last
-        static float kingsFoeUntil, nextKingCry, nextFightCry, rearAt;
+        static float kingsFoeUntil, nextKingCry, nextFightCry;
 
         Threat joined; // what he has gone for although it is not at his own post
         Threat minds; // whom he keeps in the ring
         Threat hurtBy;
         float hurtByAt = -99, ringTurn, ringTurnAt, ringBeat, dartUntil, nextDart, breathUntil, getUpAt;
-        bool rear, darts;
+        bool darts;
 
-        static void ForgetFight() { kingsFoe = null; kingsFoeUntil = nextKingCry = nextFightCry = rearAt = 0; }
+        static void ForgetFight() { kingsFoe = null; kingsFoeUntil = nextKingCry = nextFightCry = nextUneasy = 0; stirred = null; ForgetShares(); }
 
         /// King or carriage have been struck from there: all who can still run come.
         internal static void KingStruck(Vector3 from)
         {
             float now = Time.time;
             var by = Threat.Nearest(from, 3.5f, true);
-            if (by != null) { kingsFoe = by; kingsFoeUntil = now + 6; }
+            if (by != null) { if (by != kingsFoe || now > kingsFoeUntil) shareAt = 0; kingsFoe = by; kingsFoeUntil = now + 6; }
             if (now < nextKingCry) return;
             nextKingCry = now + Random.Range(11f, 20f);
             Speech.Say(ClosestTo(from, 30), Of(kingCries), 0.95f);
@@ -44,67 +44,35 @@ namespace ProtectTheKing
             Speech.Say(this, Of(lines), 0.72f);
         }
 
-        /// The enemy that concerns him most: at the king, on a comrade who is hurt or down, or simply near. Null when it is not his fight.
-        Threat Concern(King king)
+        /// At home: the enemy that concerns him most: at the king, on a comrade who is hurt or down, or simply near. Null when it is not his fight.
+        Threat Concern()
         {
             Threat best = null;
-            bool post = Outpost;
-            float least = float.MaxValue, now = Time.time;
-            foreach (var t in Threat.All)
+            float least = float.MaxValue;
+            for (int i = 0; i < caseCount; i++)
             {
-                if (!Standing(t) || !t.ScaresKing) continue;
-                bool pressing = Pressing(t) || t == kingsFoe && now < kingsFoeUntil;
-                float d = Walker.Flat(t.Position - Position).magnitude, reach = pressing ? post ? PostFar : FarOff : post ? PostNear : NearBy;
-                if (d > reach || king != null && Walker.Flat(t.Position - king.Position).sqrMagnitude > 38 * 38 && d > 12) continue;
-                float worth = d - (pressing ? 12 : 0) - (t == minds || t == joined ? 3 : 0);
-                foreach (var g in All) if (g != this && g.hurtBy == t && now < g.hurtByAt + 4) { worth -= g.Floor ? 9 : 4; break; }
-                foreach (var g in Fallen) if ((g.Middle - t.Position).sqrMagnitude < 9) { worth -= 3; break; }
-                int on = 0;
-                foreach (var g in All) if (g != this && (g.opponent == t || g.minds == t)) on++;
-                worth += on * 1.4f;
-                if (worth < least) { least = worth; best = t; }
+                ref var it = ref cases[i];
+                if (!Standing(it.foe)) continue;
+                float d = Walker.Flat(it.at - Position).magnitude;
+                if (d > (it.pressing ? FarOff : NearBy) || it.far > 38 && d > 12) continue;
+                float worth = d - (it.pressing ? 12 : 0) - (it.hurts ? 4 : 0) - (it.foe == minds || it.foe == joined ? 4 : 0) + it.on * 1.4f;
+                if (worth < least) { least = worth; best = it.foe; }
             }
             return best;
         }
 
         bool Floor => getUpAt > 0;
 
-        /// One man in seven keeps the back of the king free, always the one who stands best for it. All others are for the fight.
-        static void ShareRear(King king)
-        {
-            float now = Time.time;
-            if (now < rearAt && rearAt < now + 9) return;
-            rearAt = now + 3;
-            Vector3 way = ToDanger(king);
-            int need = All.Count < 5 ? 0 : (All.Count + 2) / 7;
-            foreach (var g in All) if (g.duty == Duty.Shield) need = Mathf.Max(0, need - 1);
-            foreach (var g in All) g.rear = false;
-            for (; need > 0; need--)
-            {
-                Guard best = null;
-                float most = float.MinValue;
-                foreach (var g in All)
-                {
-                    if (g.rear || g.opponent != null || g.Outpost || g.duty != Duty.Outer && g.duty != Duty.Axeman && g.duty != Duty.Scout || g.Order != Order.ProtectKing || g.ForCommander) continue;
-                    Vector3 off = Walker.Flat(g.Position - king.Position);
-                    float worth = -Vector3.Dot(off, way) - off.magnitude * 0.3f;
-                    if (worth > most) { most = worth; best = g; }
-                }
-                if (best == null) return;
-                best.rear = true;
-            }
-        }
-
-        /// He takes part: at the enemy if there is room, otherwise in the ring around it. False when nothing near needs him.
+        /// In castle and yard, where nobody has shared them out: at the enemy if there is room, otherwise in the ring around it. False when nothing near needs him.
         bool Join(King king)
         {
             joined = null;
             if (!Aware || king == null || Marksman || rides || Serves || duty == Duty.Shield || duty == Duty.Banner || ForCommander || patient != null) { minds = null; return false; }
-            ShareRear(king);
-            var foe = Concern(king);
+            if (Time.time >= shareAt || shareAt > Time.time + 2) { shareAt = Time.time + ShareBeat; CountCases(king, 110, true); }
+            var foe = Concern();
             if (foe == null) { minds = null; return false; }
             float now = Time.time, away = Walker.Flat(foe.Position - Position).magnitude;
-            if (rear && !Pressing(foe) && away > 7) { minds = null; HoldRear(king); return true; }
+            if (number % 7 == 3 && !Pressing(foe) && away > 7) { minds = null; return false; } // some stay with the king
             if (minds != foe) { if (minds == null && away > 5) FightCry(Pressing(foe) ? kingCries : helpCries, 0.4f); minds = foe; ringTurnAt = 0; ringBeat = now + Random.Range(0.3f, 1.6f); }
             if (duty != Duty.Torch && now >= breathUntil && Room(foe) > 0)
             {
@@ -127,23 +95,13 @@ namespace ProtectTheKing
             return Enough(foe) - on;
         }
 
-        /// At the wall behind the king, eyes outward.
-        void HoldRear(King king)
-        {
-            Vector3 way = -ToDanger(king);
-            int before = 0;
-            foreach (var g in All) if (g.rear && g.number < number) before++;
-            way = Quaternion.Euler(0, before % 2 == 0 ? -28 - before * 9 : 28 + before * 9, 0) * way;
-            Keep(AtHull(king, way, 1.3f), king.Heading, king.Velocity.magnitude, way, Run, 0.9f, "Covering the rear");
-        }
-
         /// In for one who can bear no more: that one steps back out of reach and gets his breath.
         void Relieve(Threat foe, float now)
         {
             if (Walker.Flat(foe.Position - Position).sqrMagnitude > 49 || Life.Share < 0.4f) return;
             foreach (var g in All)
             {
-                if (g == this || g.opponent != foe || g.Life.Share > 0.4f || g.Life.Share > Life.Share - 0.25f || g.duty == Duty.Shield || g.landsAt > 0) continue;
+                if (g == this || g.opponent != foe || g.winded < 0.8f && (g.Life.Share > 0.4f || g.Life.Share > Life.Share - 0.25f) || g.duty == Duty.Shield || g.landsAt > 0) continue;
                 g.EndFight();
                 g.breathUntil = now + Random.Range(6f, 10f);
                 g.minds = foe;
@@ -160,7 +118,7 @@ namespace ProtectTheKing
         /// Around the enemy with the others, just out of its reach, and never quite still.
         void Ring(Threat foe)
         {
-            float now = Time.time, wide = foe.Girth + (duty == Duty.Torch ? 4.4f : now < breathUntil ? 5.6f : 3.1f + number % 3 * 0.35f);
+            float now = Time.time, wide = foe.Girth + (duty == Duty.Torch ? 4.4f : now < breathUntil ? 5.6f : 3.1f + number % 3 * 0.35f + (nerve == Nerve.Nervous ? 0.9f : nerve == Nerve.Bold ? -0.2f : 0));
             Vector3 from = Walker.Flat(Position - foe.Position);
             float away = from.magnitude, bearing = Bearing(from);
             if (now >= ringTurnAt || ringTurnAt > now + 9)
@@ -186,25 +144,26 @@ namespace ProtectTheKing
             // Too near is worse than too far: out of its claws, else only when it is worth a step.
             if (off < (resting ? 1.3f : 0.45f) && away > wide - 0.9f) { resting = true; walker.Stop(); }
             else { resting = false; Go(slot, away > 9 ? Run : Mathf.Clamp(1.2f + off * 1.1f, 1.5f, 4.2f), 0.3f); }
-            Say(now < breathUntil ? "Catching his breath" : away > 9 ? "Coming to help" : duty == Duty.Torch ? "Lighting the fight" : "Closing the ring");
-            if (away > wide + 2.5f || now < ringBeat || now < winceAt || landsAt > 0) return;
-            ringBeat = now + Random.Range(1.3f, 3.4f);
-            if (now < breathUntil) return;
-            float dice = Random.value;
-            if (duty != Duty.Torch && dice < 0.45f && now >= nextDart && !Darting(foe) && !CartBetween(Position, foe.Position))
+            Say(now < breathUntil ? "Catching his breath" : away > 9 ? "Coming to help" : duty == Duty.Torch ? "Lighting the fight" : nerve == Nerve.Patient || nerve == Nerve.Wary ? "Waiting for an opening" : "Closing the ring");
+            if (away > wide + 2.5f || now < winceAt || landsAt > 0 || now < breathUntil) return;
+            if (duty != Duty.Torch && now >= nextDart && Random.value < Eager && Opens(foe, now) && !Darting(foe) && !CartBetween(Position, foe.Position))
             {
-                // In from where it does not look, one blow, and out again.
-                nextDart = now + Random.Range(3.5f, 7f);
+                // That is what he has waited for: in, one blow, and out again.
+                nextDart = now + Random.Range(2.6f, 5.5f);
                 dartUntil = now + 2.6f;
-                darts = true;
                 joined = foe;
                 StartFight(foe);
-                darts = true; // StartFight has cleared it
+                darts = true;
                 nextBlow = now;
+                FightCry(openCries, 0.4f);
                 return;
             }
+            if (now < ringBeat) return;
+            ringBeat = now + Random.Range(1.3f, 3.4f);
+            if (task == Task.Circle) { Relieve(foe, now); if (opponent != null) return; }
+            float dice = Random.value;
             if (figure == null) return;
-            if (dice < 0.75f) { var was = opponent; opponent = foe; PickBlow(now); opponent = was; figure.Strike(mark3, plane, stabs, Random.Range(0.3f, 0.42f), 1, true); Sounds.Play(Noise.Swing, Position + Vector3.up, 0.35f); if (walker.Velocity.sqrMagnitude < 1) walker.Shove(-from.normalized * 1.6f); }
+            if (dice < 0.6f) { var was = opponent; opponent = foe; PickBlow(now); opponent = was; figure.Strike(mark3, plane, stabs, Random.Range(0.3f, 0.42f), 1, true); Sounds.Play(Noise.Swing, Position + Vector3.up, 0.35f); if (walker.Velocity.sqrMagnitude < 1) walker.Shove(-from.normalized * 1.6f); }
             else { figure.Play(Gesture.Taunt); FightCry(ringCries, 0.7f); }
         }
 
@@ -256,12 +215,14 @@ namespace ProtectTheKing
             upAt = getUpAt + 1.35f;
             Sounds.Play(Noise.ManFalls, Position, 0.8f);
             Say("Thrown down");
+            shareAt = 0;
+            int few = 2; // the nearest see it at once, not the whole escort
             foreach (var g in All)
             {
-                if (g == this || g.opponent != null || g.Floor || g.Marksman || (g.Position - Position).sqrMagnitude > 200) continue;
+                if (g == this || g.opponent != null || g.Floor || g.Marksman || (g.Position - Position).sqrMagnitude > 80) continue;
                 g.nextThink = 0;
-                g.breathUntil = 0;
                 g.FightCry(helpCries, 0.8f);
+                if (--few == 0) break;
             }
         }
 
