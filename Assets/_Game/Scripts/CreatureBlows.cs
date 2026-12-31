@@ -58,12 +58,11 @@ namespace ProtectTheKing
             bool grabs = prey != null && prey.Who == Who.Commander && Time.time > heldLast + 14 && !Aboard(prey);
             switch (Kind)
             {
-                case Kind.Crawler: return dice < 0.42f ? CreatureMove.Attack : dice < (raging ? 0.62f : 0.72f) ? CreatureMove.Low : CreatureMove.Heavy;
+                case Kind.Thief: return dice < 0.5f ? CreatureMove.Attack : dice < (raging ? 0.62f : 0.72f) ? CreatureMove.Low : CreatureMove.Heavy;
                 case Kind.Stalker: return dice < 0.36f ? CreatureMove.Attack : dice < 0.6f ? CreatureMove.Low : grabs && dice < 0.76f ? CreatureMove.Hold : CreatureMove.Heavy;
                 case Kind.Rootfiend: return Crowd() > 1 ? dice < 0.55f ? CreatureMove.Attack : CreatureMove.Low : dice < 0.35f ? CreatureMove.Attack : dice < 0.6f ? CreatureMove.Low : CreatureMove.Heavy;
                 case Kind.Zombie:
                     if (Look == Bloated) return dice < 0.5f ? CreatureMove.Heavy : dice < 0.75f ? CreatureMove.Attack : CreatureMove.Low;
-                    if (Look == Halved || body.Crippled) return dice < 0.7f ? CreatureMove.Attack : CreatureMove.Heavy;
                     return dice < 0.46f ? CreatureMove.Attack : grabs && dice < 0.64f ? CreatureMove.Hold : dice < 0.78f ? CreatureMove.Low : CreatureMove.Heavy;
                 default: return dice < 0.4f ? CreatureMove.Attack : dice < 0.65f ? CreatureMove.Low : dice < 0.82f ? CreatureMove.Heavy : CreatureMove.Scream;
             }
@@ -83,7 +82,7 @@ namespace ProtectTheKing
             landsAt = now + lands;
             commitAt = landsAt - swing.late;
             committed = false;
-            feignAt = !IsChampion && blows > 1 && (Kind == Kind.Crawler || Kind == Kind.Stalker) && prey != null && prey.Who == Who.Commander && (move == CreatureMove.Attack || move == CreatureMove.Low) && Random.value < 0.14f ? now + lands * 0.62f : 0;
+            feignAt = !IsChampion && blows > 1 && (Kind == Kind.Thief || Kind == Kind.Stalker) && prey != null && prey.Who == Who.Commander && (move == CreatureMove.Attack || move == CreatureMove.Low) && Random.value < 0.14f ? now + lands * 0.62f : 0;
             busyUntil = now + body.Length(move) + slow;
             Reveal();
             body.Play(move, slow);
@@ -304,7 +303,7 @@ namespace ProtectTheKing
         /// Ducks and leaps aside from a weapon that points at it, and does not like fire. True when it is busy with that.
         bool Wits(float now)
         {
-            if (Kind != Kind.Crawler && Kind != Kind.Stalker || State != CreatureState.Attacking || act == Act.Charge || act == Act.Ready || act == Act.Strike) { body.Duck = 0; return false; }
+            if (Kind != Kind.Thief && Kind != Kind.Stalker || State != CreatureState.Attacking || act == Act.Charge || act == Act.Ready || act == Act.Strike) { body.Duck = 0; return false; }
             bool aimedAt = Arsenal.Instance != null && Arsenal.Instance.Threatens && Ambushes.Looks(body.Head);
             body.Duck = aimedAt || now < dodgeAt - 1.5f ? 1 : 0;
             if (now < shyUntil) { walker.GoTo(goal, Rush, 0.4f); return true; }
@@ -326,11 +325,11 @@ namespace ProtectTheKing
             return false;
         }
 
-        /// The roll of a drum close by: crawlers and stalkers shrink back from it once.
+        /// The roll of a drum close by: robbers and stalkers shrink back from it once.
         internal void Startle(Vector3 from)
         {
             float now = Time.time;
-            if (Kind != Kind.Crawler && Kind != Kind.Stalker || State != CreatureState.Attacking || raging || IsChampion || now < startledAt || act == Act.Strike) return;
+            if (Kind != Kind.Thief && Kind != Kind.Stalker || State != CreatureState.Attacking || raging || IsChampion || now < startledAt || act == Act.Strike) return;
             startledAt = now + Random.Range(6f, 11f);
             shyUntil = now + Random.Range(0.6f, 1);
             goal = Away(from, 7, 40);
@@ -342,7 +341,7 @@ namespace ProtectTheKing
         {
             foreach (var other in All)
             {
-                if (other == dead || other.band != dead.band || other.State != CreatureState.Attacking || other.IsChampion || other.landsAt > 0 || other.Kind != Kind.Crawler && other.Kind != Kind.Stalker || (other.Position - dead.Position).sqrMagnitude > 144) continue;
+                if (other == dead || other.band != dead.band || other.State != CreatureState.Attacking || other.IsChampion || other.landsAt > 0 || other.Kind != Kind.Thief && other.Kind != Kind.Stalker || (other.Position - dead.Position).sqrMagnitude > 144) continue;
                 float dice = Random.value;
                 if (dice < 0.3f && Time.time > other.busyUntil)
                 {

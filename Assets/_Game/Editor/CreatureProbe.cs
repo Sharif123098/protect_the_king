@@ -26,6 +26,16 @@ namespace ProtectTheKing.EditorTools
             switch (part[0])
             {
                 case "list": return "lairs:\n" + string.Join("\n", Ambushes.Instance.Lairs.Select(l => "   at " + l.At + " off " + F(l.Off) + " " + l.Sort + " x" + l.Size + " " + l.Temper + " " + l.Scene + (l.Found ? " found" : "") + (l.Roused ? " roused" : "") + (l.Cleared ? " cleared" : "") + (l.Passed ? " passed" : "") + " left " + l.Left));
+                case "night": return "night " + Journey.Night + ": " + string.Join("  ", Ambushes.Instance.Lairs.Select(l => l.At + (l.Off < 0 ? "L" : "R") + F(Mathf.Abs(l.Off)) + " " + l.Sort + l.Size)); // in one line, to compare journeys
+                case "fresh": Journey.Night = 0; return "the next way is a new one";
+                case "brute": if (Ambushes.Kidnapper == null) return "nobody"; Ambushes.Kidnapper.Threat.Judges = _ => 0; return "nothing hurts him any more"; // to see how it ends when nobody stops him
+                case "snatch": // the nearest robber goes for the king at once
+                    var hood = Creature.All.Where(c => c.Kind == Kind.Thief && c.State == CreatureState.Attacking && c.Trick == null).OrderBy(c => (c.Position - King.Instance.Position).sqrMagnitude).FirstOrDefault();
+                    if (hood == null || Ambushes.Kidnapper != null) return "nobody can";
+                    Ambushes.Kidnapper = hood;
+                    typeof(Creature).GetMethod("Enter", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(hood, new object[] { System.Enum.Parse(typeof(Creature).GetNestedType("Stage", BindingFlags.NonPublic), "Dart") });
+                    return "one goes for the king, " + F(Walker.Flat(hood.Position - King.Instance.Position).magnitude) + " m";
+                case "king": var hold = Ambushes.Kidnapper; return "king: " + (hold == null ? "nobody at him" : hold.Trick + ", hp " + F(hold.Threat.Health) + ", " + F(Walker.Flat(hold.Position - King.Instance.Position).magnitude) + " m from him") + ", taken " + Ambushes.KingTaken + ", away " + Ambushes.KingAway + ", rides " + King.Instance.Rides + ", " + F(Walker.Flat(King.Instance.Position - Cart.Instance.transform.position).magnitude) + " m from the carriage, health " + F(King.Instance.GetComponent<Life>().Share * 100) + ", " + Journey.Instance.Outcome;
                 case "near": return "around: " + string.Join("; ", Creature.All.Where(c => c.Lives).Select(c => c.Kind + " " + c.State + " wary " + F(c.Wary) + (c.Asleep ? " asleep" : "") + " at " + F(Vector3.Distance(c.Position, Player.position)) + " m, king " + F(Walker.Flat(c.Position - King.Instance.Position).magnitude) + " m, hp " + F(c.Threat.Health)));
                 case "visit": return Visit(number, part.Length > 2 ? part[2] : "");
                 case "close": var near = Closest(true); if (near == null) return "nobody"; Put(near.Position - near.transform.forward * number, near); return "stands " + F(number) + " m behind a " + near.Kind + ", wary " + F(near.Wary);
@@ -152,7 +162,7 @@ namespace ProtectTheKing.EditorTools
         /// Stands round it where he sees it, best with the king's carriage behind it.
         static bool View(Creature who, float away)
         {
-            Vector3 spot = who.Position + Vector3.up * (who.Trick == "Ridge" ? 0.4f : who.Trick == "Hang" ? 0.9f : 0.7f), best = default;
+            Vector3 spot = who.Position + Vector3.up * (who.Trick == "Hang" ? 0.9f : 0.7f), best = default;
             float most = -1;
             for (int i = 0; i < 48; i++)
             {

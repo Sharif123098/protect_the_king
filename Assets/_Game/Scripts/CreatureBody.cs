@@ -4,12 +4,12 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    /// Crawler: a fast thing on all fours, comes in packs. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die. Zombie: the buried, slow and many.
-    public enum Kind { Crawler, Stalker, Rootfiend, Wraith, Zombie }
+    /// Thief: a man of the forest, they come in gangs and want the king alive. Stalker: tall, starved, antlered, circles in the fog. Rootfiend: a dead tree that wakes up. Wraith: a drifting spirit before which lights die. Zombie: the buried, slow and many.
+    public enum Kind { Thief, Stalker, Rootfiend, Wraith, Zombie }
     /// Return: gets up again after it has died. Down: thrown off its feet, and up again. Low: a sweep at the legs. Long: a lunge from further off. Hold: a grip. Hurl: throws something. Great and Doom: only champions. Daze: off its balance, open to every blow. Up: gets up from the way it lies, see CreatureFall.
     public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return, Down, Low, Long, Hold, Hurl, Great, Doom, Daze, Up }
     /// What it does while it believes itself alone.
-    public enum Manner { None, Stand, Sit, Sleep, Feed, Dig, Lean, Squat, Scratch, Weep }
+    public enum Manner { None, Stand, Sit, Sleep, Feed, Dig, Lean, Squat, Scratch, Weep, Tug, Wrench }
     /// Lurk: slow and watchful. Hunt: goes for someone.
     public enum CreatureMood { Lurk, Hunt }
 
@@ -58,8 +58,6 @@ namespace ProtectTheKing
         public virtual float Size(int variant) => 1;
         /// How much bigger or smaller one may be than another, as a part of its size.
         public virtual float Varies => 0;
-        /// It has lost the use of its legs.
-        public virtual bool Crippled { get => false; set { } }
         /// How small it makes itself, 0 to 1.
         public float duck;
         /// It gets up from its back, and rolls over to this side, -1 or 1. 0: it lay on its belly.
@@ -82,7 +80,7 @@ namespace ProtectTheKing
         {
             switch (kind)
             {
-                case Kind.Crawler: return new CrawlerRig();
+                case Kind.Thief: return new ThiefRig();
                 case Kind.Stalker: return new StalkerRig();
                 case Kind.Rootfiend: return new RootfiendRig();
                 case Kind.Zombie: return new ZombieRig();
@@ -134,10 +132,8 @@ namespace ProtectTheKing
         Transform carrier;
         /// What it clings to while that moves on: its own steps count, not those of the carriage.
         public Transform Carrier { get => carrier; set { carrier = value; started = false; } }
-        /// It runs through the earth: only the mound can be struck.
-        public bool Under { get; set; }
         /// Leaves and moss, or the coat of a soldier.
-        internal void Dress(Costume what) { if (what == Costume.None && costume == null) return; (costume ??= new Disguise(skin, head, BoneOf(BodyPart.Chest), Hand)).Wear(what); }
+        internal void Dress(Costume what) { if (what == Costume.None && costume == null) return; (costume ??= new Disguise(skin, head, BoneOf(BodyPart.Chest), kind == Kind.Thief ? bones[9] : Hand)).Wear(what); }
         /// How big it is, 1: as it was drawn.
         public float Tall => frame.localScale.y;
         public bool Torch => costume != null && costume.Burns;
@@ -205,12 +201,6 @@ namespace ProtectTheKing
         public bool Meets(Vector3 from, Vector3 step, float wide, out float part)
         {
             part = 1;
-            if (Under)
-            {
-                Vector3 off = transform.position + Vector3.up * 0.15f - from;
-                part = Mathf.Clamp01(Vector3.Dot(off, step) / Mathf.Max(1e-6f, step.sqrMagnitude));
-                return (off - step * part).sqrMagnitude < (0.5f + wide) * (0.5f + wide);
-            }
             bool met = false;
             float all = Mathf.Max(1e-6f, step.sqrMagnitude), reach = (Rig.Thick + wide) * frame.localScale.y;
             for (int i = 0; i < bones.Length; i++)
@@ -291,7 +281,6 @@ namespace ProtectTheKing
         }
 
         public float Duck { get; set; }
-        public bool Crippled { get => Rig.Crippled; set => Rig.Crippled = value; }
         /// The bone of the hand it throws with.
         public Transform Hand => bones[kind == Kind.Rootfiend || kind == Kind.Wraith ? BoneIndex(BodyPart.ArmR) + 1 : 13];
         int BoneIndex(BodyPart part) { for (int i = 0; i < bones.Length; i++) if (Rig.Target(i, out var one, out _) && one == part) return i; return 0; }
@@ -314,7 +303,7 @@ namespace ProtectTheKing
         /// 0: its heart is only a glimmer, 1: it lies open.
         public float Heart { get; set; }
 
-        static readonly float[] hearts = { 0.1f, 0.15f, 0.42f, 0.15f, 0.13f }, fronts = { 0.09f, 0.13f, 0.34f, 0.1f, 0.11f }; // how big it is, how far before the bone it sits
+        static readonly float[] hearts = { 0.12f, 0.15f, 0.42f, 0.15f, 0.13f }, fronts = { 0.12f, 0.13f, 0.34f, 0.1f, 0.11f }; // how big it is, how far before the bone it sits
 
         Transform BoneOf(BodyPart part)
         {
@@ -347,12 +336,12 @@ namespace ProtectTheKing
             wantsManner = Manner.None;
             mannered = 0;
             if (maimed) foreach (var bone in bones) bone.localScale = Vector3.one;
-            maimed = beyond = Under = false;
+            maimed = beyond = false;
             Carrier = null;
             Dress(Costume.None);
             Gashes.Heal(this);
             Rig.reel.Forget();
-            Rig.buried = Rig.Crippled = false;
+            Rig.buried = false;
             Duck = Rig.duck = drawn = flare = 0;
             Rig.Fate((uint)Random.Range(1, int.MaxValue));
             if (great) { great = false; regalia.Show(false); skin.localBounds = Rig.Reach; }
@@ -450,7 +439,7 @@ namespace ProtectTheKing
         void Notice()
         {
             if (gone || beyond || kind == Kind.Wraith) return;
-            float want = costume != null && costume.Man ? 0 : (dead ? 0.3f : Time.time < flareUntil ? 1 : Mood == CreatureMood.Hunt ? 0.8f : 0.5f) * (1 - hidden);
+            float want = costume != null && costume.Man ? 0 : (dead ? 0.3f : Time.time < flareUntil ? 1 : Mood == CreatureMood.Hunt ? 0.8f : 0.5f) * (1 - hidden) * (kind == Kind.Thief ? 0.55f : 1); // their cloth is lighter than a hide: they would look like statues
             noticed = Mathf.MoveTowards(noticed, want, 0.12f);
             int now = Mathf.RoundToInt(noticed * 255) | (turn * 97 & 255) << 8;
             if (now != told) skin.SetShaderUserValue((uint)(told = now));

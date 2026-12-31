@@ -114,8 +114,8 @@ namespace ProtectTheKing
             Cry(calls, 1.8f);
             Enter(Stage.Loot);
             goal = Away(king.Position, 46, 40);
-            CommandScreen.Say("It has stolen a torch! Shoot at the light!");
-            if (victim.TryGetComponent<Guard>(out var robbed)) Speech.Say(robbed, Random.value < 0.5f ? "My torch! It took my torch!" : "I cannot see! Captain!", 1);
+            CommandScreen.Say("He has stolen a torch! Shoot at the light!");
+            if (victim.TryGetComponent<Guard>(out var robbed)) Speech.Say(robbed, Random.value < 0.5f ? "My torch! He took my torch!" : "I cannot see! Captain!", 1);
         }
 
         void Loots(King king, float now)
@@ -151,7 +151,7 @@ namespace ProtectTheKing
 
         static float rockSaid = -99;
 
-        /// What a blow of this kind does besides the wound. Crawlers climb, see Climbs; stalkers strike and are gone.
+        /// What a blow of this kind does besides the wound. Stalkers strike and are gone.
         void Habit(Life who, bool walled)
         {
             switch (Kind)

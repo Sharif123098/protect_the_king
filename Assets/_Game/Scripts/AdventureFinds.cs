@@ -98,7 +98,7 @@ namespace ProtectTheKing
             threat.Fell += Fell;
             Host.Hurt(14, Place);
             Feel.Shake(0.7f);
-            Sounds.Play(Noise.CrawlerAttack, Place, 1.4f);
+            Sounds.Play(Noise.StalkerAttack, Place, 1.4f);
             CommandScreen.Say("It has teeth!");
             Startle(Place);
             biteAt = now + 1.6f;
@@ -109,7 +109,7 @@ namespace ProtectTheKing
         void Fell()
         {
             Done = true;
-            Sounds.Play(Noise.CrawlerDie, Place, 1.2f);
+            Sounds.Play(Noise.StalkerDie, Place, 1.2f);
             jaw.gameObject.SetActive(false);
             biteAt = Time.time;
             Unthreat();
@@ -127,7 +127,7 @@ namespace ProtectTheKing
             if (now < biteAt || Reach(Place) > 2.1f) return;
             biteAt = now + Random.Range(1.5f, 2.3f);
             snap = 1;
-            Sounds.Play(Noise.CrawlerAttack, Place, 1);
+            Sounds.Play(Noise.StalkerAttack, Place, 1);
             Host.Hurt(11, Place);
         }
 

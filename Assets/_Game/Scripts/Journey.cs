@@ -23,6 +23,9 @@ namespace ProtectTheKing
         /// The resting place reached last, as a point of the RoyalPath.
         public static int Resting { get; private set; }
 
+        /// From this number all lairs of the present way are drawn: the same one when somebody goes on or tries again, another one for every way. 0: not drawn yet.
+        internal static int Night { get; set; }
+
         public Outcome Outcome { get; private set; }
         /// Whose death ended it, or null.
         public Life Victim { get; private set; }
@@ -37,7 +40,7 @@ namespace ProtectTheKing
 
         /// Static things outlive the play mode when the Editor does not reload its scripts.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void NewGame() { Began = Resting = scoreThen = renownThen = 0; skip = -1; older = -1; }
+        static void NewGame() { Night = 0; Began = Resting = scoreThen = renownThen = 0; skip = -1; older = -1; }
 
         const int Ridden = 6; // so many of the stages are travelled in a short night; the king sleeps through the others, a few at a time
         static int skip = -1; // the resting place behind which he falls asleep, 0: he does not (any more), -1: not decided yet
@@ -150,6 +153,7 @@ namespace ProtectTheKing
         internal void Depart()
         {
             StartAt(0);
+            Night = UnityEngine.Random.Range(1, int.MaxValue); // other places for everybody who waits out there
             Purse.SetLost(0);
             skip = Doze();
             Campaign.Turn(Phase.Road);
@@ -173,6 +177,7 @@ namespace ProtectTheKing
             var king = King.Instance;
             if (king == null) return;
             if (Story.Plays) return;
+            if (Ambushes.KingAway) return; // first he has to be back
             if (!Campaign.Travels) { if (!Guard.Alarmed && !CastleLife.Raided) Mend(); return; }
             if (king.State == KingState.Arrived) { Story.Instance.ComeHome(); return; }
             if (king.Rides && !Game.Homeward && king.PathIndex >= Cart.Instance.LastStop) { if (!Guard.Alarmed) Story.Instance.Arrive(); return; }
@@ -281,7 +286,8 @@ namespace ProtectTheKing
             Campaign.Homeward();
             Saga.Keep();
             CountFallen();
-            StartAt(0); // the king's sleep is decided when the other road is there
+            StartAt(0);
+            Night = UnityEngine.Random.Range(1, int.MaxValue); // others wait there. The king's sleep is decided when the other road is there
             Game.Save(0, skip);
             Curtain.Load(Game.World, "The Way Home", Campaign.Now.Turning);
         }

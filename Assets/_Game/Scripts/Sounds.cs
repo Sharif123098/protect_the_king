@@ -4,7 +4,7 @@ namespace ProtectTheKing
 {
     public enum Noise
     {
-        CrawlerCall, CrawlerAttack, CrawlerHurt, CrawlerDie, StalkerCall, StalkerAttack, StalkerHurt, StalkerDie,
+        ThiefCall, ThiefAttack, ThiefHurt, ThiefDie, StalkerCall, StalkerAttack, StalkerHurt, StalkerDie,
         RootfiendCall, RootfiendAttack, RootfiendHurt, RootfiendDie, WraithCall, WraithAttack, WraithHurt, WraithDie,
         TwigSnap, Rustle, Whisper, LightsDie, Swing, SteelHit, FleshHit, ShieldBlock, ManHurt, ManFalls, CommanderHurt, HelpUp, Horn, Won, Lost,
         WoodHit, Parry, Step, Heartbeat, Breath, Owl, FarCall, Sting, Release,

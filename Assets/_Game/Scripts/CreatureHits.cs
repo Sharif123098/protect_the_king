@@ -8,9 +8,9 @@ namespace ProtectTheKing
     {
         const float Unguarded = 3, Skull = 1.8f; // how much more a blow does to one that suspects nothing, and to its head
 
-        static readonly int[] worths = { 5, 14, 18, 12, 4 };
-        static readonly string[] names = { "Crawler", "Stalker", "Rootfiend", "Wraith", "Walking dead" };
-        static readonly float[] sways = { 1.15f, 0.8f, 0.75f, 0.9f, 1 }; // how much each kind is thrown
+        static readonly int[] worths = { 7, 14, 18, 12, 4 };
+        static readonly string[] names = { "Robber", "Stalker", "Rootfiend", "Wraith", "Walking dead" };
+        static readonly float[] sways = { 1.05f, 0.8f, 0.75f, 0.9f, 1 }; // how much each kind is thrown
 
         Blow hit;
         Vector3 hitPlace, slide;
@@ -64,7 +64,7 @@ namespace ProtectTheKing
             HitMark.Show(part == BodyPart.Head || caught || counter ? HitMark.Of.Head : HitMark.Of.Body, hard);
             Feel.Stop(part == BodyPart.Head || caught || counter ? 0.055f : 0.022f + 0.015f * hard);
             Feel.Shake(0.07f + 0.07f * hard);
-            if (stage != Stage.None) return; // up there, or under the earth, other things happen to it
+            if (stage != Stage.None) return; // up there other things happen to it
             if (walker != null && State != CreatureState.Hidden) walker.Shove(Walker.Flat(hit.way) * (hard * (Kind == Kind.Rootfiend ? 0.3f : Kind == Kind.Stalker ? 1 : 2.2f)));
             if (IsChampion)
             {
@@ -74,7 +74,7 @@ namespace ProtectTheKing
             }
             bool leg = part >= BodyPart.LegL, runs = Walker.Flat(going).magnitude > (Kind == Kind.Zombie ? 1.1f : 1.8f);
             if (leg && Kind != Kind.Rootfiend && Kind != Kind.Wraith && share > 0.1f) Lame();
-            if (Kind == Kind.Zombie && State == CreatureState.Attacking && share > 0.2f) Break(hard);
+            if (Kind == Kind.Zombie && State == CreatureState.Attacking && share > 0.2f) Break();
             if (Time.time < downUntil || State != CreatureState.Attacking) return;
             if (point && Kind != Kind.Rootfiend)
             {
@@ -84,7 +84,7 @@ namespace ProtectTheKing
                 return;
             }
             // The leg it was running on is gone, but all the rest of it still goes on.
-            if (leg && runs && Topples || body.Crippled && !body.Falls && leg && share > 0.2f) { Knock(); return; }
+            if (leg && runs && Topples) { Knock(); return; }
             // Off its feet: a ball from near by, the last stroke of a row, a leg that gives way.
             float chance = share < 0.14f ? 0 : (hard - 0.9f) * 0.6f + (part >= BodyPart.LegL ? 0.22f : 0) + (part == BodyPart.Head ? 0.12f : 0);
             if (Kind == Kind.Stalker || Kind == Kind.Rootfiend) chance = share > 0.24f ? 0.5f : share > 0.16f ? 0.12f : 0;
@@ -103,28 +103,13 @@ namespace ProtectTheKing
             if (Matter == Bursts.Matter.Flesh && stage == Stage.None && Random.value < (hit.mine ? 0.85f : 0.35f)) Gashes.Drip(hitPlace, hit.way, Random.Range(0.06f, 0.13f) * (0.7f + 0.6f * hard));
         }
 
-        /// The dead lose an arm and come on all the same; with a broken leg they crawl.
-        void Break(float hard)
+        /// The dead lose an arm and come on all the same.
+        void Break()
         {
-            if (part >= BodyPart.LegL && Look != Halved && !body.Crippled && Random.value < 0.25f + 0.3f * (hard - 0.7f))
-            {
-                body.Crippled = true;
-                sprint = 0;
-                raging = false;
-                brisk *= 0.6f;
-                pain = landsAt = feignAt = 0;
-                Letgo();
-                body.Break();
-                busyUntil = Time.time + 0.9f;
-                if (walker != null) walker.Stop();
-                Sounds.Play(Noise.Crunch, hitPlace, 0.9f);
-            }
-            else if ((part == BodyPart.ArmL || part == BodyPart.ArmR) && !maimed && (hit.weapon == Weapon.Gun || hit.weapon == Weapon.Sword && hit.damage > 42) && Random.value < 0.35f && body.Lose(part, out var off))
-            {
-                maimed = true;
-                Bursts.At(off, hit.way, Bursts.Matter.Bone, 1.3f);
-                Sounds.Play(Noise.Crunch, off);
-            }
+            if (part != BodyPart.ArmL && part != BodyPart.ArmR || maimed || !(hit.weapon == Weapon.Gun || hit.weapon == Weapon.Sword && hit.damage > 42) || Random.value >= 0.35f || !body.Lose(part, out var off)) return;
+            maimed = true;
+            Bursts.At(off, hit.way, Bursts.Matter.Bone, 1.3f);
+            Sounds.Play(Noise.Crunch, off);
         }
 
         /// Down, and up again after a moment.
@@ -146,7 +131,7 @@ namespace ProtectTheKing
                 if (walker != null) walker.Stop();
             }
             wish = Vector3.zero;
-            if (act != Act.Prowl && (Kind == Kind.Crawler || Kind == Kind.Stalker)) Begin(Act.Prowl, Random.Range(3f, 5f));
+            if (act != Act.Prowl && (Kind == Kind.Thief || Kind == Kind.Stalker)) Begin(Act.Prowl, Random.Range(3f, 5f));
         }
 
         void Shout(bool dies)

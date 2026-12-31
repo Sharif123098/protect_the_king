@@ -19,7 +19,7 @@ namespace ProtectTheKing
         static readonly Kind[] kinds =
         {
             new Kind { Short = "Shield", Words = "Bears the most. Guards the king himself", Colour = new Color(0.36f, 0.6f, 0.95f), Usual = new Vector2(-2.2f, 1) },
-            new Kind { Short = "Outer", Words = "Meets danger first. Good against crawlers", Colour = new Color(0.45f, 0.8f, 0.45f), Usual = new Vector2(8, 0) },
+            new Kind { Short = "Outer", Words = "Meets danger first. Good against robbers", Colour = new Color(0.45f, 0.8f, 0.45f), Usual = new Vector2(8, 0) },
             new Kind { Short = "Torch", Words = "Lights the way. His fire burns wraiths", Colour = new Color(1, 0.6f, 0.2f), Usual = new Vector2(0, 11) },
             new Kind { Short = "Scout", Words = "Looks ahead. Strikes fast but lightly", Colour = new Color(0.45f, 0.85f, 0.85f), Usual = new Vector2(0, 22) },
             new Kind { Short = "Banner", Words = "Carries the king's colours before him", Colour = new Color(0.9f, 0.3f, 0.32f), Usual = new Vector2(0, 8.4f) },

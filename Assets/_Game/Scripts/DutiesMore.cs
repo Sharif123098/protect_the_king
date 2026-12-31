@@ -210,7 +210,7 @@ namespace ProtectTheKing
             figure.Beat();
             if (!fight) return;
             if (now < nextRoll) return;
-            // The roll that crawlers and stalkers cannot stand.
+            // The roll that robbers and stalkers cannot stand.
             nextRoll = now + Random.Range(6f, 9f);
             rolls++;
             Wonders.Pulse(Position, 3, new Color(1, 0.62f, 0.24f, 0.4f), 0.7f, 0);

@@ -139,7 +139,7 @@ namespace ProtectTheKing
             var king = King.Instance;
             var cart = Cart.Instance;
             var path = RoyalPath.Instance;
-            bool cartCounts = cart != null && !Campaign.AtCastle, aboard = cart != null && cart.Seated;
+            bool cartCounts = cart != null && !Campaign.AtCastle && !Ambushes.KingAway, aboard = cart != null && cart.Seated && cartCounts;
             string name = king == null || eye == null ? "" : aboard ? "On the carriage" : cartCounts ? "Carriage" : "The king";
             sought = name.Length == 0 || aboard ? null : cartCounts ? cart.transform : king.transform;
             if (name != nearShown) { nearShown = nearName.text = name; nearMetres = -1; if (sought == null) nearFar.text = ""; }
@@ -585,10 +585,10 @@ namespace ProtectTheKing
                 endKey.text = Controls.Touch ? "Tap: the next evening in the castle" : "Enter:  the next evening in the castle      Esc:  to the menu";
                 return;
             }
-            bool kings = journey.Victim != null && journey.Victim.Who == Who.King;
-            endTitle.text = kings ? "The king is dead" : "You have fallen";
+            bool stolen = Journey.Abducted, kings = stolen || journey.Victim != null && journey.Victim.Who == Who.King;
+            endTitle.text = stolen ? "The king has been carried off" : kings ? "The king is dead" : "You have fallen";
             float left = king != null && RoyalPath.Instance != null ? (RoyalPath.Instance.Count - king.PathIndex) * 0.002f : 0;
-            endReason.text = (kings ? "He died " : "The king is left without his commander, ") + (!Campaign.Travels ? "in his own castle." : left.ToString("0.0", CultureInfo.InvariantCulture) + (Game.Homeward ? " km from his throne." : " km from " + Campaign.Now.Place + "."));
+            endReason.text = (stolen ? "The robbers have him, " : kings ? "He died " : "The king is left without his commander, ") + (!Campaign.Travels ? "in his own castle." : left.ToString("0.0", CultureInfo.InvariantCulture) + (Game.Homeward ? " km from his throne." : " km from " + Campaign.Now.Place + "."));
             endReason.text += "   " + Renown.Title + ", score " + Score.Points + ".";
             endKey.text = ""; // the buttons of RevivalScreen stand there
         }

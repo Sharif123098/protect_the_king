@@ -22,7 +22,7 @@ namespace ProtectTheKing.EditorTools
             Vector3 back = new Vector3(0.1f, 0, -1), side = new Vector3(0.9f, 0, -0.3f), ahead = Vector3.forward;
             Row R(Kind kind, float speed, BodyPart part, Vector3 way, float quick, bool dies, float every = 0.16f, int variant = 0) => new Row { kind = kind, variant = variant, speed = speed, part = part, way = way, quick = quick, dies = dies, every = every };
             return Film("Temp/ptk_falls1.png", R(Kind.Zombie, 3, BodyPart.LegR, back, 4, false), R(Kind.Zombie, 1.2f, BodyPart.Head, back, 6, true), R(Kind.Zombie, 3, BodyPart.Chest, back, 6, true, 0.16f, 1), R(Kind.Zombie, 0, BodyPart.ArmL, side, 5, true, 0.16f, 3), R(Kind.Zombie, 1, BodyPart.Belly, ahead, 3, true, 0.16f, 2), R(Kind.Zombie, 0.6f, BodyPart.Head, back, 5, true, 0.16f, 4))
-                + "\n" + Film("Temp/ptk_falls2.png", R(Kind.Crawler, 4.3f, BodyPart.LegL, back, 4, false), R(Kind.Crawler, 4.3f, BodyPart.Head, back, 6, true), R(Kind.Crawler, 2, BodyPart.Chest, side, 6, true, 0.16f, 1), R(Kind.Stalker, 4.5f, BodyPart.LegR, back, 4, false), R(Kind.Stalker, 2, BodyPart.Head, back, 6, true, 0.18f), R(Kind.Stalker, 0, BodyPart.Chest, back, 5, true, 0.18f, 1));
+                + "\n" + Film("Temp/ptk_falls2.png", R(Kind.Thief, 4.3f, BodyPart.LegL, back, 4, false), R(Kind.Thief, 4.3f, BodyPart.Head, back, 6, true), R(Kind.Thief, 2, BodyPart.Chest, side, 6, true, 0.16f, 1), R(Kind.Stalker, 4.5f, BodyPart.LegR, back, 4, false), R(Kind.Stalker, 2, BodyPart.Head, back, 6, true, 0.18f), R(Kind.Stalker, 0, BodyPart.Chest, back, 5, true, 0.18f, 1));
         }
 
         /// The way up, from the same falls.
@@ -30,7 +30,7 @@ namespace ProtectTheKing.EditorTools
         public static string Rises()
         {
             Row R(Kind kind, float speed, BodyPart part, Vector3 way, float quick, int variant = 0) => new Row { kind = kind, variant = variant, speed = speed, part = part, way = way, quick = quick, every = -0.26f };
-            return Film("Temp/ptk_rises.png", R(Kind.Zombie, 3, BodyPart.LegR, Vector3.back, 4), R(Kind.Zombie, 0, BodyPart.Chest, Vector3.back, 7, 1), R(Kind.Crawler, 4.3f, BodyPart.LegL, Vector3.back, 4), R(Kind.Crawler, 0, BodyPart.Chest, new Vector3(1, 0.4f, -0.3f), 8, 1), R(Kind.Stalker, 4.5f, BodyPart.LegR, Vector3.back, 4), R(Kind.Stalker, 0, BodyPart.Chest, Vector3.back, 6, 1));
+            return Film("Temp/ptk_rises.png", R(Kind.Zombie, 3, BodyPart.LegR, Vector3.back, 4), R(Kind.Zombie, 0, BodyPart.Chest, Vector3.back, 7, 1), R(Kind.Thief, 4.3f, BodyPart.LegL, Vector3.back, 4), R(Kind.Thief, 0, BodyPart.Chest, new Vector3(1, 0.4f, -0.3f), 8, 1), R(Kind.Stalker, 4.5f, BodyPart.LegR, Vector3.back, 4), R(Kind.Stalker, 0, BodyPart.Chest, Vector3.back, 6, 1));
         }
 
         static string Film(string file, params Row[] rows)

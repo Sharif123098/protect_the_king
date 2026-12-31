@@ -2,15 +2,14 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
-    /// Tall and starved, in matted fur, with the skull of a stag for a head. Walks with long, wrong steps, freezes, and charges on all fours.
+    /// Tall and starved, in matted fur, with the skull of a stag for a head. Walks with long, wrong steps, freezes, and charges bent low with its arms flung back.
     sealed class StalkerRig : BeastRig
     {
         const int Tilt = 0, Listen = 1, Feel = 2, None = -1; // habits
 
         Spring tilt, sway, mane, maneSide, rag, click;
-        float habitAt, habitTime, habitLength, four, crouch, coil, clickAt, tiltTo, clawing;
+        float habitAt, habitTime, habitLength, run, crouch, coil, clickAt, tiltTo, clawing;
         int habit = None;
-        bool charging;
 
         public StalkerRig() : base(new Measures
         {
@@ -331,56 +330,51 @@ namespace ProtectTheKing
             if (dt <= 0) return;
             if (Sense(dt, now)) { habit = None; if (now.move == CreatureMove.Die) { trips = reel.part >= BodyPart.LegL && Next() < 0.75f || Next() < 0.15f; backwards = !trips && reel.way.z < -0.3f && (reel.weapon == Weapon.Gun || Next() < 0.35f); } }
             bool hunting = now.mood == CreatureMood.Hunt, busy = now.time >= 0 || now.hidden > 0 || now.mannered > 0.1f;
-            charging = speed > (charging ? 1.7f : hunting ? 2.1f : 3) && now.dead <= 0;
-            four = Mathf.MoveTowards(four, charging ? 1 : 0, dt * 3.4f);
+            run = Mathf.Lerp(run, now.dead > 0 ? 0 : Mathf.InverseLerp(2, 4.4f, speed), Follow(5, dt));
             coil = Mathf.Lerp(coil, hunting && !busy ? 1 : 0, Follow(2.6f, dt));
             crouch = Mathf.Lerp(crouch, !hunting && !busy && now.looks && speed < 0.9f ? 1 : 0, Follow(1.1f, dt));
             sway.Pull(Vector3.Dot(slow - velocity, Vector3.forward), 60, 9, dt);
             Habits(dt, busy, hunting);
 
-            float all = Ease(0, 1, four), run = all * Mathf.InverseLerp(2, 5, speed);
-            var p = Usual(dt, all, run);
+            var p = Usual();
             if (habit != None) Habit(ref p);
             if (now.mannered > 0) Behave(ref p, now.manner, now.mannered);
             if (now.hidden > 0) Hide(ref p, now.hidden);
             if (now.time >= 0) Perform(ref p, now.move, now.time);
 
-            float beat = Mathf.Lerp(Mathf.Max(0.5f, speed / (1.02f + 0.3f * speed)), 1.1f + 0.32f * speed, all);
-            Gait(dt, p, 0, Mathf.Lerp(0.55f, Mathf.Lerp(0.48f, 0.28f, run), all), beat, Mathf.Lerp(0.2f, 0.2f, all), 1 - all);
+            float beat = Mathf.Max(0.5f, speed / (1.02f + 0.38f * speed));
+            Gait(dt, p, LegL, Mathf.Lerp(0.55f, 0.36f, run), beat, Mathf.Lerp(0.2f, 0.26f, run), 1 - run);
             Gaze(dt, now.looks && now.dead <= 0, new Vector2(26 * Mathf.Sin(clock * 0.37f), 6), busy || hunting ? 9 : 4.5f, 100);
-            Show(dt, ref p, Mathf.Max(all, Mathf.Max(now.hidden, Ease(0.3f, 0.8f, now.dead)), 0.25f), 34, 48);
-            Hang(dt, all, now.dead, (p.hipTurn.x - p.chestTurn.x) * 0.4f);
+            Show(dt, ref p, Mathf.Max(now.hidden, Ease(0.3f, 0.8f, now.dead), 0.25f), 34, 48);
+            Hang(dt, now.dead, (p.hipTurn.x - p.chestTurn.x) * 0.4f);
         }
 
-        /// Upright it is bent and its arms nearly touch the ground; on all fours it bounds.
-        Pose Usual(float dt, float all, float run)
+        /// Bent forward, its arms nearly touch the ground. When it charges it leans into it with long leaps, and the arms trail behind and reach out in turn.
+        Pose Usual()
         {
-            float round = phase * Mathf.PI * 2, upright = moving * (1 - all), still = 1 - moving, breath = Mathf.Sin(clock * 1.15f) * still;
-            float forth = Mathf.Cos(round) * upright, over = Mathf.Cos(round - 1.9f) * upright, dip = Mathf.Max(0, Mathf.Sin(round + 0.4f)) * upright; // it gives way on one leg only
-            float bound = Mathf.Sin(round + 0.5f) * run, up = Mathf.Cos(round + 0.5f) * run, stalk = moving * all * (1 - run) * Mathf.Sin(round);
+            float round = phase * Mathf.PI * 2, walk = moving * (1 - run), still = 1 - moving, breath = Mathf.Sin(clock * 1.15f) * still;
+            float forth = Mathf.Cos(round) * moving, over = Mathf.Cos(round - 1.9f) * moving, dip = Mathf.Max(0, Mathf.Sin(round + 0.4f)) * walk; // it gives way on one leg only
             // The left leg comes too late: the walk limps.
-            paws[ArmL].offset = 0; paws[ArmR].offset = Mathf.Lerp(0.5f, 0.13f, run); paws[LegL].offset = Mathf.Lerp(0.56f, 0.5f, Mathf.Max(run, upright)); paws[LegR].offset = Mathf.Lerp(Mathf.Lerp(0.06f, 0.07f, upright), 0.62f, run);
-            for (int i = 0; i < 4; i++) paws[i].home = i < 2 ? V(Side(i) * 0.24f, 0, Mathf.Lerp(0.36f, 0.28f, run)) : V(Side(i) * Mathf.Lerp(0.12f + 0.05f * coil * still, 0.17f, all), 0, Mathf.Lerp(0.05f - Side(i) * 0.05f * still, -0.2f, all));
+            paws[LegL].offset = Mathf.Lerp(Mathf.Lerp(0.56f, 0.5f, walk), 0.5f, run); paws[LegR].offset = 0.07f * (1 - run);
+            for (int i = LegL; i <= LegR; i++) paws[i].home = V(Side(i) * (0.12f + 0.05f * coil * still), 0, 0.05f - Side(i) * 0.05f * still);
 
             float push = Mathf.Clamp(sway.at, -2, 2), low = 0.14f * crouch + 0.1f * coil * still;
             var p = new Pose
             {
                 gaze = 1,
-                hips = Vector3.Lerp(V(-0.06f * over, 0.92f - 0.03f * upright - 0.05f * dip - low + 0.006f * breath, -0.07f - 0.06f * crouch - 0.02f * push), V(0, 0.8f + 0.08f * up - 0.07f * run, -0.24f), all),
-                hipTurn = Vector3.Lerp(V(20 + 12 * crouch + 8 * coil + 3 * push, 9 * forth, 5 * over), V(74 + 14 * bound, -7 * stalk, 0), all),
-                chestTurn = Vector3.Lerp(V(41 + 16 * crouch + 13 * coil + 6 * dip + 1.6f * breath + 5 * push, -10 * forth, -8 * over), V(80 + 5 * run - 17 * bound, 7 * stalk, 0), all),
-                head = V(4 * bound + 3 * Mathf.Sin(clock * 0.9f) * (1 - run), 7 * Mathf.Sin(clock * 0.63f + 1) * (1 - run) + click.at * 6, tilt.at + (8 * over + 5 * Mathf.Sin(clock * 0.51f)) * (1 - all)),
+                hips = V(-0.06f * over * (1 - 0.5f * run), 0.92f - 0.03f * walk - 0.05f * dip - low + 0.006f * breath + run * (0.05f * Mathf.Cos(round * 2 + 0.8f) - 0.05f), -0.07f - 0.06f * crouch - 0.02f * push),
+                hipTurn = V(20 + 12 * crouch + 8 * coil * (1 - run) + 9 * run + 3 * push, 9 * forth, 5 * over),
+                chestTurn = V(41 + 16 * crouch + 13 * coil * (1 - run) + 6 * dip + 9 * run + 1.6f * breath + 5 * push, -10 * forth - 7 * run * forth, -8 * over),
+                head = V(3 * Mathf.Sin(clock * 0.9f) * (1 - run), 7 * Mathf.Sin(clock * 0.63f + 1) * (1 - run) + click.at * 6, tilt.at + (8 * over + 5 * Mathf.Sin(clock * 0.51f)) * (1 - run)),
                 jaw = 3 + 2 * breath + 14 * coil + 13 * run + click.at * 7,
             };
-            float hang = Mathf.Sin(clock * 0.8f) * 0.012f;
+            float hang = Mathf.Sin(clock * 0.8f) * 0.012f, open = coil * (1 - run);
             p.armL = new Limb(-0.25f, -0.5f + hang + 0.03f * dip, 0.13f - 0.1f * forth, -0.7f, 0.1f, -0.85f, 12, 22 + click.at * 24);
             p.armR = new Limb(0.27f, -0.46f - hang, 0.17f + 0.13f * forth, 0.7f, 0.1f, -0.85f, 18, 30 - click.at * 18);
-            float open = coil * (1 - all);
             p.armL.To(new Limb(-0.46f, -0.24f + hang, 0.36f, -0.9f, 0.3f, -0.5f, 24, 4 + click.at * 30), open);
             p.armR.To(new Limb(0.42f, -0.31f - hang, 0.42f, 0.9f, 0.3f, -0.5f, 30, 10 - click.at * 26), open);
-            p.armL.free = p.armR.free = 1 - all;
-            Vector3 elbow = V(0.8f, 0.25f - 0.5f * run, -0.8f);
-            p.armL.bend = Vector3.Lerp(p.armL.bend, V(-elbow.x, elbow.y, elbow.z), all); p.armR.bend = Vector3.Lerp(p.armR.bend, elbow, all);
+            p.armL.To(new Limb(-0.36f, -0.3f - 0.1f * forth, 0.02f - 0.38f * forth, -0.8f, 0.5f, -0.5f, 14, 8), run);
+            p.armR.To(new Limb(0.36f, -0.3f + 0.1f * forth, 0.02f + 0.38f * forth, 0.8f, 0.5f, -0.5f, 14, 8), run);
             p.legL.bend = V(-0.32f - 0.15f * crouch, 0.1f, 1); p.legR.bend = V(0.32f + 0.15f * crouch, 0.1f, 1);
             return p;
         }
@@ -677,10 +671,10 @@ namespace ProtectTheKing
         }
 
         /// The hide on its back follows the bow of the spine and lifts when it runs or drops; the rags hang straight down.
-        void Hang(float dt, float all, float dead, float bow)
+        void Hang(float dt, float dead, float bow)
         {
             float alive = 1 - Ease(0.3f, 0.7f, dead);
-            mane.Pull(Mathf.Clamp(slow.z * 3 * all + (velocity.z - slow.z) * 9 + 9 * Mathf.Sin(phase * 6.283f - 1) * moving * all, -4, 42) + 4, 50, 6, dt);
+            mane.Pull(Mathf.Clamp(slow.z * 3 * run + (velocity.z - slow.z) * 9 + 9 * Mathf.Sin(phase * 6.283f - 1) * moving * run, -4, 42) + 4, 50, 6, dt);
             maneSide.Pull(Mathf.Clamp(velocity.x * 6 - turning * 0.1f, -26, 26), 40, 5, dt);
             rag.Pull(Mathf.Clamp(slow.z * 7, -20, 50) + 6 * Mathf.Sin(phase * 12.566f) * moving, 60, 5, dt);
             bones[Hair].localRotation = Quaternion.Euler(bow + mane.at * alive, 0, maneSide.at * alive);

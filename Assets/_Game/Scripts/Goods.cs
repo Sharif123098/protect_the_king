@@ -113,7 +113,7 @@ namespace ProtectTheKing
             new Goods { Shelf = Shelf.Roof, Id = "roofbow", Name = "Swivel crossbow", Words = "The coachman shoots it by himself at whatever attacks.", Price = 280, Bolt = 45 },
 
             new Goods { Shelf = Shelf.Aboard, Id = "aboardnone", Name = "Nothing more", Words = "Powder and arrows are in the cabin, as always." },
-            new Goods { Shelf = Shelf.Aboard, Id = "aboardbell", Name = "Alarm bell", Words = "Wakes every man at once. Crawlers and stalkers shrink from it.", Price = 100, Rings = true },
+            new Goods { Shelf = Shelf.Aboard, Id = "aboardbell", Name = "Alarm bell", Words = "Wakes every man at once. Robbers and stalkers shrink from it.", Price = 100, Rings = true },
             new Goods { Shelf = Shelf.Aboard, Id = "aboardchest", Name = "Healer's chest", Words = "Mends men who walk beside it, and one potion more after every mission.", Price = 180, Mend = 0.008f, Potion = true },
         };
 

@@ -23,7 +23,7 @@ namespace ProtectTheKing.EditorTools
         {
             var shots = new Shot[Columns * 6];
             int n = 0;
-            for (int i = 0; i < 10; i++) shots[n++] = Walk(i, (uint)(i * 7 + 3), i % 5 == 4 ? 0.8f : i % 4 == 3 ? 0 : 1.2f, i % 2 == 0 ? 25 : -30);
+            for (int i = 0; i < 10; i++) shots[n++] = Walk(i, (uint)(i * 7 + 3), i % 4 == 3 ? 0 : 1.2f, i % 2 == 0 ? 25 : -30);
             for (int i = 0; i < 4; i++) shots[n++] = Walk(i, (uint)(i * 5 + 40), i == 3 ? 1.2f : 4.8f, 80);
             foreach (float t in new[] { 0.5f, 1, 1.4f, 1.8f, 2.2f, 2.6f, 3.1f }) shots[n++] = Move(0, 9, CreatureMove.Emerge, t, 35, true);
             foreach (float t in new[] { 0.35f, 0.68f, 0.9f }) shots[n++] = Move(1, 4, CreatureMove.Attack, t, 60);
@@ -45,14 +45,31 @@ namespace ProtectTheKing.EditorTools
             var shots = new Shot[Columns * 6];
             int n = 0;
             void One(Kind kind, int variant, Manner manner, float time, float yaw) => shots[n++] = new Shot { kind = kind, variant = variant, fate = (uint)(n * 7 + 3), manner = manner, time = time, yaw = yaw };
-            foreach (var m in new[] { Manner.Stand, Manner.Sit, Manner.Sleep, Manner.Feed, Manner.Dig, Manner.Scratch, Manner.Squat }) One(Kind.Crawler, n % 3, m, 1.6f + n * 0.37f, 40);
+            foreach (var m in new[] { Manner.Stand, Manner.Sit, Manner.Sleep, Manner.Feed, Manner.Dig, Manner.Scratch, Manner.Squat }) One(Kind.Thief, n % 3, m, 1.6f + n * 0.37f, 40);
             foreach (var m in new[] { Manner.Stand, Manner.Sit, Manner.Sleep, Manner.Feed, Manner.Dig, Manner.Scratch, Manner.Lean }) One(Kind.Stalker, n % 2, m, 1.6f + n * 0.37f, 45);
             foreach (var m in new[] { Manner.Stand, Manner.Sit, Manner.Sleep, Manner.Feed, Manner.Dig, Manner.Scratch, Manner.Lean }) One(Kind.Zombie, n % 4, m, 1.6f + n * 0.37f, 45);
             One(Kind.Zombie, 4, Manner.Feed, 2, 40); One(Kind.Zombie, 6, Manner.Sit, 3, 80); One(Kind.Zombie, 7, Manner.Weep, 3, 0); One(Kind.Zombie, 8, Manner.Sleep, 3, -60);
             One(Kind.Wraith, 0, Manner.Weep, 3, 40); One(Kind.Wraith, 0, Manner.Stand, 3, 0); One(Kind.Rootfiend, 0, Manner.None, 2, 30);
-            One(Kind.Zombie, 1, Manner.Dig, 2.2f, 90); One(Kind.Zombie, 2, Manner.Sit, 2.2f, 30); One(Kind.Zombie, 3, Manner.Lean, 2.2f, -40); One(Kind.Zombie, 5, Manner.Feed, 2.6f, 90); One(Kind.Crawler, 1, Manner.Feed, 2.6f, 90); One(Kind.Stalker, 1, Manner.Feed, 2.4f, 90); One(Kind.Crawler, 0, Manner.Sleep, 3, -50);
+            One(Kind.Zombie, 1, Manner.Dig, 2.2f, 90); One(Kind.Zombie, 2, Manner.Sit, 2.2f, 30); One(Kind.Zombie, 3, Manner.Lean, 2.2f, -40); One(Kind.Zombie, 5, Manner.Feed, 2.6f, 90); One(Kind.Thief, 1, Manner.Feed, 2.6f, 90); One(Kind.Stalker, 1, Manner.Feed, 2.4f, 90); One(Kind.Thief, 0, Manner.Sleep, 3, -50);
             while (n < shots.Length) One(Kind.Zombie, n % 10, (Manner)(1 + n % 8), 2 + n * 0.1f, 20);
             return Render(shots, "Temp/ptk_life.png");
+        }
+
+        /// The robbers: every look from the front, from behind and from the side, and what only they do.
+        [BridgeCommand("thiefshots")]
+        public static string Robbers()
+        {
+            var shots = new Shot[Columns * 6];
+            int n = 0;
+            void One(int look, float speed, float yaw, Manner manner = Manner.None) => shots[n++] = new Shot { kind = Kind.Thief, variant = look, fate = (uint)(n * 7 + 3), time = 1.7f + n * 0.31f, speed = speed, yaw = yaw, manner = manner };
+            for (int i = 0; i < ThiefRig.Looks; i++) One(i, 0, 20);
+            for (int i = 0; i < ThiefRig.Looks; i++) One(i, 4.2f, 80);
+            for (int i = 0; i < 5; i++) One(i, 1.4f, 200);
+            foreach (float yaw in new[] { 30f, 90, 200 }) { One(1, 1.15f, yaw, Manner.Tug); One(4, 0, yaw, Manner.Wrench); }
+            foreach (var m in new[] { Manner.Weep, Manner.Sit, Manner.Squat, Manner.Lean }) One(2, 0, 40, m);
+            foreach (float t in new[] { 0.35f, 0.6f, 0.75f, 0.95f }) { shots[n] = Move(0, 5, CreatureMove.Attack, t, 60); shots[n++].kind = Kind.Thief; }
+            while (n < shots.Length) { shots[n] = Move(4, 6, CreatureMove.Heavy, 0.3f + 0.15f * (n - 34), 60); shots[n++].kind = Kind.Thief; }
+            return Render(shots, "Temp/ptk_thieves.png");
         }
 
         /// How blows throw them: each part, 0.1 s after the hit, and how they lie in the end.
@@ -63,15 +80,15 @@ namespace ProtectTheKing.EditorTools
             int n = 0;
             Vector3 back = Vector3.back, side = new Vector3(0.9f, 0, -0.4f), ahead = Vector3.forward;
             void Hit(Kind kind, BodyPart part, Vector3 way, float hard, Weapon weapon, float time = 0.12f, CreatureMove move = CreatureMove.Hit) => shots[n++] = new Shot { kind = kind, variant = n % 2, fate = (uint)(n * 5 + 1), struck = true, part = part, way = way, hard = hard, weapon = weapon, time = time, move = move, moves = true, yaw = 45 };
-            foreach (var kind in new[] { Kind.Zombie, Kind.Crawler, Kind.Stalker })
+            foreach (var kind in new[] { Kind.Zombie, Kind.Thief, Kind.Stalker })
                 for (int p = 0; p < 7; p++) Hit(kind, (BodyPart)p, p % 3 == 2 ? side : back, p == 1 || p == 0 ? 1.8f : 1.1f, p == 1 ? Weapon.Gun : Weapon.Sword);
             Hit(Kind.Rootfiend, BodyPart.Chest, back, 1.6f, Weapon.Gun); Hit(Kind.Rootfiend, BodyPart.ArmL, side, 1.6f, Weapon.Sword); Hit(Kind.Wraith, BodyPart.Head, back, 1.2f, Weapon.Sword); Hit(Kind.Wraith, BodyPart.Chest, side, 1.8f, Weapon.Gun);
-            Hit(Kind.Zombie, BodyPart.Chest, back, 1.8f, Weapon.Gun, 0.9f, CreatureMove.Down); Hit(Kind.Crawler, BodyPart.Chest, back, 1.8f, Weapon.Gun, 0.8f, CreatureMove.Down); Hit(Kind.Stalker, BodyPart.LegL, back, 1.8f, Weapon.Gun, 1.1f, CreatureMove.Down);
+            Hit(Kind.Zombie, BodyPart.Chest, back, 1.8f, Weapon.Gun, 0.9f, CreatureMove.Down); Hit(Kind.Thief, BodyPart.Chest, back, 1.8f, Weapon.Gun, 0.8f, CreatureMove.Down); Hit(Kind.Stalker, BodyPart.LegL, back, 1.8f, Weapon.Gun, 1.1f, CreatureMove.Down);
             foreach (float t in new[] { 0.3f, 0.6f, 2 }) Hit(Kind.Zombie, BodyPart.Chest, back, 2, Weapon.Gun, t, CreatureMove.Die);
             foreach (float t in new[] { 0.7f, 2 }) Hit(Kind.Zombie, BodyPart.LegR, ahead, 0.9f, Weapon.Sword, t, CreatureMove.Die);
             foreach (float t in new[] { 0.5f, 2 }) Hit(Kind.Zombie, BodyPart.Head, ahead, 1.2f, Weapon.Sword, t, CreatureMove.Die);
-            foreach (float t in new[] { 0.3f, 0.6f, 1.5f }) Hit(Kind.Crawler, BodyPart.Chest, back, 1.8f, Weapon.Gun, t, CreatureMove.Die);
-            foreach (float t in new[] { 0.5f, 1.5f }) Hit(Kind.Crawler, BodyPart.Head, new Vector3(0, -0.7f, 0.7f), 0.8f, Weapon.Sword, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.3f, 0.6f, 1.5f }) Hit(Kind.Thief, BodyPart.Chest, back, 1.8f, Weapon.Gun, t, CreatureMove.Die);
+            foreach (float t in new[] { 0.5f, 1.5f }) Hit(Kind.Thief, BodyPart.Head, new Vector3(0, -0.7f, 0.7f), 0.8f, Weapon.Sword, t, CreatureMove.Die);
             foreach (float t in new[] { 0.7f, 2.4f }) Hit(Kind.Stalker, BodyPart.Chest, back, 1.9f, Weapon.Gun, t, CreatureMove.Die);
             foreach (float t in new[] { 0.7f, 1.6f, 3 }) Hit(Kind.Stalker, BodyPart.Belly, ahead, 1, Weapon.Sword, t, CreatureMove.Die);
             foreach (float t in new[] { 1, 2.4f }) Hit(Kind.Rootfiend, BodyPart.Chest, back, 1, Weapon.Sword, t, CreatureMove.Die);
@@ -95,9 +112,9 @@ namespace ProtectTheKing.EditorTools
                 }
                 return Render(shots, file);
             }
-            return Sheet("Temp/ptk_moves1.png", (Kind.Crawler, CreatureMove.Low, 1.35f), (Kind.Crawler, CreatureMove.Long, 1.75f), (Kind.Crawler, CreatureMove.Daze, 1.7f), (Kind.Stalker, CreatureMove.Low, 1.35f), (Kind.Stalker, CreatureMove.Long, 1.75f), (Kind.Stalker, CreatureMove.Hold, 2.5f), (Kind.Stalker, CreatureMove.Daze, 1.7f), (Kind.Stalker, CreatureMove.Die, 2.5f))
+            return Sheet("Temp/ptk_moves1.png", (Kind.Thief, CreatureMove.Low, 1.35f), (Kind.Thief, CreatureMove.Long, 1.75f), (Kind.Thief, CreatureMove.Daze, 1.7f), (Kind.Stalker, CreatureMove.Low, 1.35f), (Kind.Stalker, CreatureMove.Long, 1.75f), (Kind.Stalker, CreatureMove.Hold, 2.5f), (Kind.Stalker, CreatureMove.Daze, 1.7f), (Kind.Stalker, CreatureMove.Die, 2.5f))
                 + "; " + Sheet("Temp/ptk_moves2.png", (Kind.Zombie, CreatureMove.Low, 1.35f), (Kind.Zombie, CreatureMove.Long, 1.75f), (Kind.Zombie, CreatureMove.Hold, 2.5f), (Kind.Zombie, CreatureMove.Hurl, 1.8f), (Kind.Zombie, CreatureMove.Great, 2.7f), (Kind.Zombie, CreatureMove.Doom, 3.1f), (Kind.Zombie, CreatureMove.Daze, 1.7f), (Kind.Zombie, CreatureMove.Die, 1.9f))
-                + "; " + Sheet("Temp/ptk_moves3.png", (Kind.Rootfiend, CreatureMove.Low, 2), (Kind.Rootfiend, CreatureMove.Hurl, 2.5f), (Kind.Rootfiend, CreatureMove.Doom, 3.6f), (Kind.Wraith, CreatureMove.Low, 1.6f), (Kind.Wraith, CreatureMove.Daze, 1.6f), (Kind.Stalker, CreatureMove.Great, 2.7f), (Kind.Stalker, CreatureMove.Doom, 3.1f), (Kind.Crawler, CreatureMove.Doom, 3.1f));
+                + "; " + Sheet("Temp/ptk_moves3.png", (Kind.Rootfiend, CreatureMove.Low, 2), (Kind.Rootfiend, CreatureMove.Hurl, 2.5f), (Kind.Rootfiend, CreatureMove.Doom, 3.6f), (Kind.Wraith, CreatureMove.Low, 1.6f), (Kind.Wraith, CreatureMove.Daze, 1.6f), (Kind.Stalker, CreatureMove.Great, 2.7f), (Kind.Stalker, CreatureMove.Doom, 3.1f), (Kind.Thief, CreatureMove.Doom, 3.1f));
         }
 
         /// All of them close, front and side.

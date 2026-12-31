@@ -4,15 +4,15 @@ using UnityEngine.Rendering;
 
 namespace ProtectTheKing
 {
-    /// What a creature wears so that nobody knows it. Moss: leaves and beards of moss on its back. Man: helmet, cloak and torch of a soldier. Earth: only the colour of the ground. Thief: a torch that is not its own.
-    enum Costume { None, Moss, Man, Earth, Thief }
+    /// What a creature wears so that nobody knows it. Moss: leaves and beards of moss on its back. Man: helmet, cloak and torch of a soldier. Thief: a torch that is not its own.
+    enum Costume { None, Moss, Man, Thief }
 
     /// Parts on the bones of a body and another colour of its hide. Meshes and materials are made once for all, and put on again and again.
     sealed class Disguise
     {
         static readonly Mesh[] meshes = new Mesh[4]; // mantle and crest of moss, helmet, cloak
         static Mesh torch;
-        static readonly Material[] hides = new Material[4];
+        static readonly Material[] hides = new Material[3];
         static Material glow, warm;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -65,7 +65,7 @@ namespace ProtectTheKing
         static Material Hide(Costume what, Material plain)
         {
             ref var hide = ref hides[(int)what];
-            if (hide == null) { hide = new Material(plain) { name = "Hide " + what }; hide.SetColor("_BaseColor", what == Costume.Moss ? new Color(0.5f, 0.62f, 0.4f) : what == Costume.Earth ? new Color(0.62f, 0.48f, 0.36f) : new Color(0.9f, 0.86f, 0.8f)); }
+            if (hide == null) { hide = new Material(plain) { name = "Hide " + what }; hide.SetColor("_BaseColor", what == Costume.Moss ? new Color(0.5f, 0.62f, 0.4f) : new Color(0.9f, 0.86f, 0.8f)); }
             return hide;
         }
 
@@ -121,9 +121,6 @@ namespace ProtectTheKing
                 back.GetComponent<MeshFilter>().sharedMesh = meshes[what == Costume.Moss ? 0 : 3];
             }
             if (!burns) return;
-            // The thief runs on its hands: it has the torch between its teeth.
-            brand.transform.SetParent(what == Costume.Thief ? top.transform.parent : hand, false);
-            brand.transform.localPosition = what == Costume.Thief ? V(0, 0.06f, 0.17f) : Vector3.zero;
             if (light == null) Kindle();
             light.color = what == Costume.Man ? new Color(0.8f, 0.78f, 0.3f) : new Color(1, 0.53f, 0.2f); // the false one is a little too green: that is how one knows it
             haze.GetComponent<MeshRenderer>().sharedMaterial = what == Costume.Man ? glow : warm;
@@ -151,7 +148,7 @@ namespace ProtectTheKing
         /// What the body does not draw needs no hat either. And the torch stands upright whatever the hand does.
         public void Follow(bool hidden, Transform eye)
         {
-            if (worn == Costume.None || worn == Costume.Earth) return;
+            if (worn == Costume.None) return;
             bool shows = !hidden;
             if (worn != Costume.Thief && top.activeSelf != shows) { top.SetActive(shows); back.SetActive(shows); }
             if (!brand.activeSelf) return;

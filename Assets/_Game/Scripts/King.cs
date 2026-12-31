@@ -126,6 +126,7 @@ namespace ProtectTheKing
             {
                 var cart = Cart.Instance;
                 Guard.KingStruck(from);
+                if (Ambushes.KingTaken) return hurt * 0.2f; // they want him alive
                 if (Rides) return cart.Absorb(hurt, from) ? 0 : hurt * 0.5f; // the walls take it as long as they hold, and what is left of them still covers him a little
                 return Guard.Shields(Position, from) ? hurt * 0.25f : hurt;
             };

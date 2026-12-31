@@ -131,7 +131,7 @@ namespace ProtectTheKing
                         if (i == 1) Say("They are breathing. All of them, together.", "Touch nothing. Nothing!", "My grandmother told me about this place.");
                     }
                     Realms.Flare = 1;
-                    if (Random.value < 0.6f) Attack(Ambushes.Sort.Thief, Ambushes.Sort.Burrow, Ambushes.Sort.Falselight);
+                    if (Random.value < 0.6f) Attack(Ambushes.Sort.Thief, Ambushes.Sort.Gang, Ambushes.Sort.Falselight);
                     else { Sounds.Play(Noise.Song, Beside(10, 14), 0.8f); AdventureScreen.Tell("They sing. Nobody dares to speak.", 4); }
                     break;
                 case RealmKind.Fire: // the ground shakes, the cracks flare up
@@ -148,7 +148,7 @@ namespace ProtectTheKing
                     Startle(at);
                     if (Cart.Instance != null) Cart.Instance.Scare();
                     Say("Off the cracks! Keep off the cracks!", "Something is under us!", "The horses! Hold the horses!");
-                    Attack(Ambushes.Sort.Burrow, Ambushes.Sort.Pack);
+                    Attack(Ambushes.Sort.Gang, Ambushes.Sort.Pack);
                     break;
                 }
                 case RealmKind.BlindFog: // somebody walks beside them, always one step too many
@@ -188,7 +188,7 @@ namespace ProtectTheKing
                     Say("Stay on the road. Whatever you see.", "It has hold of my boot!", "The lights moved. Did you see? They moved.");
                     yield return Swell(0.12f, 1.5f, 1.6f);
                     Startle(Beside(6, 10));
-                    Attack(Ambushes.Sort.Burrow, Ambushes.Sort.Falselight, Ambushes.Sort.Bodies);
+                    Attack(Ambushes.Sort.Gang, Ambushes.Sort.Falselight, Ambushes.Sort.Bodies);
                     yield return Swell(1.5f, 1, 3);
                     break;
                 case RealmKind.Giants: // steps, nearer and nearer, and then nothing

@@ -26,7 +26,7 @@ namespace ProtectTheKing
         public static void Clear() { left = Strayed = 0; System.Array.Clear(Drawn, 0, 5); System.Array.Clear(Blows, 0, 5); System.Array.Clear(Hits, 0, 5); System.Array.Clear(Harm, 0, 5); }
 
         // How each kind likes King, Commander, Torch, Guard, Horses. It takes the card it likes best out of three, so the share of all together stays the same.
-        static readonly float[,] likes = { { 1, 0.3f, 0.2f, 0, 1.6f }, { 0.5f, 1.5f, 0.4f, 1.2f, 0 }, { 1.4f, 0, 0, 0.4f, 1 }, { 0.6f, 0.9f, 2, 0, 0 }, { 1, 0, 0, 0.7f, 0 } };
+        static readonly float[,] likes = { { 1.6f, 0.3f, 0.2f, 0.4f, 0.2f }, { 0.5f, 1.5f, 0.4f, 1.2f, 0 }, { 1.4f, 0, 0, 0.4f, 1 }, { 0.6f, 0.9f, 2, 0, 0 }, { 1, 0, 0, 0.7f, 0 } };
 
         internal static Quarry Next(Kind kind)
         {
@@ -64,7 +64,7 @@ namespace ProtectTheKing
     /// Whom it wants, and how it keeps its distance from everybody else.
     public sealed partial class Creature
     {
-        static readonly float[] widths = { 0.5f, 0.62f, 0.95f, 0.42f, 0.36f }; // how much room a body of each kind needs round its middle
+        static readonly float[] widths = { 0.36f, 0.62f, 0.95f, 0.42f, 0.36f }; // how much room a body of each kind needs round its middle
         const float ManWide = 0.34f;
 
         Quarry aim;
@@ -153,8 +153,8 @@ namespace ProtectTheKing
 
         float Wide => widths[(int)body.Kind] * (IsChampion ? 1.4f : 1);
 
-        /// Up in a tree, on a roof or under the earth it is in nobody's way.
-        bool Aloft => stage == Stage.Perch || stage == Stage.Leap || stage == Stage.Roof || stage == Stage.Fall || stage == Stage.Ridge || stage == Stage.Hang || body.Buried && State == CreatureState.Hidden;
+        /// Up in a tree, or on a roof it is in nobody's way.
+        bool Aloft => stage == Stage.Perch || stage == Stage.Leap || stage == Stage.Roof || stage == Stage.Fall || stage == Stage.Hang || body.Buried && State == CreatureState.Hidden;
 
         /// Five times a second: nobody stands in another one or in a man. It makes room gently, and gives way to bigger ones.
         void Spread()

@@ -26,7 +26,7 @@ namespace ProtectTheKing
 
         static readonly Nature[] all =
         {
-            new Nature("Crawler", 75, 0.45f, 1.1f, 0.4f, 15, 7, 1.9f, 4.3f, 2, 14, 20, 1.5f, 1.45f),
+            new Nature("Robber", 90, 0.4f, 1.8f, 0.36f, 13, 7, 1.5f, 4.2f, 1.9f, 14, 22, 2, 1.25f),
             new Nature("Stalker", 330, 0.55f, 2.6f, 0.6f, 12, 5, 1.8f, 4.8f, 2.7f, 34, 50, 5, 1.2f),
             new Nature("Rootfiend", 620, 0.8f, 3.2f, 1.1f, 5, 2.6f, 1.3f, 2.2f, 3, 38, 66, 5, 0.75f),
             new Nature("Wraith", 260, 0.4f, 2.2f, 0.4f, 5, 4, 1.4f, 2.7f, 2.4f, 20, 30, -4, 1),
@@ -45,8 +45,8 @@ namespace ProtectTheKing
         public float runners = 0.2f;
         /// How long a stalker follows before it charges, in seconds, and how long it still waits when the others have sprung.
         public float patience = 30, later = 3;
-        /// One of a pack that shows itself on one side while the others come from the other.
-        public Creature lure;
+        /// Until when its robbers say nothing more.
+        public float silent;
     }
 
     /// The mind of a creature: where it lurks, whom it hunts, when it strikes. How each kind goes about it is in CreatureManners.cs.
@@ -78,8 +78,8 @@ namespace ProtectTheKing
         Vector3 goal, was;
         int stuck;
 
-        static readonly Noise[] calls = { Noise.CrawlerCall, Noise.StalkerCall, Noise.RootfiendCall, Noise.WraithCall, Noise.ZombieCall }, attacks = { Noise.CrawlerAttack, Noise.StalkerAttack, Noise.RootfiendAttack, Noise.WraithAttack, Noise.ZombieAttack },
-            wounds = { Noise.CrawlerHurt, Noise.StalkerHurt, Noise.RootfiendHurt, Noise.WraithHurt, Noise.ZombieHurt }, deaths = { Noise.CrawlerDie, Noise.StalkerDie, Noise.RootfiendDie, Noise.WraithDie, Noise.ZombieDie };
+        static readonly Noise[] calls = { Noise.ThiefCall, Noise.StalkerCall, Noise.RootfiendCall, Noise.WraithCall, Noise.ZombieCall }, attacks = { Noise.ThiefAttack, Noise.StalkerAttack, Noise.RootfiendAttack, Noise.WraithAttack, Noise.ZombieAttack },
+            wounds = { Noise.ThiefHurt, Noise.StalkerHurt, Noise.RootfiendHurt, Noise.WraithHurt, Noise.ZombieHurt }, deaths = { Noise.ThiefDie, Noise.StalkerDie, Noise.RootfiendDie, Noise.WraithDie, Noise.ZombieDie };
 
         ref readonly Nature Self => ref Nature.Of(body.Kind);
         void Cry(Noise[] noises, float volume = 1) => Sounds.Play(noises[(int)body.Kind], body.Head, volume);
@@ -113,6 +113,7 @@ namespace ProtectTheKing
         public void Lurk(Vector3 place, Vector3 way, Band with, Hiding where = Hiding.Usual, Ambushes.Lair at = null)
         {
             Meet();
+            Renew();
             Unstage();
             if (Volley.Instance != null) Volley.Instance.Drop(transform);
             gameObject.SetActive(false);
@@ -310,7 +311,7 @@ namespace ProtectTheKing
             if (raids && Raiding(king, now)) return;
             switch (Kind)
             {
-                case Kind.Crawler: Crawl(king, now); break;
+                case Kind.Thief: Rob(king, now); break;
                 case Kind.Stalker: Stalk(king, now); break;
                 case Kind.Rootfiend: Root(king, away, now); break;
                 case Kind.Zombie: Shamble(king, away, now); break;
@@ -351,7 +352,7 @@ namespace ProtectTheKing
         bool Noticed()
         {
             Vector3 here = Position;
-            float far = Mathf.Clamp(Ambushes.Sight * 0.42f, 11, 18) * (Kind == Kind.Crawler ? 0.85f : 1);
+            float far = Mathf.Clamp(Ambushes.Sight * 0.42f, 11, 18);
             foreach (var life in Life.All)
             {
                 if (!life.Standing) continue;
@@ -388,7 +389,7 @@ namespace ProtectTheKing
             if (wanted != null) return wanted;
             foreach (var life in Life.All)
             {
-                if (!life.Standing || (life == shunned && Time.time < shunUntil)) continue;
+                if (!life.Standing || (life == shunned && Time.time < shunUntil) || life.Who == Who.King && Kind == Kind.Thief && Ambushes.KingTaken) continue;
                 Vector3 to = Walker.Flat(Position - life.Position);
                 float away = to.magnitude, worth = Random.Range(-0.35f, 0.35f) - away * 0.06f + (1 - life.Share) * 0.7f;
                 if (Vector3.Dot(life.transform.forward, to) < -0.2f * away) worth += 0.5f;

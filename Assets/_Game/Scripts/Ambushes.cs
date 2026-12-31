@@ -37,14 +37,14 @@ namespace ProtectTheKing
         public static float Mercy { get; private set; } = 1;
 
         const float Beat = 0.2f;
-        const int Quiet = 45, MostAwake = 15, Spacing = 56, Ahead = 45; // points of the path (2 m each) without anything at the beginning; creatures at once; points for one lair; how far before the king they take their places
+        const int MostAwake = 15, Ahead = 45; // creatures at once; how far before the king they take their places
 
         /// A sign without anything behind it. Astray: from the wrong side.
         enum Omen { Twig, Astray, Flutter, Eyes, Whisper, Groan, Figure }
         const int Omens = 7;
 
-        /// Who comes together. Pack: beasts. Behind: beasts, from behind. Graves, Bodies, Horde, Siege, Stragglers: the dead. Runner: one alone, very fast. Shield: the dead in front, a stalker behind their backs. Mourner: a wraith and the dead. Branch: one on a bough over the road. Burrow: one that runs through the earth. Falselight: one that carries a torch like a soldier. Hanged: dead men on a bough. Thief: one that wants a torch.
-        public enum Sort { Pack, Behind, Stalker, Trees, Wraith, StalkerPack, TreePack, Graves, Bodies, Horde, Siege, Stragglers, Runner, Shield, Mourner, Branch, Hanged, Burrow, Falselight, Thief }
+        /// Who comes together. Pack: beasts. Behind: beasts, from behind. Graves, Bodies, Horde, Siege, Stragglers: the dead. Runner: one alone, very fast. Shield: the dead in front, a stalker behind their backs. Mourner: a wraith and the dead. Branch: one on a bough over the road. Gang: one that runs through the earth. Falselight: one that carries a torch like a soldier. Hanged: dead men on a bough. Thief: one that wants a torch.
+        public enum Sort { Pack, Behind, Stalker, Trees, Wraith, StalkerPack, TreePack, Graves, Bodies, Horde, Siege, Stragglers, Runner, Shield, Mourner, Branch, Hanged, Gang, Falselight, Thief }
         const int Sorts = 20;
 
         /// Strike: sets out when the king comes near. Watch: lets him pass, if nobody disturbs it. Follow: comes after him when he has passed. Roam: wanders along the road.
@@ -76,10 +76,10 @@ namespace ProtectTheKing
             public float Wide { get; internal set; }
             /// How many are left of them.
             public int Left { get { if (!peopled) return Cleared || Passed ? 0 : Size; int n = 0; foreach (var c in dwellers) if (c.Home == this && (c.Lives || c.Stirs)) n++; return n; } }
-            public int Size => crawlers + stalkers + fiends + wraiths + zombies;
+            public int Size => thieves + stalkers + fiends + wraiths + zombies;
             public int ByCommander { get; internal set; }
 
-            internal int crawlers, stalkers, fiends, wraiths, zombies, waves; // waves: how often more come when most are dead
+            internal int thieves, stalkers, fiends, wraiths, zombies, waves; // waves: how often more come when most are dead
             internal Hiding hiding = Hiding.Camp; // of its dead
             internal bool peopled, last;
             internal float reach, goes, peopledAt, rousedAt, waveAt; // reach: so near the king may come before they set out; goes: where a wandering one is on the path
@@ -157,7 +157,7 @@ namespace ProtectTheKing
             float least = reach * reach;
             foreach (var one in Instance.lairs)
             {
-                if (one.Found || one.Cleared || one.Passed || one.Roused || one.Sort > Sort.Hanged) continue; // nobody reports what he takes for a friend, or what lies under the earth
+                if (one.Found || one.Cleared || one.Passed || one.Roused || one.Sort > Sort.Hanged && one.Sort != Sort.Gang) continue; // nobody reports what he takes for a friend, or a thief alone in a bush
                 float away = Walker.Flat(one.Place - place).sqrMagnitude;
                 if (away < least) { least = away; best = one; }
             }
@@ -179,18 +179,21 @@ namespace ProtectTheKing
         void Start()
         {
             sight = 40;
+            Kidnapper = null; KingTaken = false; // of another world
+            StartCoroutine(Renew());
             Regalia.Prepare();
             Disguise.Prepare();
             TrickProps.Prepare();
             Fury = Toughness = Thickness = 1;
             RoyalPath.Changed += Replan;
+            Journey.Revived += Restored;
             Replan();
             movedAt = overAt = Time.time;
             restless = Random.Range(70f, 130f);
             omenAt = Time.time + Random.Range(30f, 90f);
         }
 
-        void OnDestroy() => RoyalPath.Changed -= Replan;
+        void OnDestroy() { RoyalPath.Changed -= Replan; Journey.Revived -= Restored; }
 
         /// Another road lies before the king, or the first one: whoever has taken his place at the old one goes, and everything is planned anew.
         void Replan()
@@ -210,37 +213,44 @@ namespace ProtectTheKing
             hideouts = here.ToArray();
             wild = forests.Length == 0 ? new Vector2(0, 1) : forests[Mathf.Min((int)Campaign.Road, forests.Length - 1)];
             if (!Game.Homeward) wild = new Vector2(1 - wild.y, 1 - wild.x);
+            if (Journey.Night == 0) Journey.Night = Random.Range(1, int.MaxValue);
+            var others = Random.state;
+            Random.InitState(Journey.Night); // whoever comes back to this way finds everybody where he was
             DrawUp(path.Count, Journey.Began);
+            Random.state = others;
         }
 
         /// How dangerous it is at a part of the way: the way out begins gently, the way home is the harder half.
         static float Trouble(float share) => Game.Homeward ? Mathf.Lerp(0.3f, 1, share) : share * 0.8f;
 
-        /// Irregular distances, all kinds mixed, few and gentle at first; the worst shortly before the castle.
+        /// Irregular distances, all kinds mixed, few and gentle at first; the worst somewhere before the castle. Nothing here is a fixed place: when they begin, how dense they live, where nobody lives and where the last ones wait are drawn for every way.
         void DrawUp(int count, int from)
         {
             lairs.Clear();
-            first = Mathf.Max(from > 0 ? from + 22 : 0, Quiet, Mathf.RoundToInt(Mathf.Max(count * wild.x, Mathf.Min(count * 0.035f, 90))));
-            int last = Mathf.RoundToInt(count * wild.y - Mathf.Min(count, 2500) * Random.Range(0.012f, 0.035f)); // the empty ends do not grow with the road
+            first = Mathf.Max(Random.Range(28, 75), Mathf.RoundToInt(Mathf.Max(count * wild.x, Mathf.Min(count * 0.035f, 90) * Random.Range(0.6f, 1.5f))));
+            int last = Mathf.RoundToInt(count * wild.y - Mathf.Min(count, 2500) * Random.Range(0.01f, 0.065f)); // the empty ends do not grow with the road
             if (last <= first) return;
             var used = new int[Sorts];
             for (int i = 0; i < Sorts; i++) fancy[i] = Random.Range(0.4f, 1.6f);
             int before = -1;
-            float at = first + Random.Range(0, Spacing * 0.7f), rest = Mathf.InverseLerp(1200, 5000, count); // a long road has whole stretches where nothing lives
-            int few = Random.Range(3, 6);
+            float mean = Random.Range(46f, 62f), dense = mean, at = first + Random.Range(0, 40), rest = Mathf.InverseLerp(1200, 5000, count); // points from one lair to the next; a long road has whole stretches where nothing lives
+            int few = Random.Range(3, 6), same = 0;
             while (at < last - 18)
             {
-                float power = Mathf.Clamp01(Trouble(at / count) + Random.Range(-0.13f, 0.13f));
+                // Crowded parts of the forest, and lonely ones.
+                if (--same <= 0) { same = Random.Range(2, 6); dense = mean * Random.Range(0.6f, 1.45f); }
+                float power = Mathf.Clamp01(Trouble(at / count) + Random.Range(-0.18f, 0.18f));
                 before = Compose(Random.value < 0.86f ? 1 : 2, Mathf.RoundToInt(at), power, used, before);
-                float dice = Random.value;
-                at += Spacing * (0.35f + 1.95f * dice * dice);
-                if (--few <= 0) { few = Random.Range(2, 6); at += rest * Random.Range(60f, 230f); }
+                at += dense * Mathf.Min(3.2f, 0.22f - 0.82f * Mathf.Log(Mathf.Max(0.01f, Random.value)));
+                if (--few <= 0) { few = Random.Range(2, 7); at += rest * Random.Range(40f, 250f); }
             }
             lairs.Sort((a, b) => a.At.CompareTo(b.At));
             SetTraps(used, count);
-            var end = new Lair { last = true, Temper = Temper.Strike, reach = 34 };
+            var end = new Lair { last = true, Temper = Temper.Strike, reach = Random.Range(24f, 40f) };
             Worst(end);
-            if (Settle(end, last, 8, 24)) lairs.Add(end);
+            if (Settle(end, last, 5, 27)) lairs.Add(end);
+            // The whole way is always drawn, so that it is the same one from every resting place. What lies behind him has passed.
+            if (from > 0) { first = Mathf.Max(first, from + 22); lairs.RemoveAll(it => it.At < from + 22); }
             lairs.Sort((a, b) => a.At.CompareTo(b.At));
         }
 
@@ -266,7 +276,7 @@ namespace ProtectTheKing
                 float dice = Random.value;
                 it.Temper = (Sort)best == Sort.Behind || (Sort)best == Sort.Stragglers ? Temper.Follow : dice < 0.5f ? Temper.Strike : dice < 0.7f ? Temper.Watch : dice < 0.8f || it.fiends > 0 ? Temper.Follow : Temper.Roam;
                 if (it.fiends > 0) it.Temper = Temper.Strike; // a tree does not walk after anybody for long
-                it.reach = Random.Range(24f, 36f);
+                it.reach = Random.Range(15f, 42f); // some wait until he is upon them
                 float far = Random.value;
                 far = it.fiends > 0 ? Random.Range(3.5f, 9f) : far < 0.18f ? Random.Range(1.5f, 7f) : Mathf.Lerp(8, 45, Mathf.Pow(Random.value, 1.3f)); // some lie right at the road
                 if (Settle(it, at, far * 0.8f, far * 1.2f)) lairs.Add(it);
@@ -278,7 +288,7 @@ namespace ProtectTheKing
         static void Trim(Lair it, int most)
         {
             for (int over = it.Size - most; over > 0; over--)
-                if (it.zombies > 0) it.zombies--; else if (it.crawlers > 0) it.crawlers--; else if (it.fiends > 1) it.fiends--; else break;
+                if (it.zombies > 0) it.zombies--; else if (it.thieves > 0) it.thieves--; else if (it.fiends > 1) it.fiends--; else break;
             if (it.Size == 1) it.waves = 0;
         }
 
@@ -316,7 +326,7 @@ namespace ProtectTheKing
                 case Sort.Trees: case Sort.TreePack: return 2;
                 case Sort.Wraith: case Sort.Mourner: return 3;
                 case Sort.Branch: case Sort.Hanged: return 5;
-                case Sort.Burrow: case Sort.Falselight: case Sort.Thief: return 6;
+                case Sort.Gang: case Sort.Falselight: case Sort.Thief: return 6;
                 default: return 4;
             }
         }
@@ -341,7 +351,7 @@ namespace ProtectTheKing
                 case Sort.Branch: return power > 0.04f ? 2.3f : 0.8f;
                 case Sort.Hanged: return power > 0.08f ? 1.5f : 0;
                 case Sort.Thief: return power > 0.05f ? 1.5f : 0;
-                case Sort.Burrow: return power > 0.06f ? 1.9f : 0;
+                case Sort.Gang: return power > 0.03f ? 3 : 1;
                 case Sort.Falselight: return power > 0.1f ? 1.7f : 0;
                 default: return Mathf.Max(0, power - 0.4f) * 3.5f;
             }
@@ -351,27 +361,27 @@ namespace ProtectTheKing
         static void Fill(Lair it, Sort sort, float power)
         {
             it.Sort = sort;
-            int pack = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(1.8f, 6, power) + Random.Range(-0.8f, 0.8f)), 2, 6);
+            int pack = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(1.8f, 5.5f, power) + Random.Range(-0.8f, 0.8f)), 2, 6);
             int dead = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(3, 9, power) + Random.Range(-1.4f, 1.4f)), 2, 10);
             switch (sort)
             {
-                case Sort.Pack: case Sort.Behind: it.crawlers = pack; break;
+                case Sort.Pack: case Sort.Behind: it.thieves = pack; break;
                 case Sort.Stalker: it.stalkers = power > 0.7f && Random.value < 0.5f ? 2 : 1; break;
                 case Sort.Trees: it.fiends = power > 0.4f && Random.value < 0.6f ? 2 : 1; break;
-                case Sort.Wraith: it.wraiths = 1; if (power > 0.6f && Random.value < 0.5f) it.crawlers = 2; break;
-                case Sort.StalkerPack: it.stalkers = 1; it.crawlers = Mathf.Min(pack, 5) - 1; break;
-                case Sort.TreePack: it.fiends = 1; if (Random.value < 0.5f) it.crawlers = Mathf.Min(pack, 4); else { it.zombies = Mathf.Min(dead, 5); it.hiding = Hiding.Grave; } break;
+                case Sort.Wraith: it.wraiths = 1; if (power > 0.6f && Random.value < 0.5f) it.thieves = 2; break;
+                case Sort.StalkerPack: it.stalkers = 1; it.thieves = Mathf.Min(pack, 5) - 1; break;
+                case Sort.TreePack: it.fiends = 1; if (Random.value < 0.5f) it.thieves = Mathf.Min(pack, 4); else { it.zombies = Mathf.Min(dead, 5); it.hiding = Hiding.Grave; } break;
                 case Sort.Graves: it.zombies = dead; it.hiding = Hiding.Grave; break;
                 case Sort.Bodies: it.zombies = Mathf.Min(dead, 6); it.hiding = Hiding.Corpse; break;
                 case Sort.Horde: it.zombies = Mathf.Min(10, dead + 1); break;
-                case Sort.Siege: it.zombies = Mathf.Min(dead, 5); it.crawlers = Random.Range(1, 4); it.waves = power > 0.75f ? 2 : 1; break;
+                case Sort.Siege: it.zombies = Mathf.Min(dead, 5); it.thieves = Random.Range(1, 4); it.waves = power > 0.75f ? 2 : 1; break;
                 case Sort.Stragglers: it.zombies = Mathf.Clamp(dead / 2, 2, 4); break;
                 case Sort.Runner: it.zombies = power > 0.6f ? 2 : 1; break;
                 case Sort.Shield: it.zombies = Mathf.Clamp(dead - 2, 3, 6); it.stalkers = 1; break;
-                case Sort.Branch: it.crawlers = 1 + (power > 0.3f ? Random.Range(0, 3) : 0); break;
+                case Sort.Branch: it.thieves = 1 + (power > 0.3f ? Random.Range(0, 3) : 0); break;
                 case Sort.Hanged: it.zombies = 2; break;
-                case Sort.Thief: it.crawlers = 1 + (power > 0.25f ? Random.Range(1, 3) : 0); break;
-                case Sort.Burrow: it.zombies = power > 0.55f && Random.value < 0.5f ? 2 : 1; it.hiding = Hiding.Grave; break;
+                case Sort.Thief: it.thieves = 1 + (power > 0.25f ? Random.Range(1, 3) : 0); break;
+                case Sort.Gang: it.thieves = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(3, 6, power) + Random.Range(-0.9f, 0.9f)), 3, 6); break;
                 case Sort.Falselight: it.zombies = Random.Range(2, power > 0.5f ? 5 : 4); it.hiding = Hiding.Grave; break;
                 default: it.wraiths = 1; it.zombies = Mathf.Min(dead, 6); it.hiding = Random.value < 0.5f ? Hiding.Grave : Hiding.Camp; break;
             }
@@ -383,12 +393,12 @@ namespace ProtectTheKing
             switch (Random.Range(0, 4))
             {
                 case 0:
-                    it.Sort = Sort.StalkerPack; it.crawlers = Random.Range(3, 5); it.stalkers = 1;
+                    it.Sort = Sort.StalkerPack; it.thieves = Random.Range(3, 5); it.stalkers = 1;
                     if (Random.value < 0.5f) it.fiends = 2; else it.wraiths = 1;
                     break;
                 case 1: Fill(it, Sort.Siege, 1); it.stalkers = 1; break;
                 case 2: Fill(it, Sort.Horde, 0.8f); it.fiends = 2; break;
-                default: Fill(it, Sort.Mourner, 0.9f); it.crawlers = 3; break;
+                default: Fill(it, Sort.Mourner, 0.9f); it.thieves = 3; break;
             }
             // The castle is in sight: a last fight, not a wall.
             Trim(it, Mathf.Max(3, Mathf.CeilToInt(it.Size * 0.72f)));
@@ -402,7 +412,7 @@ namespace ProtectTheKing
             var it = new Lair { Sort = behind ? Sort.Behind : Sort.Pack };
             switch (kind)
             {
-                case Kind.Crawler: it.crawlers = many; break;
+                case Kind.Thief: it.thieves = many; break;
                 case Kind.Stalker: it.stalkers = many; it.Sort = Sort.Stalker; break;
                 case Kind.Rootfiend: it.fiends = many; it.Sort = Sort.Trees; break;
                 case Kind.Zombie: it.zombies = many; it.Sort = behind ? Sort.Stragglers : Sort.Horde; break;
@@ -433,7 +443,7 @@ namespace ProtectTheKing
             int at = RoyalPath.Instance.Nearest(who.Position), many = Random.Range(2, 4);
             for (int i = 0; i < many; i++)
             {
-                if (!Place(at + Random.Range(-6, 7), 5, 10, 28, 0, out var place) || Take(dead ? Kind.Zombie : Kind.Crawler) is not Creature one) continue;
+                if (!Place(at + Random.Range(-6, 7), 5, 10, 28, 0, out var place) || Take(dead ? Kind.Zombie : Kind.Thief) is not Creature one) continue;
                 foreach (var other in lairs) other.dwellers.Remove(one);
                 one.Lurk(place, who.Position - place, new Band { sprung = true, runners = 0.3f }, Hiding.Fog);
                 one.SetOut();
@@ -462,8 +472,8 @@ namespace ProtectTheKing
             it.peopled = it.Roused = it.Passed = true;
             it.peopledAt = it.rousedAt = Time.time;
             it.Band = new Band { sprung = true, patience = 5, later = Random.Range(3f, 8f), runners = it.Sort == Sort.Runner ? 1 : Random.Range(0, 0.15f + 0.3f * king.Progress) };
-            for (int i = 0; i < it.fiends; i++) if (TreePlace(king.PathIndex + Random.Range(4, 10), out var place)) Join(it, Kind.Rootfiend, place, king, Hiding.Usual); else it.crawlers += 2;
-            Few(Kind.Crawler, it.crawlers, Hiding.Fog);
+            for (int i = 0; i < it.fiends; i++) if (TreePlace(king.PathIndex + Random.Range(4, 10), out var place)) Join(it, Kind.Rootfiend, place, king, Hiding.Usual); else it.thieves += 2;
+            Few(Kind.Thief, it.thieves, Hiding.Fog);
             Few(Kind.Stalker, it.stalkers, Hiding.Usual);
             for (int i = 0; i < it.zombies; i++)
                 if (it.hiding == Hiding.Grave && GravePlace(king.PathIndex + Random.Range(1, 9), 2.4f, 11, out var grave)) Join(it, Kind.Zombie, grave, king, Hiding.Grave);
@@ -507,7 +517,7 @@ namespace ProtectTheKing
             int n = 0;
             for (int i = 0; i < it.wraiths; i++) At(Kind.Wraith, Hiding.Camp);
             for (int i = 0; i < it.stalkers; i++) At(Kind.Stalker, Hiding.Camp);
-            for (int i = 0; i < it.crawlers; i++) At(Kind.Crawler, Hiding.Camp);
+            for (int i = 0; i < it.thieves; i++) At(Kind.Thief, Hiding.Camp);
             for (int i = 0; i < it.zombies; i++) At(Kind.Zombie, it.hiding == Hiding.Camp || Random.value < 0.35f ? Hiding.Camp : it.hiding);
             for (int i = 0; i < it.fiends; i++) if (TreePlace(it.At, out var place)) Join(it, Kind.Rootfiend, place, king, Hiding.Usual);
             it.remains = LairRemains.Put(it);
@@ -600,6 +610,7 @@ namespace ProtectTheKing
                 if (!it.Cleared && !it.Found && it.peopled) near = Mathf.Min(near, away);
             }
             Judge(king, now, near);
+            Fetch(king, now);
             if (now > omenAt) { omenAt = now + Random.Range(45f, 150f); if (!Fighting) Show((Omen)Random.Range(0, Omens), friend); }
             Hurry(king, now);
         }
@@ -636,7 +647,7 @@ namespace ProtectTheKing
                 if ((it.Sort == Sort.Branch || it.Sort == Sort.Hanged) && !it.Found) Glimpse(it);
                 if (!it.Found && away < 24 && !Tricky(it.Sort))
                     foreach (var c in it.dwellers) if (c.Lives && Walker.Flat(c.Position - friend).sqrMagnitude < 484 && InView(c.Position, 0.7f)) { Spot(it, c); break; }
-                bool sets = !Tricky(it.Sort) && it.Temper == Temper.Strike || it.Temper == Temper.Roam ? gap < it.reach * Brews.Hush || ahead < 2 && gap < Mathf.Abs(it.Off) + 8 : it.Temper == Temper.Follow && ahead < -9;
+                bool sets = (!Tricky(it.Sort) || it.Sort == Sort.Gang) && it.Temper == Temper.Strike || it.Temper == Temper.Roam ? gap < it.reach * Brews.Hush || ahead < 2 && gap < Mathf.Abs(it.Off) + 8 : it.Temper == Temper.Follow && ahead < -9;
                 if (sets && !Pressed(it)) { it.Band.sprung = it.Roused = true; foreach (var c in it.dwellers) c.Swear(); }
                 if (it.Roused) { it.rousedAt = now; it.waveAt = now + Random.Range(12f, 22f); }
                 else if (it.Passed && gap > 55 && away > 45) Empty(it);
@@ -746,7 +757,7 @@ namespace ProtectTheKing
         /// Whoever dawdles, leaves the king alone or lets his men scatter is not left in peace.
         void Hurry(King king, float now)
         {
-            if (Fighting || Adventures.Busy || Story.Plays || Brews.On(Brew.Hush) || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
+            if (Fighting || KingAway || Adventures.Busy || Story.Plays || Brews.On(Brew.Hush) || king.PathIndex < first || now < overAt + 30 || king.Progress > wild.y || Wellbeing() < 0.5f) return;
             bool dawdles = now > Mathf.Max(movedAt, overAt) + restless, open = Open(king) && Random.value < 0.012f;
             if (!dawdles && !open) return;
             restless = Random.Range(70f, 140f);
@@ -764,7 +775,7 @@ namespace ProtectTheKing
             float dice = Random.value;
             int hand = Random.value < 0.5f ? -1 : 1, more = Random.Range(2, 4) + (king.Progress > 0.6f ? 1 : 0);
             for (int i = 0; i < more; i++)
-                if (dice < 0.45f) { if (Place(king.PathIndex + Random.Range(-5, 6), 5, 16, 30, i % 3 == 2 ? -hand : hand, out var place)) Join(it, Kind.Crawler, place, king, Hiding.Fog); }
+                if (dice < 0.45f) { if (Place(king.PathIndex + Random.Range(-5, 6), 5, 16, 30, i % 3 == 2 ? -hand : hand, out var place)) Join(it, Kind.Thief, place, king, Hiding.Fog); }
                 else if (dice < 0.7f) { if (GravePlace(king.PathIndex + Random.Range(-3, 6), 3, 12, out var grave)) Join(it, Kind.Zombie, grave, king, Hiding.Grave); }
                 else if (Place(king.PathIndex + (hand > 0 ? 8 : -8), 6, 12, 30, 0, out var fog)) Join(it, Kind.Zombie, fog, king, Hiding.Fog);
         }
@@ -816,7 +827,7 @@ namespace ProtectTheKing
                     Sounds.Play(Noise.ZombieCall, friend + (from - friend).normalized * Random.Range(18f, 26f), 1.6f);
                     break;
                 default: // somebody stands out there, and then he does not
-                    var one = Take(omen == Omen.Figure ? Kind.Zombie : Random.value < 0.6f ? Kind.Crawler : Kind.Stalker);
+                    var one = Take(omen == Omen.Figure ? Kind.Zombie : Kind.Stalker);
                     if (one != null && EyePlace(friend, out var place)) one.Peek(place, friend, Random.Range(1.8f, 4.5f) + (omen == Omen.Figure ? 2 : 0));
                     else Sounds.Play(Noise.Rustle, from);
                     break;

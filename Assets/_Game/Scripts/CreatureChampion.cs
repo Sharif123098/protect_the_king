@@ -6,7 +6,7 @@ namespace ProtectTheKing
     /// The great ones that have a name. Any kind can be one: bigger, crowned and glowing, with two blows of their own, a heart that lies open after them, and friends who come when it calls.
     public sealed partial class Creature
     {
-        static readonly float[] lives = { 430, 950, 1300, 800, 560 }, sizes = { 1.85f, 1.45f, 1.4f, 1.55f, 1.65f };
+        static readonly float[] lives = { 430, 950, 1300, 800, 560 }, sizes = { 1.14f, 1.45f, 1.4f, 1.55f, 1.65f };
         const float Meets = 14, Glows = 2.6f; // metres at which it rises; seconds that its heart lies open
 
         /// One of the great ones, and what it is called.

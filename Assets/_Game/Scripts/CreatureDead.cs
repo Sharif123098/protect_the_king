@@ -5,7 +5,7 @@ namespace ProtectTheKing
     /// How the dead go about it: they wait below or upon the ground, or walk out of the fog, never hurry, and hardly ever stop. Some of them run.
     public sealed partial class Creature
     {
-        const int Bloated = 2, Halved = 4, Looks = 5; // variants of the body
+        const int Bloated = 2, Gaunt = 4, Looks = 5; // variants of the body
         const float LeftBehind = 38; // metres from the king
 
         float sprint; // how fast it will run once it has made up its mind, as a part of its rush; 0: it never does
@@ -16,14 +16,14 @@ namespace ProtectTheKing
         float Sturdy()
         {
             if (Kind != Kind.Zombie) return 1;
-            return (Look == Bloated ? 2.1f : Look == Halved ? 0.7f : Look == 1 ? 1.35f : 1) * Random.Range(0.85f, 1.15f);
+            return (Look == Bloated ? 2.1f : Look == Gaunt ? 0.8f : Look == 1 ? 1.35f : 1) * Random.Range(0.85f, 1.15f);
         }
 
         /// Into its grave, down on the ground, or onto its feet.
         void LieDown()
         {
-            brisk = Random.Range(0.7f, 1.35f) * (Look == Bloated ? 0.75f : Look == Halved ? 0.8f : 1);
-            sprint = Look != Bloated && Look != Halved && band != null && Random.value < band.runners ? Random.Range(1.8f, 2.25f) : 0;
+            brisk = Random.Range(0.7f, 1.35f) * (Look == Bloated ? 0.75f : Look == Gaunt ? 1.15f : 1);
+            sprint = Look != Bloated && band != null && Random.value < band.runners ? Random.Range(1.8f, 2.25f) : 0;
             if (hiding == Hiding.Usual) hiding = Random.value < 0.65f ? Hiding.Grave : Hiding.Corpse;
             Threat.Open = hiding != Hiding.Grave;
             body.SetEyes(false);
@@ -124,7 +124,7 @@ namespace ProtectTheKing
                 if (MayStrike()) Strike(Pick(1));
                 return;
             }
-            if (Look != Halved && !body.Crippled && !Walled(prey))
+            if (!Walled(prey))
             {
                 // A stone from further off, or it simply lets itself fall forward onto somebody.
                 if (gap > 5 && gap < 13 && now > stoneAt) { stoneAt = now + Random.Range(9f, 26f); if (Random.value < 0.35f && MayStrike()) { Strike(CreatureMove.Hurl); return; } }

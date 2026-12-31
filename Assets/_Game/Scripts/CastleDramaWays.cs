@@ -114,7 +114,7 @@ namespace ProtectTheKing
                         AdventureScreen.Aim("Something is outside: look from the tower, or stand by the gate");
                         Speech.Say("Tower guard", player.position, Line("Movement at the edge of the wood!", "Something is out there, Captain! It stands, and it looks at us!", "Quiet, all of you! Did you hear that? At the gate!"), 0.9f);
                         break;
-                    default: Sounds.Play(signs % 2 == 0 ? Noise.TwigSnap : omen == RaidSort.Dead ? Noise.ZombieCall : omen == RaidSort.Wraith ? Noise.Whisper : Noise.CrawlerCall, outside + Vector3.up, 2); if (signs % 2 == 1) Sounds.Play(Noise.Bark, CastleGate.Place + CastleGate.Inward * 20, 2); break;
+                    default: Sounds.Play(signs % 2 == 0 ? Noise.TwigSnap : omen == RaidSort.Dead ? Noise.ZombieCall : omen == RaidSort.Wraith ? Noise.Whisper : Noise.ThiefCall, outside + Vector3.up, 2); if (signs % 2 == 1) Sounds.Play(Noise.Bark, CastleGate.Place + CastleGate.Inward * 20, 2); break;
                 }
             }
             // The horn was blown in time: they hear it too, and take longer.
@@ -131,7 +131,7 @@ namespace ProtectTheKing
         {
             which = Pick();
             if (true_) fated = which;
-            return which == RaidSort.Pack ? "I see many, and they run on their hands. The wood does not hold them any longer."
+            return which == RaidSort.Pack ? "I see many, with hoods and ropes. They have counted the windows of this house."
                 : which == RaidSort.Dead ? "Those come who have been under the earth. They are not in a hurry."
                 : which == RaidSort.Climber ? "One will come who needs no door. Look up, soldier, look up!"
                 : which == RaidSort.Wraith ? "When the lamps go out one after the other, do not call for your mother."
@@ -252,7 +252,7 @@ namespace ProtectTheKing
             ClearMoles();
             if (come == 0) { CommandScreen.Say("The earth lies still. They have turned back."); return; }
             Sounds.Play(Noise.Horn, hole + Vector3.up * 3, 2);
-            Speech.Say("Guard", hole + Vector3.up * 1.6f, wayIn == Way.Earth ? "They come out of the ground! Inside! They are inside!" : wayIn == Way.Drain ? "The well! They crawl out of the well!" : CastleLines.OfRaid(RaidSort.Climber), 1);
+            Speech.Say("Guard", hole + Vector3.up * 1.6f, wayIn == Way.Earth ? "They come out of the ground! Inside! They are inside!" : wayIn == Way.Drain ? "The well! They climb out of the well!" : CastleLines.OfRaid(RaidSort.Climber), 1);
             AdventureScreen.Aim("They are inside. Protect the king: " + Whither(King.Instance.Position));
         }
 

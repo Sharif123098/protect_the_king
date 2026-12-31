@@ -521,7 +521,7 @@ namespace ProtectTheKing
         }
 
         /// It is at the king or his carriage: no time for caution.
-        static bool Pressing(Threat t) => King.Instance != null && (King.Instance.Rides ? Cart.Gap(t.Position) < 2.5f : (t.Position - King.Instance.Position).sqrMagnitude < 20);
+        static bool Pressing(Threat t) => King.Instance != null && (Ambushes.Kidnapper is Creature thief && t == thief.Threat || (King.Instance.Rides ? Cart.Gap(t.Position) < 2.5f : (t.Position - King.Instance.Position).sqrMagnitude < 20));
 
         float Arm => Reach - 0.4f + LongArm + opponent.Girth;
 

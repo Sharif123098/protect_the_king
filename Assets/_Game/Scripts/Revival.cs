@@ -53,7 +53,7 @@ namespace ProtectTheKing
         MenuButton again, menu;
         UnityEngine.EventSystems.EventSystem events;
         float openedAt = -1;
-        bool kings;
+        bool kings, stolen;
 
         void OnEnable() { Journey.Ended += OnEnded; Journey.Revived += Close; }
         void OnDisable() { Journey.Ended -= OnEnded; Journey.Revived -= Close; if (openedAt > 0) Choices.Open = false; }
@@ -77,8 +77,9 @@ namespace ProtectTheKing
 
         void Open()
         {
-            bool his = Journey.Instance.Victim != null && Journey.Instance.Victim.Who == Who.King;
-            if (canvas != null && his != kings) { Destroy(canvas.gameObject); Destroy(events.gameObject); canvas = null; }
+            stolen = Journey.Abducted;
+            bool his = stolen || Journey.Instance.Victim != null && Journey.Instance.Victim.Who == Who.King;
+            if (canvas != null) { Destroy(canvas.gameObject); Destroy(events.gameObject); canvas = null; }
             kings = his;
             if (canvas == null) Build();
             again.Text = Journey.Resting > 0 ? "Restart from the last resting place" : "Restart";
@@ -99,7 +100,7 @@ namespace ProtectTheKing
             if (!Films.Asking && !Early) Films.Ask(Why, Earned);
         }
 
-        string Why => kings ? "Bring the king back to life" : "Get up again and go on";
+        string Why => stolen ? "Free the king and go on" : kings ? "Bring the king back to life" : "Get up again and go on";
         static void Earned(bool earned) { if (earned && Journey.Instance != null) Journey.Instance.Revive(); }
 
         void Restart() { if (!Films.Asking && !Early) Journey.Instance.TryAgain(); }
@@ -125,7 +126,7 @@ namespace ProtectTheKing
             events = MenuKit.Events(transform);
             fade = canvas.gameObject.AddComponent<CanvasGroup>();
             Vector2 middle = Vector2.one * 0.5f;
-            film = FilmButton.Make(root, middle, new Vector2(0, -112), new Vector2(560, 80), 27, kings ? "WATCH AD - THE KING LIVES" : "WATCH AD - GET UP AGAIN", "", Why, Earned);
+            film = FilmButton.Make(root, middle, new Vector2(0, -112), new Vector2(560, 80), 27, stolen ? "WATCH AD - THE KING IS FREED" : kings ? "WATCH AD - THE KING LIVES" : "WATCH AD - GET UP AGAIN", "", Why, Earned);
             again = MenuKit.Button("Restart", root, middle, new Vector2(0, -204), new Vector2(560, 62), 24, Restart, TextAnchor.MiddleCenter).Dress(Worth.Usual, Crest.Again);
             // The way to a better escort stands right beside the way to the menu.
             MenuKit.Button("Stronger escort", root, middle, new Vector2(-142, -280), new Vector2(276, 58), 20, Army, TextAnchor.MiddleCenter).Dress(Worth.Small, Crest.Shield);

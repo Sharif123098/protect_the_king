@@ -142,20 +142,20 @@ namespace ProtectTheKing
             foreach (string one in new[] { "wary", "spied", "charm", "trap" }) Chronicle.Drop(one);
             switch (which)
             {
-                case RaidSort.Pack: Send(Kind.Crawler, Mathf.Max(2, Random.Range(3, 5) + hard + more), false); if (hard > 1) Send(Kind.Stalker, 1, false); break;
+                case RaidSort.Pack: Send(Kind.Thief, Mathf.Max(2, Random.Range(3, 5) + hard + more), false); if (hard > 1) Send(Kind.Stalker, 1, false); break;
                 case RaidSort.Dead: Send(Kind.Zombie, Mathf.Max(3, Random.Range(4, 6) + hard + more), false); break;
                 case RaidSort.Climber: Send(Kind.Stalker, hard > 2 ? 2 : 1, false); break;
-                case RaidSort.Wraith: Send(Kind.Wraith, 1, false); if (hard > 2) Send(Kind.Crawler, 2, false); break;
-                case RaidSort.Siege: Send(Kind.Zombie, 4, false); Send(Kind.Crawler, 2 + hard / 2, false); break;
+                case RaidSort.Wraith: Send(Kind.Wraith, 1, false); if (hard > 2) Send(Kind.Thief, 2, false); break;
+                case RaidSort.Siege: Send(Kind.Zombie, 4, false); Send(Kind.Thief, 2 + hard / 2, false); break;
                 case RaidSort.Diggers: Send(Kind.Zombie, Mathf.Max(3, 3 + hard + more), false); break;
-                case RaidSort.Drain: Send(Kind.Crawler, Mathf.Max(2, 3 + hard / 2 + more), false); break;
-                case RaidSort.Guest: Opened(); Send(Kind.Crawler, Mathf.Max(2, 2 + hard + more), false); break;
+                case RaidSort.Drain: Send(Kind.Thief, Mathf.Max(2, 3 + hard / 2 + more), false); break;
+                case RaidSort.Guest: Opened(); Send(Kind.Thief, Mathf.Max(2, 2 + hard + more), false); break;
                 case RaidSort.Beggar:
                     var it = Ambushes.Instance.Intruder(Campaign.Done > 1 && Random.value < 0.4f ? Kind.Wraith : Kind.Stalker, unmasked, King.Instance.Position, raidBand, Hiding.Usual);
                     if (it != null) { raiders.Add(it); came++; }
                     raidBand.patience = 1; unmasked = Vector3.zero;
                     break;
-                case RaidSort.Both: Send(Kind.Crawler, 2 + hard / 2, false); Send(Kind.Crawler, 2 + hard / 2, true); break;
+                case RaidSort.Both: Send(Kind.Thief, 2 + hard / 2, false); Send(Kind.Thief, 2 + hard / 2, true); break;
             }
             Alarm();
             return which + ", " + came + " of them";
@@ -186,14 +186,16 @@ namespace ProtectTheKing
         void Send(Kind kind, int many, bool overTheWall)
         {
             var spots = CastleSpots.Instance;
+            bool some = !overTheWall && kind == Kind.Thief && Random.value < 0.4f; // while the others are at the gate, every third robber climbs in somewhere else
             for (int i = 0; i < many; i++)
             {
+                bool climbs = overTheWall || some && i % 3 == 2;
                 int spot = -1;
-                for (int k = 0; k < 6; k++) { spot = overTheWall ? spots.Some(Nook.Breach, Front, 0, 60) : spots.Some(Nook.Outside, CastleGate.Place, 0, 90); if (spot >= 0 && !Ambushes.InView(spots[spot].at, 1.4f)) break; }
+                for (int k = 0; k < 6; k++) { spot = climbs ? spots.Some(Nook.Breach, Front, 0, 60) : spots.Some(Nook.Outside, CastleGate.Place, 0, 90); if (spot >= 0 && !Ambushes.InView(spots[spot].at, 1.4f)) break; }
                 if (spot < 0) continue;
                 Vector3 place = spots[spot].at + Town.Some(3);
                 if (!Creature.OnGround(place, 3, out place)) place = spots[spot].at;
-                var one = Ambushes.Instance.Raider(kind, place, overTheWall ? King.Instance.Position : CastleGate.Place, raidBand);
+                var one = Ambushes.Instance.Raider(kind, place, climbs ? King.Instance.Position : CastleGate.Place, raidBand);
                 if (one == null) continue;
                 raiders.Add(one);
                 came++;
@@ -230,7 +232,7 @@ namespace ProtectTheKing
                 waves--;
                 nextWave = now + Random.Range(30f, 45f);
                 int hard = Mathf.Min(4, Campaign.Done);
-                Send(Random.value < 0.5f ? Kind.Zombie : Kind.Crawler, 3 + hard / 2, false);
+                Send(Random.value < 0.5f ? Kind.Zombie : Kind.Thief, 3 + hard / 2, false);
                 if (Random.value < 0.5f) Send(Kind.Stalker, 1, false);
                 Speech.Say("Gate guard", CastleGate.Place + CastleGate.Inward * 4 + Vector3.up * 2, "There are more of them!", 0.9f);
             }

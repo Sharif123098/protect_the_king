@@ -546,9 +546,9 @@ namespace ProtectTheKing
             if (r < 0.34f + Hard * 0.25f && !Raided)
             {
                 var band = new Band { sprung = true, patience = 3, later = 1 };
-                var one = Ambushes.Instance.Raider(Kind.Crawler, place, player.position, band);
+                var one = Ambushes.Instance.Raider(Kind.Thief, place, player.position, band);
                 if (one == null) { yield return true; yield break; }
-                Sounds.Play(Noise.CrawlerCall, place, 1.4f);
+                Sounds.Play(Noise.ThiefCall, place, 1.4f);
                 AdventureScreen.Aim("It was not the cat");
                 while (one.Raids) yield return false;
                 Speech.Say(who.Called, player.position, "So it was there! And I have slept behind that wall for a week!", 0.8f);

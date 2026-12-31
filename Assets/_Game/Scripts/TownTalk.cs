@@ -60,7 +60,7 @@ namespace ProtectTheKing
                 new[] { "Did you shut the hens in?", "Almost all.", "Almost?" },
                 new[] { "Put on your cap.", "Guards do not wear caps.", "Guards have mothers too." } } },
             { "Washerwoman|Lisbeth", new[] {
-                new[] { "How did you get so dirty?", "I was a crawler.", "Then the crawler takes a bath." },
+                new[] { "How did you get so dirty?", "I was a robber.", "Then the robber takes a bath." },
                 new[] { "Stay where there is light, Lisbeth.", "I know, mother. I know, I know." } } },
             { "Mason|Mason's wife", new[] {
                 new[] { "Is there anything to eat?", "If you wash your hands.", "This does not come off. It is the tower." },

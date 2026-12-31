@@ -15,7 +15,6 @@ namespace ProtectTheKing
             /// 1 for a man of 1.8 m; how far the middle of the skull is above its bone; how thick the trunk is; how far hands and feet reach beyond their joint.
             public float size, crown, trunk, palm;
             /// Its legs are not there.
-            public bool halved;
         }
 
         const int Head = 0, Neck = 1, Hips = 2, Arm = 3, Leg = 5, Elbow = 7, Hand = 9, Knee = 11, Foot = 13, Points = 15, Most = 8;
@@ -270,8 +269,7 @@ namespace ProtectTheKing
             if (alive && Age < 0.9f) Brace(h, ribs);
             for (int i = 0; i < Points; i++)
             {
-                bool ghost = b.halved && i >= Knee;
-                if (!ghost) speed[i].y -= Weight * h;
+                speed[i].y -= Weight * h;
                 speed[i] = Vector3.ClampMagnitude(speed[i] * keep, Fastest);
                 was[i] = at[i];
                 at[i] += speed[i] * h;
@@ -293,7 +291,6 @@ namespace ProtectTheKing
                 if (round % 2 == 0) for (int i = 0; i < 4; i++) Hinge(i, i < 2 ? ribs : Trunk(Leg));
                 for (int i = 0; i < Points; i++)
                 {
-                    if (b.halved && i >= Knee) continue;
                     int patch = Patch(i);
                     float deep = Vector3.Dot(at[i] - ground[patch], normal[patch]) - thick[i];
                     if (deep >= 0) continue;

@@ -3,30 +3,22 @@ using UnityEngine;
 namespace ProtectTheKing
 {
     /// Somebody who was buried and did not stay there. Drags one leg, hangs over to one side, reaches for whoever is warm. No two walk alike: every time one wakes, its lean, its limp and its arms are drawn anew.
-    sealed class ZombieRig : BeastRig
+    sealed class ZombieRig : UprightRig
     {
-        const int Peasant = 0, Soldier = 1, Bloated = 2, Drowned = 3, Torso = 4, Looks = 5;
-        const float Deep = 2.25f, Shallow = 0.8f; // metres below the ground in its grave: whole ones, half ones
+        const int Peasant = 0, Soldier = 1, Bloated = 2, Drowned = 3, Gaunt = 4, Looks = 5;
+        const float Deep = 2.25f; // metres below the ground in its grave
 
         // ---- Its own way of going
         float lean, aside, hunch, limp, droop, wide, stride, reach, seed;
         int lame, carriage; // the leg it drags; 0 both arms reach, 1 one arm, 2 both hang, 3 one is pressed to its body
-        bool bites, onBack;
-        float fell = 1; // the side it lies on
+        bool bites;
 
         Spring jerk, nod, sway, hairSide, hairBack, rag;
         float jerkAt, run, eager, depth;
 
-        public ZombieRig() : base(new Measures
-        {
-            hips = 1.07f, low = 0.13f, high = 0.2f, upper = 0.29f, fore = 0.27f, palm = 0.085f, thigh = 0.42f, shin = 0.41f, sole = 0.15f,
-            shoulder = new Vector3(0.158f, 0.18f, 0), leg = new Vector3(0.085f, -0.02f, 0),
-            neck = new Vector3(0, 0.235f, 0), nape = new Vector3(0, 0.045f, 0.012f), head = new Vector3(0, 0.045f, 0.012f), jaw = new Vector3(0, 0.022f, 0.008f),
-            hair = new Vector3(0, 0.14f, -0.05f), hairOn = Head
-        }) => Fate(1);
+        public ZombieRig() : base(Head, new Vector3(0, 0.14f, -0.05f)) => Fate(1);
 
-        public override Bounds Reach => new Bounds(new Vector3(0, 0.9f, 0.1f), new Vector3(2.8f, 2.8f, 3.2f));
-        public override float Size(int variant) => variant % Looks == Bloated ? 1.08f : variant % Looks == Drowned ? 0.95f : variant % Looks == Soldier ? 1.05f : 1;
+        public override float Size(int variant) => variant % Looks == Bloated ? 1.08f : variant % Looks == Drowned ? 0.95f : variant % Looks == Soldier ? 1.05f : variant % Looks == Gaunt ? 1.03f : 1;
         public override float Varies => 0.07f;
         public override void Eyes(int variant, out int bone, out Vector3[] places, out float size, out Color colour)
         {
@@ -62,11 +54,10 @@ namespace ProtectTheKing
             Ink legs = look == Soldier ? Ink.Rag : look == Bloated ? Ink.DarkRag : other ? Ink.Rag : Ink.Hide;
             s.Tone = look == Soldier ? -0.2f : -0.12f;
             Body(s, look, other, skin, shirt, legs);
-            for (int limb = 0; limb < (look == Torso ? 2 : 4); limb++)
+            for (int limb = 0; limb < 4; limb++)
                 if (limb < 2) ArmShape(s, limb, look, look == Peasant && other && limb == ArmL, skin, rot, shirt); else LegShape(s, limb, look, skin, rot, look == Drowned ? shirt : legs);
             Skull(s, look, other, skin);
             if (look == Soldier) Armour(s, other);
-            if (look == Torso) Remains(s);
         }
 
         /// Earth and rot in patches.
@@ -82,13 +73,12 @@ namespace ProtectTheKing
 
         void Body(Shape s, int look, bool other, Ink skin, Ink shirt, Ink legs)
         {
-            bool fat = look == Bloated, half = look == Torso;
+            bool fat = look == Bloated;
             s.Group = 1;
             s.Bones = Trunk;
-            var rings = new Ring[half ? 12 : 13];
+            var rings = new Ring[13];
             int n = 0;
-            if (!half) { rings[n++] = new Ring(0.985f, 0.04f, 0.05f, 0.05f, 0, -0.2f); rings[n++] = new Ring(1.03f, 0.125f, 0.082f, 0.096f, 0, -0.1f); }
-            else rings[n++] = new Ring(1.1f, 0.08f, 0.055f, 0.06f, 0, -0.3f);
+            rings[n++] = new Ring(0.985f, 0.04f, 0.05f, 0.05f, 0, -0.2f); rings[n++] = new Ring(1.03f, 0.125f, 0.082f, 0.096f, 0, -0.1f);
             rings[n++] = new Ring(1.12f, 0.132f, 0.088f, 0.095f);
             rings[n++] = new Ring(1.19f, 0.118f, 0.078f, 0.076f, 0, -0.08f);
             rings[n++] = new Ring(1.25f, 0.118f, 0.08f, 0.076f, 0, -0.05f);
@@ -127,7 +117,7 @@ namespace ProtectTheKing
                     s.Ball(V(0.04f + Mathf.Sin(a) * 0.115f, 1.23f + Mathf.Cos(a) * 0.12f, 0.17f - 0.02f * Mathf.Abs(Mathf.Sin(a))), V(r, r, r * 0.8f), i % 2 == 0 ? Ink.Fungus : skin, -90, 6, 4, 0.05f);
                 }
             }
-            if (look == Drowned) Dress(s, shirt, other); else if (!half) Hem(s, shirt, legs, fat);
+            if (look == Drowned) Dress(s, shirt, other); else Hem(s, shirt, legs, fat);
         }
 
         /// The shirt hangs out in shreds; a rope holds the trousers.
@@ -174,40 +164,12 @@ namespace ProtectTheKing
             }
         }
 
-        /// What hangs out of a half one.
-        void Remains(Shape s)
-        {
-            s.Group = 9;
-            s.On(Hips);
-            s.Ball(V(0, 1.085f, 0), V(0.115f, 0.05f, 0.08f), Ink.Gore, -90, 10, 5, -0.1f);
-            Vector3 at = V(0, 1.08f, -0.03f);
-            for (int i = 0; i < (s.Fine ? 7 : 4); i++) // its spine
-            {
-                var next = at + V(Mathf.Sin(i * 1.3f) * 0.012f, s.Fine ? -0.04f : -0.07f, 0.004f);
-                s.Ball((at + next) * 0.5f, V(0.022f, 0.017f, 0.022f), Ink.OldBone, -90, 6, 4, 0.05f);
-                Spike(s, next + V(0, 0.02f, -0.01f), next + V(0, 0.005f, -0.05f), 0.009f, Ink.OldBone, 0.05f);
-                at = next;
-            }
-            for (int k = 0; k < 3; k++)
-            {
-                at = V(-0.06f + k * 0.055f, 1.07f, 0.03f);
-                for (int i = 0; i < (s.Fine ? 5 : 2); i++) { var next = at + V(Mathf.Sin(i * 2 + k * 1.7f) * 0.05f, s.Fine ? -0.075f : -0.17f, Mathf.Cos(i * 1.7f + k) * 0.014f); s.Rod(at, next, 0.017f, 0.014f, Ink.Gore, 5, i % 2 * 0.1f); at = next; }
-            }
-            int strips = s.Fine ? 12 : 6;
-            for (int i = 0; i < strips; i++)
-            {
-                float a = i * Mathf.PI * 2 / strips, sin = Mathf.Sin(a), cos = Mathf.Cos(a);
-                Vector3 root = V(sin * 0.128f, 1.13f, cos * 0.09f), side = V(cos, 0, -sin) * (s.Fine ? 0.036f : 0.06f);
-                Shred(s, root - side, root + side, root + V(sin * 0.03f, -R(0.1f, 0.34f), cos * 0.02f), i % 4 == 0 ? Ink.Gore : Ink.DarkRag, R(-0.12f, 0.04f), V(sin, 0, cos));
-            }
-        }
-
         void ArmShape(Shape s, int limb, int look, bool stump, Ink skin, Ink rot, Ink shirt)
         {
             int first = First(limb), side = Side(limb);
             Vector3 top = Place(first), joint = Place(first + 1), wrist = Place(first + 2), knuckles = Place(first + 3);
             float t = top.y, j = joint.y, w = wrist.y, k = look == Bloated ? 1.4f : look == Drowned ? 0.84f : 1;
-            bool bare = look == Peasant && limb == ArmR || look == Torso && limb == ArmL;
+            bool bare = look == Peasant && limb == ArmR || look == Gaunt && limb == ArmL;
             s.Group = 2 + limb;
             s.At(V(top.x, 0, top.z));
             s.Bones = Along(limb);
@@ -312,7 +274,7 @@ namespace ProtectTheKing
         void Skull(Shape s, int look, bool other, Ink skin)
         {
             Vector3 at = Place(Head);
-            bool bare = look == Soldier && other || look == Torso && !other; // little skin left on the skull
+            bool bare = look == Soldier && other || look == Gaunt && !other; // little skin left on the skull
             Ink face = bare ? Ink.OldBone : skin;
             float k = look == Bloated ? 1.13f : 1;
             s.Group = 8;
@@ -367,9 +329,9 @@ namespace ProtectTheKing
 
         void Hairs(Shape s, int look, bool other, Vector3 head)
         {
-            if (look == Soldier && !other || look == Bloated && !other || look == Torso && other) return; // a helmet, or bald
+            if (look == Soldier && !other || look == Bloated && !other || look == Gaunt && other) return; // a helmet, or bald
             bool woman = look == Drowned;
-            Ink hair = woman ? other ? Ink.Umber : Ink.Black : look == Torso || look == Soldier ? Ink.Grey : Ink.Hair;
+            Ink hair = woman ? other ? Ink.Umber : Ink.Black : look == Gaunt || look == Soldier ? Ink.Grey : Ink.Hair;
             float top = Place(Hair).y;
             s.Group = 10;
             s.Bones = p => (Head, Hair, Part(top - 0.01f, top - 0.16f, p.y) * 0.9f);
@@ -437,17 +399,9 @@ namespace ProtectTheKing
 
         // ---------------------------------------------------------------- Movement
 
-        bool Half => variant % Looks == Torso || crippled;
-        /// Its legs no longer carry it: from now on it crawls.
-        public override bool Crippled { get => crippled; set { if (value && !crippled) softly = true; crippled = value; } }
-        bool crippled, trips;
-
-        protected override float Span => 0.56f;
-        protected override float RiseTime => Half ? 1.3f : 2.1f;
-        protected override bool Creeps => Half;
+        protected override float RiseTime => 2.1f;
         protected override void Stance(ref Pose p, float k)
         {
-            if (Half) return;
             p.hips = Vector3.Lerp(p.hips, V(0, 0.9f, -0.04f), k); p.hipTurn = Vector3.Lerp(p.hipTurn, V(6, 0, 0), k); p.chestTurn = Vector3.Lerp(p.chestTurn, V(13, 0, aside * 0.4f), k);
         }
 
@@ -472,10 +426,10 @@ namespace ProtectTheKing
                 case CreatureMove.Attack: return 1.45f;
                 case CreatureMove.Heavy: return 2.1f;
                 case CreatureMove.Scream: return 1.7f;
-                case CreatureMove.Emerge: return buried ? Half ? 1.8f : 3.2f : Half ? 0.9f : 2.5f;
+                case CreatureMove.Emerge: return buried ? 3.2f : 2.5f;
                 case CreatureMove.Return: return 2.8f;
                 case CreatureMove.Hit: return 0.75f;
-                case CreatureMove.Down: return Half ? 1.6f : 3.1f;
+                case CreatureMove.Down: return 3.1f;
                 default: return 1.9f;
             }
         }
@@ -486,15 +440,7 @@ namespace ProtectTheKing
             if (Sense(dt, now))
             {
                 bites = Next() < 0.6f;
-                if (now.move == CreatureMove.Die || now.move == CreatureMove.Down)
-                {
-                    // Away from the blow; one whose legs give way, or who is only spent, sinks onto its knees.
-                    fell = side;
-                    onBack = Next() < Mathf.Clamp(0.5f - reel.way.z * 0.75f, 0.06f, 0.94f);
-                    kneels = !Half && reel.force < 1.3f && Next() < (reel.part >= BodyPart.LegL ? 0.55f : now.move == CreatureMove.Down ? 0.15f : 0.28f);
-                    trips = !Half && now.move == CreatureMove.Die && reel.part >= BodyPart.LegL && Next() < 0.7f;
-                    thrown = onBack && !kneels ? Mathf.Clamp01(reel.force - 0.9f) : 0;
-                }
+                if (now.move == CreatureMove.Die || now.move == CreatureMove.Down) Topples(now.move);
             }
             bool hunting = now.mood == CreatureMood.Hunt, busy = now.time >= 0 || now.hidden > 0 || now.mannered > 0.1f;
             run = Mathf.Lerp(run, Mathf.InverseLerp(2.3f, 4, speed), Follow(6, dt));
@@ -506,22 +452,20 @@ namespace ProtectTheKing
             jerk.Pull(0, 160, 10, dt);
             nod.Pull(0, 40, 4.5f, dt);
 
-            var p = Half ? Dragging() : Usual();
+            var p = Usual();
             float down = 0;
             if (now.mannered > 0) Behave(ref p, now.manner, now.mannered);
-            if (now.hidden > 0 && now.time < 0) { if (buried) down = Half ? Shallow : Deep; else Fall(ref p, 1); }
+            if (now.hidden > 0 && now.time < 0) { if (buried) down = Deep; else Fall(ref p, 1); }
             if (now.time >= 0) Perform(ref p, now.move, now.time, ref down);
             if (down != depth || down > 0) { depth = down; bones[0].parent.localPosition = new Vector3(0, -down * bones[0].parent.localScale.y, 0); }
 
-            float beat = Half ? Mathf.Max(0.5f, speed / 0.62f) : Mathf.Max(0.5f, speed / (0.6f + 0.3f * speed)) / stride;
-            Gait(dt, p, Half ? 0 : LegL, Half ? 0.6f : Mathf.Lerp(0.63f, 0.38f, run), beat, Mathf.Lerp(0.09f, 0.17f, run));
-            if (!Half) paws[lame].lift *= 1 - 0.85f * limp * (1 - run); // it scrapes over the ground
+            float beat = Mathf.Max(0.5f, speed / (0.6f + 0.3f * speed)) / stride;
+            Gait(dt, p, LegL, Mathf.Lerp(0.63f, 0.38f, run), beat, Mathf.Lerp(0.09f, 0.17f, run));
+            paws[lame].lift *= 1 - 0.85f * limp * (1 - run); // it scrapes over the ground
             Gaze(dt, now.looks && now.dead <= 0, new Vector2(20 * Mathf.Sin(clock * 0.4f), 12), busy || hunting ? 6 : 3, 75);
-            Show(dt, ref p, Half ? 1 : Mathf.Max(0.1f, Ease(0.4f, 0.8f, now.dead)), 57, 60);
+            Show(dt, ref p, Mathf.Max(0.1f, Ease(0.4f, 0.8f, now.dead)), 57, 60);
             Hang(dt, now.dead);
         }
-
-        static void Arm(ref Pose p, int which, in Limb limb, float k) { if (which < 0) p.armL.To(limb, k); else p.armR.To(limb, k); }
 
         /// Stands crooked, falls from one leg onto the other, and catches itself every time.
         Pose Usual()
@@ -566,28 +510,6 @@ namespace ProtectTheKing
             return p;
         }
 
-        /// A half one: pulls itself on, hand over hand.
-        Pose Dragging()
-        {
-            float round = phase * Mathf.PI * 2, pull = Mathf.Sin(round * 2 + 0.6f) * moving, cross = Mathf.Cos(round) * moving, breath = Mathf.Sin(clock * 0.9f + seed);
-            paws[ArmL].offset = 0; paws[ArmR].offset = 0.5f;
-            for (int i = 0; i < 4; i++) paws[i].home = i < 2 ? V(Side(i) * 0.27f, 0, 0.42f) : V(Side(i) * 0.1f, 0, -0.6f);
-            float up = 0.14f * eager;
-            var p = new Pose
-            {
-                gaze = 0.9f,
-                hips = V(0.03f * cross, 0.14f, -0.36f + 0.03f * pull),
-                hipTurn = V(84 - 12 * eager, -9 * cross, 0),
-                chestTurn = V(66 - 24 * up / 0.14f - 7 * pull + 2 * breath, 12 * cross + 10 * jerk.at, aside * 0.5f),
-                hipSpin = 10 * cross, chestSpin = -9 * cross,
-                head = V(-6 + hunch * 0.3f, 5 * jerk.at, droop * 0.7f + nod.at),
-                jaw = 12 + 5 * breath + 14 * eager,
-            };
-            p.armL.bend = V(-1, 0.7f, -0.4f); p.armR.bend = V(1, 0.7f, -0.4f);
-            p.legL = new Limb(-0.1f, -0.02f, -0.7f, 0, 1, 0.1f, 0, 0); p.legR = new Limb(0.1f, -0.02f, -0.7f, 0, 1, 0.1f, 0, 0);
-            return p;
-        }
-
         // ---------------------------------------------------------------- Moves
 
         void Perform(ref Pose p, CreatureMove move, float t, ref float down)
@@ -595,23 +517,18 @@ namespace ProtectTheKing
             switch (move)
             {
                 case CreatureMove.Emerge:
-                    if (!buried) { if (Half) Fall(ref p, 1 - Ease(0, 0.8f, t)); else Rise(ref p, t / Length(CreatureMove.Emerge)); }
-                    else if (Half) { down = Shallow * (1 - Ease(0.1f, 1.3f, t)); p.chestTurn.x -= 34 * Bump(0.2f, 0.7f, 1.1f, 1.7f, t); p.jaw += 30 * Bump(0.5f, 0.9f, 1.2f, 1.7f, t); }
-                    else Climb(ref p, t, ref down);
+                    if (buried) Climb(ref p, t, ref down); else Rise(ref p, t / Length(CreatureMove.Emerge));
                     break;
-                case CreatureMove.Return: if (Half) Fall(ref p, 1 - Ease(0.6f, 2, t)); else Rise(ref p, t / Length(CreatureMove.Return)); break;
-                case CreatureMove.Attack: if (Half) Snatch(ref p, t, 1); else if (bites) Grab(ref p, t); else Swipe(ref p, t); break;
-                case CreatureMove.Heavy: if (Half) Snatch(ref p, t * 0.59f, 1.3f); else Slam(ref p, t); break;
+                case CreatureMove.Return: Rise(ref p, t / Length(CreatureMove.Return)); break;
+                case CreatureMove.Attack: if (bites) Grab(ref p, t); else Swipe(ref p, t); break;
+                case CreatureMove.Heavy: Slam(ref p, t); break;
                 case CreatureMove.Scream: Moan(ref p, t); break;
                 case CreatureMove.Hit: Hit(ref p, t); break;
-                case CreatureMove.Down: float over = t / Length(move); if (over < 0.34f) Fall(ref p, Mathf.Clamp01(over / 0.3f)); else if (over < 0.44f) Fall(ref p, 1); else if (Half) Fall(ref p, 1 - Ease(0.44f, 0.95f, over)); else Rise(ref p, (over - 0.44f) / 0.56f); break;
+                case CreatureMove.Down: float over = t / Length(move); if (over < 0.34f) Fall(ref p, Mathf.Clamp01(over / 0.3f)); else if (over < 0.44f) Fall(ref p, 1); else Rise(ref p, (over - 0.44f) / 0.56f); break;
                 case CreatureMove.Die: if (trips) Trip(ref p, t / Length(CreatureMove.Die)); else Fall(ref p, t / Length(CreatureMove.Die)); break;
-                default: if (Half && move != CreatureMove.Up) Snatch(ref p, t, 1); else Blow(ref p, move, t); break;
+                default: Blow(ref p, move, t); break;
             }
         }
-
-        bool kneels;
-        float thrown;
 
         public override int Loses(BodyPart part) => part == BodyPart.Head ? Head : part == BodyPart.ArmL ? First(ArmL) + 1 : part == BodyPart.ArmR ? First(ArmR) + 1 : -1;
 
@@ -620,13 +537,6 @@ namespace ProtectTheKing
         {
             float t = clock, breath = Mathf.Sin(t * 0.9f + seed), pull = Mathf.Clamp01(Mathf.Sin(t * 1.6f + seed) * 2.4f), s = Mathf.Sin(t * 14) * pull;
             if (manner == Manner.Sleep) { Fall(ref p, k); return; }
-            if (Half)
-            {
-                p.gaze *= 1 - 0.8f * k;
-                p.head += V(manner == Manner.Feed ? 34 - 20 * pull : 16, 12 * s, 18 * s) * k;
-                p.jaw = Mathf.Lerp(p.jaw, manner == Manner.Feed ? 14 + 20 * Mathf.Abs(Mathf.Sin(t * 6)) : 20, k);
-                return;
-            }
             void Kneel(ref Pose p, float lean, float bow)
             {
                 p.hips = Vector3.Lerp(p.hips, V(0, 0.4f, -0.14f), k);
@@ -718,18 +628,6 @@ namespace ProtectTheKing
             p.jaw += 24 * Bump(0.8f, 0.9f, 0.94f, 1, f);
         }
 
-        /// Where its hands go, as seen from the chest.
-        Vector3 Mark(float across, float far, float highest)
-        {
-            Vector3 d = target - chest;
-            d.y = Mathf.Clamp(d.y, -0.5f, highest);
-            d.x = Mathf.Clamp(d.x, -0.4f, 0.4f);
-            d.z = Mathf.Max(d.z, 0.35f);
-            d = d.normalized * far;
-            d.x += across;
-            return d;
-        }
-
         /// Stumbles forward, clutches with both hands, pulls its victim close and bites.
         void Grab(ref Pose p, float t)
         {
@@ -786,21 +684,6 @@ namespace ProtectTheKing
             }
         }
 
-        /// Throws itself up on one arm and snatches at a leg.
-        void Snatch(ref Pose p, float t, float more)
-        {
-            float duck = Bump(0, 0.26f, 0.36f, 0.55f, t), leap = Bump(0.4f, 0.64f, 0.95f, 1.3f, t) * more, bite = Bump(0.64f, 0.7f, 0.95f, 1.1f, t), tear = bite * Mathf.Sin(t * 27);
-            p.hips += V(0, 0.03f * leap, -0.05f * duck + 0.22f * leap);
-            p.hipTurn.x -= 10 * leap;
-            p.chestTurn += V(12 * duck - 32 * leap, 8 * tear, 9 * side * leap);
-            p.head += V(18 * bite, 14 * tear, 22 * side * bite);
-            p.jaw = Mathf.Lerp(p.jaw, 56 * (1 - 0.8f * Ease(0.64f, 0.7f, t)), Bump(0.15f, 0.4f, 1, 1.35f, t));
-            var hand = new Limb(side * 0.3f, 0.2f, 0.26f, side, 0.1f, -0.5f, -10, -14);
-            hand.To(new Limb(0, 0, 0, side, 0.3f, -0.3f, 14, 14) { at = Mark(0, 0.55f, 0.35f) }, Ease(0.46f, 0.66f, t));
-            hand.To(new Limb(side * 0.12f, 0, 0.3f, side, 0.4f, -0.4f, 40, 55), Ease(0.72f, 0.95f, t));
-            Arm(ref p, side < 0 ? -1 : 1, hand, Bump(0.1f, 0.36f, 1, 1.35f, t));
-        }
-
         /// The head falls back and something that is not a voice comes out.
         void Moan(ref Pose p, float t)
         {
@@ -809,7 +692,6 @@ namespace ProtectTheKing
             p.gaze *= 1 - 0.7f * k;
             p.head += V(-34 * k + 2 * s, 5 * s, 20 * side * k);
             p.jaw = Mathf.Lerp(p.jaw, 60 + 4 * s, k);
-            if (Half) return;
             p.armL.To(new Limb(-0.36f, -0.12f, 0.24f, -1, -0.2f, -0.6f, -20, -8), k * 0.8f);
             p.armR.To(new Limb(0.36f, -0.12f, 0.24f, 1, -0.2f, -0.6f, -20, -8), k * 0.8f);
         }
@@ -818,78 +700,12 @@ namespace ProtectTheKing
         void Hit(ref Pose p, float t)
         {
             float k = 0.4f * Bump(0, 0.09f, 0.2f, 0.74f, t), late = 0.4f * Bump(0.04f, 0.17f, 0.3f, 0.75f, t);
-            p.hips += V(0.05f * side, Half ? 0.02f : -0.06f, -0.13f) * k;
-            p.hipTurn += V(-8, 12 * side, 0) * k * (Half ? 0.3f : 1);
-            p.chestTurn += V(-22, 40 * side, 13 * side) * k * (Half ? 0.5f : 1);
+            p.hips += V(0.05f * side, -0.06f, -0.13f) * k;
+            p.hipTurn += V(-8, 12 * side, 0) * k;
+            p.chestTurn += V(-22, 40 * side, 13 * side) * k;
             p.head += V(-24, -26 * side, 34 * side) * late;
             p.jaw += 26 * k;
-            if (!Half) Arm(ref p, side < 0 ? -1 : 1, new Limb(side * 0.45f, 0.02f, -0.12f, side, 0.2f, -0.6f, -10, -10), late);
-        }
-
-        /// Falls, from standing (0) to lying (1): on its knees and its face, or straight onto its back. Backwards it is how it gets up again.
-        void Fall(ref Pose p, float f)
-        {
-            float x = fell;
-            if (Half)
-            {
-                float flat = Ease(0.1f, 0.6f, f), quake = Bump(0, 0.1f, 0.2f, 0.5f, f) * Mathf.Sin(f * 40);
-                p.hips.y = Mathf.Lerp(p.hips.y, 0.11f, flat);
-                p.hipTurn = Vector3.Lerp(p.hipTurn, V(89, 0, 0), flat);
-                p.chestTurn = Vector3.Lerp(p.chestTurn + V(-30, 0, 8 * quake) * Bump(0, 0.1f, 0.15f, 0.4f, f), V(91, 8 * x, 0), flat);
-                p.gaze *= 1 - flat;
-                p.head = Vector3.Lerp(p.head, V(4, 50 * x, 0), flat); p.loose = flat;
-                p.jaw = Mathf.Lerp(p.jaw, 22, flat);
-                for (int i = 0; i < 2; i++) Arm(ref p, i == 0 ? -1 : 1, Side(i) == fell ? new Limb(Side(i) * 0.24f, -0.02f, 0.6f, Side(i), 0.5f, 0, 0, 14) : new Limb(Side(i) * 0.42f, -0.04f, 0.2f, Side(i), 0.05f, 0.4f, 6, 26), flat);
-                return;
-            }
-            float reel = Bump(0, 0.14f, 0.2f, 0.38f, f), knees = Ease(0.14f, 0.42f, f), lies = Ease(0.42f, 0.74f, f), jolt = Bump(0.7f, 0.75f, 0.75f, 0.86f, f), gone = Ease(0.36f, 0.68f, f);
-            p.gaze *= 1 - knees;
-            p.jaw = Mathf.Lerp(p.jaw, 30, Ease(0, 0.2f, f));
-            if (kneels)
-            {
-                float sag = Ease(0.4f, 0.9f, f), rock = Bump(0.36f, 0.46f, 0.5f, 0.7f, f);
-                p.hips = Vector3.Lerp(p.hips + V(-0.05f * x, 0, -0.05f) * reel, V(-0.03f * x, 0.42f - 0.08f * sag, -0.14f - 0.05f * sag), knees);
-                p.hipTurn = Vector3.Lerp(p.hipTurn, V(9, 0, -4 * x), knees);
-                p.chestTurn = Vector3.Lerp(p.chestTurn + V(-20, 22 * x, 8 * x) * reel, V(24 + 40 * sag - 9 * rock, 6 * x, 13 * x), knees);
-                p.head = Vector3.Lerp(p.head + V(-20, 0, 18 * x) * reel, V(38 + 6 * sag, 0, 22 * x), knees); p.loose = 0.6f * knees;
-                p.legL.To(new Limb(-0.14f, -0.36f, -0.3f, -0.3f, -0.4f, 1, 50, 0), knees); p.legR.To(new Limb(0.14f, -0.36f, -0.3f, 0.3f, -0.4f, 1, 50, 0), knees);
-                for (int i = 0; i < 2; i++) Arm(ref p, i == 0 ? -1 : 1, new Limb(Side(i) * 0.2f, -0.46f, 0.16f + 0.1f * sag, Side(i), 0, -0.7f, 0, 26), Ease(0.05f, 0.3f, f));
-                return;
-            }
-            if (onBack)
-            {
-                p.hips.y += 0.24f * thrown * Bump(0.02f, 0.14f, 0.2f, 0.42f, f);
-                p.hips = Vector3.Lerp(p.hips + V(0, 0, -0.08f) * reel, V(0.03f * x, 0.62f, -0.44f), knees);
-                p.hips = Vector3.Lerp(p.hips, V(0.04f * x, 0.115f + 0.02f * jolt, -0.38f), lies);
-                p.hipTurn = Vector3.Lerp(Vector3.Lerp(p.hipTurn, V(-46, 8 * x, 5 * x), knees), V(-86, 4 * x, 0), lies);
-                p.chestTurn = Vector3.Lerp(Vector3.Lerp(p.chestTurn + V(-20, 20 * x, 0) * reel, V(-38, 16 * x, 9 * x), knees), V(-87 + 7 * jolt, -8 * x, 0), lies);
-                p.head = Vector3.Lerp(p.head, V(8 - 14 * jolt, 38 * x, 10 * x), lies); p.loose = lies;
-                p.legL.To(new Limb(-0.16f, -0.02f, x > 0 ? 0.42f : 0.76f, -0.5f, 1, 0.2f, 46, 0), gone);
-                p.legR.To(new Limb(0.2f, -0.02f, x > 0 ? 0.76f : 0.5f, 0.6f, 1, 0.2f, 46, 0), gone);
-                for (int i = 0; i < 2; i++)
-                {
-                    float s = Side(i);
-                    var arm = new Limb(s * 0.42f, 0.12f, 0.3f, s, -0.2f, -0.4f, -10, 0);
-                    arm.To(s == fell ? new Limb(s * 0.46f, -0.07f, -0.36f, s, 0.3f, 0.3f, 0, 20) : new Limb(s * 0.08f, 0.13f, 0.1f, s, 0.2f, 0.3f, 34, 40), lies);
-                    Arm(ref p, i == 0 ? -1 : 1, arm, Ease(0, 0.25f, f));
-                }
-                return;
-            }
-            p.hips = Vector3.Lerp(p.hips + V(-0.05f * x, 0, -0.07f) * reel, V(-0.02f * x, 0.47f, -0.1f), knees);
-            p.hips = Vector3.Lerp(p.hips, V(-0.04f * x, 0.12f + 0.015f * jolt, -0.22f), lies);
-            p.hipTurn = Vector3.Lerp(Vector3.Lerp(p.hipTurn, V(14, 0, -5 * x), knees), V(87, 5 * x, 0), lies);
-            p.chestTurn = Vector3.Lerp(Vector3.Lerp(p.chestTurn + V(-26, 22 * x, 8 * x) * reel, V(40, 0, 9 * x), knees), V(90 - 6 * jolt, -10 * x, 0), lies);
-            p.head = Vector3.Lerp(p.head + V(-22, 0, 18 * x) * reel, V(34, 0, 20 * x), knees);
-            p.head = Vector3.Lerp(p.head, V(2, -58 * x, 0), lies); p.loose = lies;
-            p.legL.To(new Limb(-0.15f, -0.04f, x > 0 ? -0.78f : -0.5f, -0.8f, 0.1f, 0.3f, 40, 0), gone);
-            p.legR.To(new Limb(0.17f, -0.04f, x > 0 ? -0.46f : -0.78f, 0.8f, 0.1f, 0.3f, 40, 0), gone);
-            for (int i = 0; i < 2; i++)
-            {
-                float s = Side(i);
-                var arm = new Limb(s * 0.25f, -0.28f, 0.1f, s, 0, -0.7f, 10, 30);
-                arm.To(s == fell ? new Limb(s * 0.24f, -0.05f, 0.52f, s, 0.4f, -0.2f, 0, 12) : new Limb(s * 0.36f, -0.05f, -0.22f, s, 0.5f, 0.5f, 10, 26), lies);
-                Arm(ref p, i == 0 ? -1 : 1, arm, Ease(0, 0.2f, f));
-            }
+            Arm(ref p, side < 0 ? -1 : 1, new Limb(side * 0.45f, 0.02f, -0.12f, side, 0.2f, -0.6f, -10, -10), late);
         }
 
         /// Hair and rags hang down, whatever the body does.

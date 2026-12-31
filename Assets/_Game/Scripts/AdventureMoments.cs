@@ -30,7 +30,7 @@ namespace ProtectTheKing
 
         protected static string Name(Kind kind)
         {
-            string[] first = kind == Kind.Crawler ? new[] { "Grimjaw", "Old Hunger", "Redmaw", "Gnash" } : kind == Kind.Stalker ? new[] { "Morrow", "The Tall Man", "Vesk", "Longfinger" } : kind == Kind.Rootfiend ? new[] { "Mother Thorn", "Hollow Oak", "Rotroot" } : kind == Kind.Wraith ? new[] { "Lady Ashen", "The Weeping Queen", "Sister Silence" } : new[] { "Sir Mordrake", "Corporal Rot", "The Hanged King", "Baron Clay" };
+            string[] first = kind == Kind.Thief ? new[] { "Black Osric", "Gallows Tam", "One-Eyed Hob", "The Ferryman" } : kind == Kind.Stalker ? new[] { "Morrow", "The Tall Man", "Vesk", "Longfinger" } : kind == Kind.Rootfiend ? new[] { "Mother Thorn", "Hollow Oak", "Rotroot" } : kind == Kind.Wraith ? new[] { "Lady Ashen", "The Weeping Queen", "Sister Silence" } : new[] { "Sir Mordrake", "Corporal Rot", "The Hanged King", "Baron Clay" };
             string[] last = { "eater of horses", "who followed the last king", "the patient", "seven times buried", "whom the priests would not name", "breaker of doors", "the lantern thief", "the last thing he saw", "who counts the captains" };
             return first[Random.Range(0, first.Length)] + ", " + last[Random.Range(0, last.Length)];
         }
@@ -38,7 +38,7 @@ namespace ProtectTheKing
         protected static Kind Great()
         {
             float dice = Random.value;
-            return Danger > 0.35f && dice < 0.3f ? Kind.Stalker : Danger > 0.3f && dice < 0.45f ? Kind.Wraith : dice < 0.72f ? Kind.Zombie : Kind.Crawler;
+            return Danger > 0.35f && dice < 0.3f ? Kind.Stalker : Danger > 0.3f && dice < 0.45f ? Kind.Wraith : dice < 0.72f ? Kind.Zombie : Kind.Thief;
         }
     }
 
@@ -545,7 +545,7 @@ namespace ProtectTheKing
             AdventureScreen.Tell("Behind you, howling. Many. Far too many.", 2.8f);
             AdventureScreen.Tell("Climb onto the carriage, or run!", 2.6f, true);
             AdventureScreen.Aim("Keep up with the carriage");
-            Sounds.Play(Noise.CrawlerCall, Behind(gap), 3);
+            Sounds.Play(Noise.StalkerCall, Behind(gap), 3);
             Boons.Cast(Power.Swift, 1.15f, 45);
             Remark(Behind(20), "Run! There are dozens of them!", "Behind us! Whip the horses!");
             return true;
@@ -588,7 +588,7 @@ namespace ProtectTheKing
             }
             if (now < callAt) return;
             callAt = now + Random.Range(0.7f, 1.6f);
-            Sounds.Play(Random.value < 0.6f ? Noise.CrawlerCall : Noise.Scrape, Behind(gap + Random.Range(0f, 8f)), 2.2f);
+            Sounds.Play(Random.value < 0.6f ? Noise.StalkerCall : Noise.Scrape, Behind(gap + Random.Range(0f, 8f)), 2.2f);
         }
 
         void End(bool caught)
@@ -603,7 +603,7 @@ namespace ProtectTheKing
             }
             Renown.Earn(30, "Outran them");
             AdventureScreen.Tell("They fall back. The horses steam.", 3.4f);
-            if (Dice(0.5f) && Ambushes.Instance != null) Ambushes.Instance.Launch(Kind.Crawler, 2, true); // two were faster than the rest
+            if (Dice(0.5f) && Ambushes.Instance != null) Ambushes.Instance.Launch(Kind.Thief, 2, true); // two were faster than the rest
         }
 
         void Release() { if (ours && King != null) { King.Rein(1, 0); King.Drive(false); } ours = false; }

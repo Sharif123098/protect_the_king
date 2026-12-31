@@ -16,7 +16,7 @@ namespace ProtectTheKing
             {
                 case Noise.Horn: case Noise.Won: case Noise.Lost: case Noise.Heartbeat: case Noise.Release: return 1;
                 case Noise.LightsDie: case Noise.Owl: case Noise.Breath: case Noise.HelpUp: case Noise.RootfiendDie: case Noise.StalkerDie: case Noise.WraithDie: case Noise.Parry: case Noise.BowDraw: case Noise.GunLoad: return 2;
-                case Noise.Step: case Noise.FleshHit: case Noise.SteelHit: case Noise.Swing: case Noise.CrawlerCall: case Noise.CrawlerAttack: case Noise.ZombieCall: case Noise.HorseCall: case Noise.Hoof: return 4;
+                case Noise.Step: case Noise.FleshHit: case Noise.SteelHit: case Noise.Swing: case Noise.ThiefCall: case Noise.ThiefAttack: case Noise.ZombieCall: case Noise.HorseCall: case Noise.Hoof: return 4;
                 case Noise.Laugh: return 5;
                 default: return 3;
             }
@@ -27,7 +27,7 @@ namespace ProtectTheKing
             switch (noise)
             {
                 case Noise.SteelHit: case Noise.Parry: case Noise.TwigSnap: case Noise.Glass: case Noise.Coins: return Bright;
-                case Noise.CrawlerCall: case Noise.CrawlerAttack: case Noise.CrawlerHurt: case Noise.WraithAttack: case Noise.Rustle: case Noise.Whisper: case Noise.Swing: case Noise.Step: case Noise.BowDraw: case Noise.BowShot: case Noise.GunShot: case Noise.GunLoad: case Noise.HorseCall: return Clear;
+                case Noise.ThiefCall: case Noise.ThiefAttack: case Noise.ThiefHurt: case Noise.WraithAttack: case Noise.Rustle: case Noise.Whisper: case Noise.Swing: case Noise.Step: case Noise.BowDraw: case Noise.BowShot: case Noise.GunShot: case Noise.GunLoad: case Noise.HorseCall: return Clear;
                 case Noise.Won: case Noise.Lost: case Noise.Release: case Noise.Heartbeat: case Noise.Owl: case Noise.FarCall: case Noise.CartRoll: case Noise.Thunder: return Low;
                 default: return Plain;
             }
@@ -56,10 +56,10 @@ namespace ProtectTheKing
             float v = pitches[version % pitches.Length] * Dice(0.97f, 1.03f);
             switch (noise)
             {
-                case Noise.CrawlerCall: CrawlerCall(v); break;
-                case Noise.CrawlerAttack: CrawlerAttack(v); break;
-                case Noise.CrawlerHurt: CrawlerHurt(v); break;
-                case Noise.CrawlerDie: CrawlerDie(v); break;
+                case Noise.ThiefCall: ThiefCall(v, version); break;
+                case Noise.ThiefAttack: ThiefAttack(v); break;
+                case Noise.ThiefHurt: ThiefHurt(v); break;
+                case Noise.ThiefDie: ThiefDie(v); break;
                 case Noise.StalkerCall: StalkerCall(v, version); break;
                 case Noise.StalkerAttack: StalkerAttack(v); break;
                 case Noise.StalkerHurt: StalkerHurt(v); break;
@@ -99,52 +99,6 @@ namespace ProtectTheKing
                 default: MakeMore(noise, v, version); break;
             }
             Trim();
-        }
-
-        // ---------------------------------------------------------------- Crawler: a starved throat, more rattle than voice
-
-        void CrawlerCall(float v)
-        {
-            float l = Dice(1.05f, 1.5f);
-            // So slow that every beat of the cords is heard alone.
-            Throat(0, l, 0.9f, new Voice { Size = 1.12f * v, Front = 0.35f, Rough = 0.3f, Breath = 0.16f, Drive = 2.6f, Double = 0.3f },
-                new Line(0, 24 * v, l * 0.35f, 38 * v, l * 0.7f, 27 * v, l, 17), new Line(0, 0.15f, l * 0.5f, 0.75f, l, 0.3f), new Line(0, 0, 0.09f, 0.8f, l * 0.6f, 1, l, 0));
-            Throat(l * 0.45f, l * 0.55f, 0.3f, new Voice { Size = 1.3f, Front = 0.6f, Rough = 0.08f, Breath = 0.5f, Drive = 1.4f },
-                new Line(0, 430 * v, l * 0.3f, 640 * v, l * 0.55f, 510 * v), new Line(0, 0.2f, l * 0.55f, 0.6f), new Line(0, 0, l * 0.3f, 1, l * 0.55f, 0));
-            Ticks(0.05f, l * 0.8f, 0.22f, new Line(0, 7, l * 0.5f, 22, l, 5), 1500, 3600, 0.004f, 0.35f);
-            Finish(0.3f);
-        }
-
-        void CrawlerAttack(float v)
-        {
-            float l = Dice(0.6f, 0.78f);
-            Throat(0, l, 0.9f, new Voice { Size = 1.25f * v, Front = 0.25f, Edge = 1, Rough = 0.12f, Breath = 0.3f, Drive = 1.8f, Growl = 0.45f, GrowlRate = 47, Double = 0.35f },
-                new Line(0, 380 * v, 0.1f, 880 * v, l * 0.55f, 760 * v, l, 300 * v), new Line(0, 0.1f, 0.12f, 1, l, 0.45f), new Line(0, 0, 0.035f, 1, l * 0.6f, 0.9f, l, 0));
-            Throat(0.02f, l * 0.9f, 0.45f, new Voice { Size = 0.95f, Rough = 0.25f, Breath = 0.3f, Drive = 3 },
-                new Line(0, 95 * v, l, 60), new Line(0, 0.5f, l, 0.9f), new Line(0, 0, 0.05f, 1, l * 0.9f, 0));
-            Air(0, l, 0.35f, new Line(0, 2600, l * 0.4f, 4200, l, 2500), 1.6f, new Line(0, 0, 0.05f, 1, l, 0));
-            Finish(0.36f);
-        }
-
-        void CrawlerHurt(float v)
-        {
-            float l = Dice(0.3f, 0.42f);
-            Throat(0, l, 1, new Voice { Size = 1.3f * v, Front = 0.3f, Edge = 1, Rough = 0.12f, Breath = 0.25f, Drive = 1.3f, Growl = 0.35f, GrowlRate = 58, Double = 0.2f },
-                new Line(0, 620 * v, 0.05f, 930 * v, l, 330 * v), new Line(0, 0.3f, 0.06f, 0.95f, l, 0.2f), new Line(0, 0, 0.015f, 1, l * 0.5f, 0.6f, l, 0));
-            Ticks(l * 0.4f, 0.2f, 0.25f, new Line(0, 45), 1400, 3000, 0.005f, 0.4f);
-            Finish(0.32f);
-        }
-
-        void CrawlerDie(float v)
-        {
-            float l = Dice(1.5f, 1.8f);
-            Throat(0, l * 0.5f, 0.9f, new Voice { Size = 1.2f * v, Front = 0.25f, Edge = 0.7f, Rough = 0.14f, Breath = 0.3f, Drive = 1.8f, Double = 0.45f, Growl = 0.4f, GrowlRate = 26 },
-                new Line(0, 520 * v, 0.08f, 860 * v, l * 0.5f, 140), new Line(0, 0.4f, 0.1f, 1, l * 0.5f, 0.3f), new Line(0, 0, 0.03f, 1, l * 0.3f, 0.8f, l * 0.5f, 0));
-            // The last air bubbles out.
-            Throat(l * 0.35f, l * 0.65f, 0.9f, new Voice { Size = 1.05f, Rough = 0.42f, Breath = 0.2f, Drive = 2.6f, Double = 0.4f },
-                new Line(0, 60, l * 0.3f, 27, l * 0.65f, 9), new Line(0, 0.7f, l * 0.65f, 0.1f), new Line(0, 0, 0.12f, 0.9f, l * 0.4f, 0.6f, l * 0.65f, 0));
-            Air(l * 0.4f, l * 0.6f, 0.25f, new Line(0, 1500, l * 0.6f, 600), 2, new Line(0, 0, 0.15f, 1, l * 0.6f, 0), 0.6f, 14);
-            Finish(0.3f);
         }
 
         // ---------------------------------------------------------------- Stalker: a huge chest behind a dead skull

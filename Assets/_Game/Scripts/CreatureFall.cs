@@ -42,11 +42,10 @@ namespace ProtectTheKing
             tumble ??= Tumble.Take();
             if (tumble == null) return false;
             for (int i = 0; i < 12; i++) limbs[i] = bones[7 + i / 3 * 4 + i % 3];
-            bool stump = kind == Kind.Zombie && variant % 5 == 4;
             tumble.Watch(new Tumble.Bones
             {
-                root = transform, hips = bones[0], waist = bones[1], chest = bones[2], neck = bones[3], nape = bones[4], head = bones[5], limbs = limbs, halved = stump,
-                size = frame.localScale.y, crown = 0.07f, palm = kind == Kind.Stalker ? 0.2f : 0.13f, trunk = kind == Kind.Crawler ? 0.085f : kind == Kind.Stalker ? 0.13f : variant % 5 == 2 ? 0.17f : 0.11f
+                root = transform, hips = bones[0], waist = bones[1], chest = bones[2], neck = bones[3], nape = bones[4], head = bones[5], limbs = limbs,
+                size = frame.localScale.y, crown = 0.07f, palm = kind == Kind.Stalker ? 0.2f : 0.13f, trunk = kind == Kind.Stalker ? 0.13f : variant % 5 == 2 ? 0.17f : 0.11f
             });
             fall = Fall.Losing;
             going = speed; pushAt = place; pushWay = way; push = quick; failing = leg; holds = seconds;

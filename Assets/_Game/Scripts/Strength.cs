@@ -15,23 +15,23 @@ namespace ProtectTheKing
             public readonly float Edge;
             public Strong(float hit, float every, float takes, int for_ = -1, float edge = 1, int against = -1) { Hit = hit; Every = every; Takes = takes; For = for_; Edge = edge; Against = against; }
         }
-        const int Crawlers = (int)Kind.Crawler, Stalkers = (int)Kind.Stalker, Fiends = (int)Kind.Rootfiend, Wraiths = (int)Kind.Wraith, Dead = (int)Kind.Zombie;
+        const int Robbers = (int)Kind.Thief, Stalkers = (int)Kind.Stalker, Fiends = (int)Kind.Rootfiend, Wraiths = (int)Kind.Wraith, Dead = (int)Kind.Zombie;
 
         /// In the order of Duty.
         static readonly Strong[] strengths =
         {
             new Strong(0.8f, 1.2f, 0.72f, Dead, 1.25f), // Shield: bears much, strikes seldom
-            new Strong(0.85f, 1.05f, 1.2f, Crawlers, 1.25f), // Outer: brave, but one alone is not enough
+            new Strong(0.85f, 1.05f, 1.2f, Robbers, 1.25f), // Outer: brave, but one alone is not enough
             new Strong(0.6f, 1.15f, 1.2f, Wraiths, 2.2f), // Torch: what is not of this world fears his fire
-            new Strong(0.8f, 0.62f, 1.15f, Crawlers, 1.3f, Fiends), // Scout: two quick knives
+            new Strong(0.8f, 0.62f, 1.15f, Robbers, 1.3f, Fiends), // Scout: two quick knives
             new Strong(0.7f, 1.1f, 0.9f), // Banner
-            new Strong(0.7f, 1, 1.15f, Crawlers, 1.3f, Fiends), // Archer
+            new Strong(0.7f, 1, 1.15f, Robbers, 1.3f, Fiends), // Archer
             new Strong(0.7f, 1.1f, 1.1f, Stalkers, 1.45f, Wraiths), // Gunner
-            new Strong(2.1f, 1.45f, 1, Fiends, 1.7f, Crawlers), // Axeman: slow, but it falls like a tree
+            new Strong(2.1f, 1.45f, 1, Fiends, 1.7f, Robbers), // Axeman: slow, but it falls like a tree
             new Strong(1.1f, 0.9f, 0.9f, Dead, 1.4f), // Rider
             new Strong(0.7f, 1.1f, 1.1f, Fiends, 1.3f, Wraiths), // Crossbow
             new Strong(1.25f, 1.25f, 0.95f, Stalkers, 1.6f), // Halberd
-            new Strong(0.8f, 0.8f, 1, Crawlers, 1.2f), // Hound
+            new Strong(0.8f, 0.8f, 1, Robbers, 1.2f), // Hound
             new Strong(0.6f, 1.2f, 1.1f, Dead, 1.6f), // Monk
             new Strong(0.6f, 1.1f, 1.1f), // Drummer
             new Strong(0.7f, 1.1f, 1.1f, Fiends, 1.35f), // Alchemist

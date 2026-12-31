@@ -36,7 +36,7 @@ namespace ProtectTheKing
         {
             manner = Fancy();
             facing = home.Scene == Ambushes.Scene.Mist || manner == Manner.Stand && Random.value < 0.6f ? Quaternion.Euler(0, Random.Range(0f, 360f), 0) * Vector3.forward : -station;
-            if (manner == Manner.Lean || manner == Manner.Scratch && Kind != Kind.Crawler) { if (!Trunk()) manner = Manner.Stand; }
+            if (manner == Manner.Lean || manner == Manner.Scratch && Kind != Kind.Thief) { if (!Trunk()) manner = Manner.Stand; }
             Begin(Act.Idle, manner == Manner.Sleep ? Random.Range(20f, 60f) : Random.Range(6f, 25f));
             if (atOnce && Walker.Flat(facing).sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(Walker.Flat(facing));
             body.Behave(manner, atOnce);
@@ -221,7 +221,7 @@ namespace ProtectTheKing
             if (by != null && by.Who == Who.Commander)
             {
                 grudge = by;
-                if (dice < 0.16f && (Kind == Kind.Crawler || Kind == Kind.Stalker) && Ambushes.Instance.Next(home, Position, 90, out refuge))
+                if (dice < 0.16f && (Kind == Kind.Thief || Kind == Kind.Stalker) && Ambushes.Instance.Next(home, Position, 90, out refuge))
                 {
                     Cry(calls, 1.4f);
                     State = CreatureState.Fleeing;

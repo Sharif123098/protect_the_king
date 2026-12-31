@@ -105,7 +105,7 @@ namespace ProtectTheKing
             joltSpeed += 26 * sunkSide;
             Sounds.Play(Noise.CartRoll, transform.position, 1.5f);
             Sounds.Play(Noise.WoodHit, transform.TransformPoint(new Vector3(sunkSide, 0.4f, CartBody.Rear)), 0.8f);
-            CommandScreen.Say("The carriage is free again");
+            if (!Ambushes.KingAway) CommandScreen.Say("The carriage is free again"); // there are worse things then
             if (helps) { Feel.Shake(0.2f); Renown.Earn(10, "Lent a hand"); }
         }
 

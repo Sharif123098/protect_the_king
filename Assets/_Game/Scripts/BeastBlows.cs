@@ -26,8 +26,6 @@ namespace ProtectTheKing
 
         /// Seconds until it stands again.
         protected abstract float RiseTime { get; }
-        /// It never stands upright: rolls over, and is up.
-        protected virtual bool Creeps => false;
 
         /// From the ground: over onto its belly, onto its hands, onto its feet. It begins as it lies, see CreatureBody.Mix.
         void GetUp(ref Pose p, float t)
@@ -41,7 +39,6 @@ namespace ProtectTheKing
             p.gaze = 0; p.loose = 0; p.head = V(-12 * Ease(0.3f, 0.5f, t), 0, 0); p.jaw = 14;
             p.armL = new Limb(-0.27f, -0.06f, 0.2f, -1, 0.3f, -0.5f, 20, 10); p.armR = new Limb(0.27f, -0.06f, 0.2f, 1, 0.3f, -0.5f, 20, 10);
             p.legL = new Limb(-0.11f, -0.04f, -leg, -0.3f, -1, 0, 40, 0); p.legR = new Limb(0.11f, -0.04f, -leg, 0.3f, -1, 0, 40, 0);
-            if (Creeps) { p.To(usual, Ease(0.36f, 0.9f, t)); return; }
             var props = p; // on its hands, one knee drawn up
             props.hips = V(0, m.hips * 0.52f, -0.16f); props.hipTurn = V(58, 0, 0); props.chestTurn = V(50, 6 * side, 0);
             props.head = V(-18, 0, 0); props.gaze = 0.5f;
