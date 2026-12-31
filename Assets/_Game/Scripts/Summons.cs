@@ -227,7 +227,7 @@ namespace ProtectTheKing
             words.text = errand.Reason;
             float km = RoyalPath.Instance != null ? RoyalPath.Instance.Count * 0.002f : 0;
             int hard = Mathf.Clamp(1 + Mathf.RoundToInt(km * 0.6f + Campaign.Done * 0.35f), 1, 5);
-            facts.text = "To " + errand.Place + " by " + Campaign.NameOf(errand.Out) + ": " + Campaign.WordsOf(errand.Out) + ".\n" + km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km      Danger  " + new string('\u25CF', hard) + new string('\u25CB', 5 - hard) + "      " + ArmyPlan.Now.Length + " men ride and march with you";
+            facts.text = "To " + errand.Place + " by " + Campaign.NameOf(errand.Out) + ": " + Campaign.WordsOf(errand.Out) + ".\n" + km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " km      Danger  " + new string('\u25CF', hard) + new string('\u25CB', 5 - hard) + "      " + ArmyPlan.Now.Length + " men ride and march with you" + (errand.How != null ? "\n" + errand.How : "");
             fade.alpha = 0;
             canvas.gameObject.SetActive(true);
             events.gameObject.SetActive(true);
@@ -290,7 +290,7 @@ namespace ProtectTheKing
             title = MenuKit.Label("Title", root, middle, new Vector2(0, 160), new Vector2(780, 56), 40, TextAnchor.MiddleCenter, MenuKit.Gold, "", true);
             MenuKit.Box("Line", root, middle, new Vector2(0, 124), new Vector2(90, 1), new Color(MenuKit.Gold.r, MenuKit.Gold.g, MenuKit.Gold.b, 0.6f));
             words = MenuKit.Label("Words", root, middle, new Vector2(0, 36), new Vector2(740, 160), 22, TextAnchor.MiddleCenter, MenuKit.Bone, "", true);
-            facts = MenuKit.Label("Facts", root, middle, new Vector2(0, -92), new Vector2(760, 64), 16, TextAnchor.MiddleCenter, MenuKit.Dim);
+            facts = MenuKit.Label("Facts", root, middle, new Vector2(0, -92), new Vector2(760, 84), 16, TextAnchor.MiddleCenter, MenuKit.Dim);
             foreach (var one in new[] { words, facts }) one.horizontalOverflow = HorizontalWrapMode.Wrap;
             yes = MenuKit.Button("Set out", root, middle, new Vector2(-172, -180), new Vector2(320, 62), 26, () => Choose(true), TextAnchor.MiddleCenter);
             no = MenuKit.Button("Not now", root, middle, new Vector2(172, -180), new Vector2(320, 62), 26, () => Choose(false), TextAnchor.MiddleCenter);

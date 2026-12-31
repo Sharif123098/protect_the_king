@@ -92,6 +92,7 @@ namespace ProtectTheKing
             if (skip < 0) skip = Doze();
             Muster();
             gameObject.AddComponent<Story>();
+            gameObject.AddComponent<Missions>();
             gameObject.AddComponent<CastleLife>();
             gameObject.AddComponent<Summons>();
             gameObject.AddComponent<RevivalScreen>();
@@ -155,6 +156,7 @@ namespace ProtectTheKing
             StartAt(0);
             Night = UnityEngine.Random.Range(1, int.MaxValue); // other places for everybody who waits out there
             Purse.SetLost(0);
+            Missions.Fresh();
             skip = Doze();
             Campaign.Turn(Phase.Road);
             restedAt = Time.time + 20;
@@ -284,6 +286,7 @@ namespace ProtectTheKing
         {
             Game.Leg = Leg.Home;
             Campaign.Homeward();
+            Missions.Turn();
             Saga.Keep();
             CountFallen();
             StartAt(0);

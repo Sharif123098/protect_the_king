@@ -7,13 +7,14 @@ namespace ProtectTheKing
     public enum Prop
     {
         Chest, Lid, Jaw, Lantern, Skeleton, Shrine, Mound, Stone, OldSword, BellPost, Tent, Embers, Letter, Beacon, Totem, Trunk,
-        Child, ChildHead, Pilgrim, PilgrimHead, Crone, CroneHead, Trader, TraderHead, Knight, KnightHead, Ghost, Shade, Bolt, Seal
+        Child, ChildHead, Pilgrim, PilgrimHead, Crone, CroneHead, Trader, TraderHead, Knight, KnightHead, Ghost, Shade, Bolt, Seal,
+        Herb, Track, WayLamp, Crate, Cage, Arch, Barrier, Bier // of the errands, drawn by MissionShape
     }
 
     /// Draws the things of the adventures, each once, out of the simple forms and colours that everybody is made of.
     static class AdventureProps
     {
-        public const int Count = 30;
+        public const int Count = 38;
 
         public static Mesh Make(Prop what)
         {
@@ -205,6 +206,7 @@ namespace ProtectTheKing
                     s.Plate(new[] { new Vector2(0, 0), new Vector2(0.02f, 0.16f), new Vector2(0.09f, 0.14f), new Vector2(0.15f, 0.07f), new Vector2(0.16f, -0.03f), new Vector2(0.07f, -0.06f) }, Vector3.zero, Quaternion.identity, 0.03f, Ink.Gold, 0.1f);
                     s.Ball(new Vector3(0.08f, 0.05f, 0.015f), new Vector3(0.035f, 0.035f, 0.015f), Ink.Ruby);
                     return Lowered(s.Finish(what.ToString(), null), 0.5f);
+                default: MissionShape.Draw(s, what, dice); break;
             }
             return s.Finish(what.ToString(), null);
         }

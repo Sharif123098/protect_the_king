@@ -1,5 +1,8 @@
 namespace ProtectTheKing
 {
+    /// Why somebody who rides along needs care: he works at his ropes, he gets bored and sings, or he is cold.
+    public enum Trouble { Rope, Song, Cold }
+
     /// One reason for the king to travel: how he hears of it, by which roads he goes and comes home, and what is said on the way.
     /// The scenes are written as lines "Who: words". Between them stand signs for the stage: #gift (the queen hands him something), #captain (he turns to the commander),
     /// #take (he takes it out of the carriage), #give (he hands it over), #look (all look at the thing it is about), #deed (it is done: the bell rings, the beacon burns), #cheer.
@@ -14,13 +17,37 @@ namespace ProtectTheKing
         public string Task, Place, Turning, Won;
         public int Points = 500;
         public string[] Bye, There, Home, OnTheWay, OnTheWayHome;
+        /// What else it asks for, in one line for the screen; the same for the way home; and what is said when it did not go well (null: the same words).
+        public Rule Rule;
+        public string How, Again, Else;
+        public string[] ThereElse, HomeElse;
+        /// Who receives the king and where, if it is not the usual one at the usual spot; what stands there tonight, with which light and under which sky.
+        public string Host;
+        public Activity At;
+        public Prop[] Dress;
+        public UnityEngine.Color Glow = new UnityEngine.Color(1, 0.66f, 0.34f);
+        public NightMood? Sky;
+        /// The bell rings, the beacon burns, the lanterns go on, as each place has it.
+        public bool Works = true;
+        /// How many things have to be found or kept whole, what they look like and are called, what one does with them, and what is said about each.
+        public int Need;
+        public Prop Thing;
+        public string Needs, Doing, AllFound;
+        public string[] Finds;
+        /// Somebody who rides along: which body, his name, on which way, and what he says and does.
+        public string Looks, Name, Cries, Warns, TooLate;
+        public string[] Talks;
+        public Trouble Trouble;
+        public bool RidesHome;
+        /// The name of the one that is hunted.
+        public string Prey, PreyKind; // and what it is, a Kind
         /// The story of the sick girl has a scene of its own.
         public bool Fever => Key == "fever";
     }
 
     public static partial class Campaign
     {
-        /// The long road comes first. After that they are mixed.
+        /// A saved game counts them: new ones are only added at the end.
         internal static readonly Errand[] Errands =
         {
             new Errand
@@ -36,7 +63,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "bell", Title = "The Silent Bell", Out = Road.Abbey, Back = Road.Abbey, Gift = Held.Hammer, Points = 450,
+                Key = "bell", Dress = new[] { Prop.Lantern, Prop.Shrine, Prop.Lantern }, Title = "The Silent Bell", Out = Road.Abbey, Back = Road.Abbey, Gift = Held.Hammer, Points = 450,
                 Call = "Captain! The abbey! The bell does not ring any more!",
                 Reason = "For three hundred years the bell of the abbey has rung every night, and the dead stayed in their graves. Somebody has stolen its clapper. The smith has forged a new one, but only a king may hang it.",
                 Refused = "Then listen tonight, Captain. You will hear what the bell used to drown.",
@@ -49,7 +76,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "mine", Title = "Under the Mountain", Out = Road.Mine, Back = Road.Mine, Gift = Held.Hammer, Points = 350,
+                Key = "mine", Dress = new[] { Prop.Barrier, Prop.Lantern, Prop.Crate }, Title = "Under the Mountain", Out = Road.Mine, Back = Road.Mine, Gift = Held.Hammer, Points = 350,
                 Call = "Captain! The mine has closed over eleven men!",
                 Reason = "The great gate of the mine has fallen shut with eleven miners behind it. It opens only to the king's own hammer: his father had it made so. They have air until the morning.",
                 Refused = "Eleven men, Captain. I will tell their wives.",
@@ -62,7 +89,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "beacon", Title = "The Dark Beacon", Out = Road.Fort, Back = Road.Fort, Gift = Held.Lantern, Points = 500,
+                Key = "beacon", Dress = new[] { Prop.Barrier, Prop.Bier, Prop.Embers, Prop.Barrier }, Title = "The Dark Beacon", Out = Road.Fort, Back = Road.Fort, Gift = Held.Lantern, Points = 500,
                 Call = "Captain! No light from the border! Three nights now!",
                 Reason = "The beacon of the border fort has been dark for three nights. Forty men sit there without oil and bread, and across the river the enemy counts the dark nights too. If the king himself lights it, everybody will see it.",
                 Refused = "Then we will learn from the smoke what happened there.",
@@ -75,7 +102,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "ship", Title = "The Ship Without a Shore", Out = Road.Harbour, Back = Road.Harbour, Gift = Held.Lantern, Points = 500,
+                Key = "ship", Dress = new[] { Prop.Crate, Prop.Lantern, Prop.Crate }, Title = "The Ship Without a Shore", Out = Road.Harbour, Back = Road.Harbour, Gift = Held.Lantern, Points = 500,
                 Call = "Captain! A ship is lost in the fog, with the winter grain!",
                 Reason = "The harbour lantern has gone out, and somewhere on the water a ship with the grain for the whole winter goes round in circles. The lantern needs the old crystal from the king's treasury, and nobody but the king may carry it out of the castle.",
                 Refused = "It will be a hungry winter, Captain. But a quiet one.",
@@ -88,7 +115,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "judge", Title = "The Wrong Rope", Out = Road.OldKing, Back = Road.Forest, Gift = Held.None, Points = 450,
+                Key = "judge", Dress = new[] { Prop.Cage, Prop.Barrier, Prop.Lantern }, Title = "The Wrong Rope", Out = Road.OldKing, Back = Road.Forest, Gift = Held.None, Points = 450,
                 Call = "Captain! They want to hang the miller before sunrise!",
                 Reason = "The village well was poisoned, and the villagers have found somebody to blame: the miller. The rope hangs already. Only the king may judge over life and death, and only if he stands there himself.",
                 Refused = "A rope is patient, Captain. The people are not.",
@@ -101,7 +128,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "oath", Title = "The Oath at Midnight", Out = Road.Abbey, Back = Road.Abbey, Gift = Held.Lantern, Points = 450,
+                Key = "oath", Dress = new[] { Prop.Stone, Prop.WayLamp, Prop.WayLamp, Prop.Mound }, Title = "The Oath at Midnight", Out = Road.Abbey, Back = Road.Abbey, Gift = Held.Lantern, Points = 450,
                 Call = "Captain! The abbot sends for the king! It is the tenth year!",
                 Reason = "Every ten years the king has to renew the oath at the grave of the first king. If nobody swears it, everything his sword has sent under the earth is free to go. It has to be done tonight, and somebody has torn the page from the calendar.",
                 Refused = "The night has twelve hours, Captain. I only hope that they count like we do.",
@@ -114,7 +141,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "truce", Title = "The White Flag", Out = Road.Fort, Back = Road.Fort, Gift = Held.None, Points = 550,
+                Key = "truce", Dress = new[] { Prop.Tent, Prop.Embers, Prop.Arch, Prop.Lantern }, Title = "The White Flag", Out = Road.Fort, Back = Road.Fort, Gift = Held.None, Points = 550,
                 Call = "Captain! White flag at the border! He wants to speak to the king, tonight!",
                 Reason = "The young king from across the river has sent a white flag to the border fort. He will wait one night, alone, and he wants peace. His own generals would kill him for it, and so would some of ours.",
                 Refused = "He will not come a second time, Captain. They will see to that.",
@@ -127,7 +154,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "debt", Title = "What the Lake Lent", Out = Road.Harbour, Back = Road.Harbour, Gift = Held.Bottle, Points = 500,
+                Key = "debt", Dress = new[] { Prop.Shrine, Prop.WayLamp, Prop.Lantern }, Sky = NightMood.GreenHaze, Title = "What the Lake Lent", Out = Road.Harbour, Back = Road.Harbour, Gift = Held.Bottle, Points = 500,
                 Call = "Captain! The lake has taken three boats! It wants something back!",
                 Reason = "Three boats have not come home, and every net brings up the same thing: old crowns made of reed. The fishermen know what it means. The king's grandfather once took a green light out of the lake and promised to return it.",
                 Refused = "The lake has time, Captain. The fishermen do not.",
@@ -140,7 +167,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "song", Title = "What the Mountain Hums", Out = Road.Mine, Back = Road.Mine, Gift = Held.Lantern, Points = 400,
+                Key = "song", Dress = new[] { Prop.Tent, Prop.Totem, Prop.Embers }, Title = "What the Mountain Hums", Out = Road.Mine, Back = Road.Mine, Gift = Held.Lantern, Points = 400,
                 Call = "Captain! The miners have thrown down their picks! They say the mountain sings!",
                 Reason = "Nobody will go into the mine any more, because something down there sings, and those who listen too long do not come up again. Without iron the castle gate will not hold another winter. If the king goes in first, they will follow him.",
                 Refused = "As you wish, Captain. Then we mend the gate with wood and prayers.",
@@ -153,7 +180,7 @@ namespace ProtectTheKing
             },
             new Errand
             {
-                Key = "bread", Title = "The Last Flour", Out = Road.Forest, Back = Road.Forest, Gift = Held.Sack, Points = 450,
+                Key = "bread", Dress = new[] { Prop.Crate, Prop.Embers, Prop.Crate, Prop.Tent }, Title = "The Last Flour", Out = Road.Forest, Back = Road.Forest, Gift = Held.Sack, Points = 450,
                 Call = "Captain! The village store has burned down! They have nothing left!",
                 Reason = "The corn loft of the village burned down to the ground. The castle has bread enough, but the last two carts with flour never arrived. The king says that nobody attacks a sack if a king sits on it.",
                 Refused = "They have eaten their seed corn today, Captain. I thought you should know.",
@@ -163,7 +190,8 @@ namespace ProtectTheKing
                 Home = new[] { "Queen: You are white from head to foot.", "King: The sack had a hole. We left a trail a child could follow.", "Queen: And did anybody follow it?", "King: Ask the captain. The captain looks tired." },
                 OnTheWay = new[] { "A king on a flour sack. My tutor would weep.", "Smell that? Honey cakes. I did not take one. I took two.", "Two carts, four men, eight horses. Somebody here is eating well." },
                 OnTheWayHome = new[] { "They baked at once. In the middle of the night, all of them together.", "A little boy gave me half of his cake back. Half, captain!", "Somebody burns bread. I want to look him in the eye once." }
-            }
+            },
+            Candle(), Letters(), Lamps(), Glass(), Whisper(), Irons(), Singer(), Child(), Prey(), Trap(), Herbs()
         };
     }
 }

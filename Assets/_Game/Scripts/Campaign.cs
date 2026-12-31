@@ -55,20 +55,22 @@ namespace ProtectTheKing
             if (RoyalPath.Instance != null && Phase != Phase.Road) RoyalPath.Instance.Use(road);
         }
 
-        /// The first errand of a new reign: the longest road.
-        internal static void Begin() { Done = 0; told.Clear(); at = 0; Asking = false; Take(Now.Out); Turn(Phase.Castle); }
+        /// The first errand of a new reign: the shortest story on the shortest road, there and back.
+        const string First = "mine";
+        internal static void Begin() { Done = 0; told.Clear(); at = System.Array.FindIndex(Errands, e => e.Key == First); Missions.Fresh(); Asking = false; Take(Now.Out); Turn(Phase.Castle); }
 
-        /// It was refused, or it is done: another one that has not been told for the longest time, and rather not to the same place.
+        /// It was refused, or it is done: another one by chance. None comes again before most were told, and never twice in a row the same place or the same kind of task.
         internal static void Next()
         {
             int before = at;
-            if (told.Count >= Errands.Length - 1) told.RemoveRange(0, told.Count - 3);
-            float most = -1;
-            for (int i = 0; i < Errands.Length; i++)
+            while (true)
             {
-                if (i == before || told.Contains(i)) continue;
-                float worth = Random.value * (GoalOf(Errands[i].Out) == GoalOf(Errands[before].Out) ? 0.3f : 1);
-                if (worth > most) { most = worth; at = i; }
+                int pick = -1, many = 0;
+                for (int i = 0; i < Errands.Length; i++)
+                    if (i != before && !told.Contains(i) && GoalOf(Errands[i].Out) != GoalOf(Errands[before].Out) && Errands[i].Rule != Errands[before].Rule && Random.Range(0, ++many) == 0) pick = i;
+                if (pick >= 0) { at = pick; break; }
+                if (told.Count == 0) { at = (before + 1) % Errands.Length; break; }
+                told.RemoveAt(0); // the oldest one is new again
             }
             Take(Now.Out);
         }
@@ -91,19 +93,20 @@ namespace ProtectTheKing
         // ---- For the saved game and for tests
 
         /// home: the journey is over, the next world begins in the castle.
-        internal static string Write(bool home) => Now.Key + ";" + (int)(home ? Phase.Castle : Phase) + ";" + Done + ";" + string.Join(",", told);
+        internal static string Write(bool home) => Now.Key + ";" + (int)(home ? Phase.Castle : Phase) + ";" + Done + ";" + string.Join(",", told) + ";" + Missions.Write();
 
         /// home: he was on the way back.
         internal static void Read(string words, bool home)
         {
             Begin();
             var parts = (words ?? "").Split(';');
-            if (parts.Length != 4) { Phase = Phase.Road; if (home) Homeward(); return; } // saved before there were errands
+            if (parts.Length < 4) { Phase = Phase.Road; if (home) Homeward(); return; } // saved before there were errands
             Pick(parts[0]);
             Phase = parts[1] == "2" ? Phase.Road : Phase.Castle;
             int.TryParse(parts[2], out int done);
             Done = done;
             foreach (string one in parts[3].Split(',')) if (int.TryParse(one, out int i) && i >= 0 && i < Errands.Length) told.Add(i);
+            if (parts.Length > 4) Missions.Read(parts[4]); // saved before there were counts: nothing is counted yet
             if (home) Homeward();
         }
 

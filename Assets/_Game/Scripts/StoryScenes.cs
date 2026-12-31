@@ -8,6 +8,7 @@ namespace ProtectTheKing
     {
         Destination place;
         Townsman host;
+        Vector3 kingAt, hostAt, work; // where they stand and what it is about, tonight
         int cuts;
 
         static string Who(string line) => line.Substring(0, line.IndexOf(':'));
@@ -92,10 +93,12 @@ namespace ProtectTheKing
         IEnumerator There()
         {
             var errand = Campaign.Now;
-            host = Townsman.Find(place.Host);
+            MissionPlace.Meet(errand, place, out kingAt, out hostAt, out work);
+            host = (errand.Host != null ? Townsman.Find(errand.Host) : null) ?? Townsman.Find(place.Host);
+            var lines = Missions.Bad && errand.ThereElse != null ? errand.ThereElse : errand.There;
             Vector3 ahead = cart.transform.forward, right = new Vector3(ahead.z, 0, -ahead.x), stands = cart.transform.position, high = Vector3.up * 1.5f;
-            Vector3 meets = Ground(place.KingAt), toHost = Walker.Flat(place.HostAt - place.KingAt).normalized;
-            if (host != null) { host.Acting = true; host.Warp(Ground(place.HostAt), -toHost); }
+            Vector3 meets = Ground(kingAt), toHost = Walker.Flat(hostAt - kingAt).normalized;
+            if (host != null) { host.Acting = true; host.Warp(Ground(hostAt), -toHost); }
             cuts = Random.Range(0, 5);
 
             Title(char.ToUpper(errand.Place[0]) + errand.Place.Substring(1));
@@ -112,7 +115,7 @@ namespace ProtectTheKing
             yield return Until(() => king.ThereNow, 3.5f);
             king.Face(toHost);
             if (host != null) king.Figure.LookAt(host.Position + Vector3.up * 1.56f);
-            foreach (string one in errand.There)
+            foreach (string one in lines)
             {
                 switch (one)
                 {
@@ -130,10 +133,27 @@ namespace ProtectTheKing
                         king.Figure.Hold(Held.None);
                         king.Figure.Play(Gesture.Point);
                         yield return LookThere(5.5f, 0.9f);
-                        place.Fulfil(false);
+                        if (errand.Works) place.Fulfil(false);
+                        Missions.Kindle();
                         Sounds.Play(Noise.Chime, 0.8f);
                         Reward();
                         yield return Wait(4.6f);
+                        break;
+                    case "#down":
+                    {
+                        Vector3 beside = Ground(meets + off * -1.2f + toHost * 0.5f); // on the side where the camera is not
+                        var guest = Missions.StepDown(beside, host != null ? host.Position - beside : toHost);
+                        if (guest == null) break;
+                        Vector3 face = beside + Vector3.up * 1.4f;
+                        guest.Play(Gesture.Bow);
+                        Shot(face + off * 2.6f + toHost * 0.8f, face + off * 2.1f + toHost * 0.6f, face, face, 4, 42, 36);
+                        yield return Wait(2.6f);
+                        break;
+                    }
+                    case "#horn":
+                        Sounds.Play(Noise.Horn, work, 1.4f);
+                        foreach (var guard in Guard.All) if (Random.value < 0.7f) guard.Startled(work, Random.Range(1f, 3f));
+                        yield return Wait(0.8f);
                         break;
                     case "#cheer":
                         Town.Mood = Mood.Joyful;
@@ -164,12 +184,12 @@ namespace ProtectTheKing
         /// Over their shoulders to the thing it is all about.
         IEnumerator LookThere(float lasts, float wait)
         {
-            Vector3 way = Walker.Flat(place.Work - king.Position).normalized, side = new Vector3(way.z, 0, -way.x), from = king.Position - way * 3.4f + side * 1.3f + Vector3.up * 2.1f;
-            king.Figure.LookAt(place.Work);
+            Vector3 way = Walker.Flat(work - king.Position).normalized, side = new Vector3(way.z, 0, -way.x), from = king.Position - way * 3.4f + side * 1.3f + Vector3.up * 2.1f;
+            king.Figure.LookAt(work);
             king.Face(way);
-            if (host != null) { host.Figure.LookAt(place.Work); host.Face(place.Work - host.Position); }
-            Vector3 sees = Vector3.Lerp(king.Position + Vector3.up * 1.5f, place.Work, 0.75f);
-            Shot(from, from + way * 0.9f, sees, place.Work, lasts, 52, 40);
+            if (host != null) { host.Figure.LookAt(work); host.Face(work - host.Position); }
+            Vector3 sees = Vector3.Lerp(king.Position + Vector3.up * 1.5f, work, 0.75f);
+            Shot(from, from + way * 0.9f, sees, work, lasts, 52, 40);
             yield return Wait(wait);
         }
 
@@ -195,15 +215,17 @@ namespace ProtectTheKing
         {
             Healed = true;
             Reward();
-            place.Fulfil(true);
+            if (Campaign.Now.Works) place.Fulfil(true);
+            Missions.Kindle();
+            Missions.After();
             if (Town.Mood != Mood.Joyful) Town.Mood = Mood.Joyful;
             king.Alight();
             king.Figure.Hold(Held.None);
             king.Figure.LookAhead();
-            if ((king.Position - place.KingAt).sqrMagnitude > 9) king.Put(Ground(place.KingAt), place.HostAt - place.KingAt);
+            if ((king.Position - kingAt).sqrMagnitude > 9) king.Put(Ground(kingAt), hostAt - kingAt);
             king.Act(false);
             if (host != null) { host.Hold(Held.None); host.Figure.LookAhead(); host.Acting = false; }
-            AdventureScreen.Aim("Look around if you like. Speak to the king when you want to ride home");
+            if (!Missions.Holds) AdventureScreen.Aim(LeaveHint);
         }
     }
 }

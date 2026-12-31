@@ -27,10 +27,10 @@ namespace ProtectTheKing
             if (moving != null) { rest = moving.localPosition; stands = moving.localRotation; }
             if (done) return;
             if (lit != null) lit.SetActive(false);
-            enabled = Game.Homeward && Campaign.Goal == goal;
+            enabled = Game.Homeward && Campaign.Goal == goal && Campaign.Now.Works;
         }
 
-        void Start() { if (Game.Homeward && Campaign.Goal == goal) Fulfil(true); }
+        void Start() { if (Game.Homeward && Campaign.Goal == goal && Campaign.Now.Works) Fulfil(true); }
 
         public override void Fulfil(bool atOnce)
         {

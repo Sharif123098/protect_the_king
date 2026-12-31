@@ -52,6 +52,32 @@ namespace ProtectTheKing.EditorTools
 
         /// Puts the best score and the saved journey back as they were before the test plays.
         [BridgeCommand("cleartests")]
+        /// One errand after the other, as a new reign would bring them. Afterwards everything is as it was.
+        static string Picks(int many)
+        {
+            string was = Campaign.Write(false);
+            var phase = Campaign.Phase;
+            var words = new System.Text.StringBuilder("roads:");
+            foreach (Road road in Enum.GetValues(typeof(Road))) words.Append(' ').Append(road).Append(' ').Append(RoyalPath.PointsOf(road));
+            Campaign.Begin();
+            words.Append("\norder:");
+            var seen = new HashSet<string>();
+            int wrong = 0, repeats = 0;
+            for (int i = 0; i < many; i++)
+            {
+                var it = Campaign.Now;
+                if (!seen.Add(it.Key) && i < Campaign.Errands.Length * 2 / 3) repeats++;
+                words.Append(' ').Append(it.Key).Append('(').Append(Campaign.Goal).Append(' ').Append(it.Rule).Append(')');
+                var goal = Campaign.Goal;
+                Campaign.Finish();
+                if (Campaign.Goal == goal || Campaign.Now.Rule == it.Rule) wrong++;
+            }
+            words.Append("\nsame place or kind twice in a row: ").Append(wrong).Append(", early repeats: ").Append(repeats).Append(", different: ").Append(seen.Count);
+            Campaign.Read(was, false);
+            Campaign.Settle(phase);
+            return words.ToString();
+        }
+
         static string ClearTests()
         {
             string had = "best score " + PlayerPrefs.GetInt("ptk.bestscore", 0) + ", saved journey " + PlayerPrefs.HasKey("ptk.save") + ", touch " + SessionState.GetBool("ptk.touch", false);
@@ -165,6 +191,9 @@ namespace ProtectTheKing.EditorTools
                 case "mods": Note(cart.TellMods()); break; // what is fixed to the carriage, and what it does just now
                 case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
                 case "brew": Note(BrewBelt.Test(with)); break; // brew Light: reaches for that potion; brew open: the bottles; brew: how it stands
+                case "mission": Note(Missions.Test(with)); break; // how the rule of this errand stands; mission got,2; mission left,0.05
+                case "saved": Campaign.Read(with, false); Note("read as " + Campaign.Write(false)); break; // saved mine;2;3;0,4: an errand as an older game wrote it
+                case "picks": Note(Picks(int.Parse(with))); break; // the order of so many errands, one after the other
                 case "stock": var few = with.Split(','); var sort = (Brew)Enum.Parse(typeof(Brew), few[0]); while (Purse.Use(sort)) { } Purse.Give(sort, int.Parse(few[1])); break; // stock Light,0
                 case "purseis": PlayerPrefs.SetString("ptk.purse", with); Purse.Again(); Note(BrewBelt.Test("")); break; // purseis 120|3||: a purse as an older game has saved it
                 case "film": Note("film finished: " + TestFilm.Finish(with != "early")); break;
@@ -265,6 +294,10 @@ namespace ProtectTheKing.EditorTools
                 case "walk": Note(RealmWalk.Begin(with)); break; // walk 180,240,2,15: see RealmWalk
                 case "realmevent": Note("event: " + RealmEvents.Test()); break;
                 case "calm": Saga.Finale = true; break; // no last fight
+                case "piece": // the commander stands before the thing a mission wants him to pick up
+                    if (!(Missions.Lies is Vector3 bit)) { Note("no piece lies there"); break; }
+                    var hero = GameObject.FindWithTag("Player").transform; var feet = hero.GetComponent<CharacterController>();
+                    feet.enabled = false; hero.position = bit + Walker.Flat(King.Instance.Position - bit).normalized * 1.3f + Vector3.up * 1.1f; feet.enabled = true; Look(bit); break;
                 case "beside": // the commander stands beside the king
                     var me = GameObject.FindWithTag("Player").transform; var legs2 = me.GetComponent<CharacterController>();
                     legs2.enabled = false; me.position = King.Instance.Position + King.Instance.transform.right * 1.8f + Vector3.up * 1.1f; legs2.enabled = true; Look(King.Instance.Position); break;

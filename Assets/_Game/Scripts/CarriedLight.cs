@@ -114,7 +114,7 @@ namespace ProtectTheKing
             lamp.enabled = burning > 0.01f && (at - view.position).sqrMagnitude < Reach * Reach;
             if (!lamp.enabled) { lamp.transform.position = at; return; }
             float flame = Flame(out float sway);
-            lamp.intensity = strength * burning * flame * NightLights.Left(at);
+            lamp.intensity = strength * burning * flame * NightLights.Left(at) * Missions.Lamps;
             lamp.color = Color.LerpUnclamped(deep, bright, Mathf.Clamp01((flame - 0.55f) * 2));
             lamp.transform.position = at + new Vector3(sway * 0.05f, (flame - 0.9f) * 0.12f, 0); // shadows and shine on the trunks tremble with it
         }

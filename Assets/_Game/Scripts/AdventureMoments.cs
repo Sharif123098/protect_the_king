@@ -119,6 +119,8 @@ namespace ProtectTheKing
     {
         /// The traitor has sent it.
         public bool Sent;
+        /// The name of one that everybody already speaks of; null: any name.
+        public string Called;
         Creature it;
         bool rose;
 
@@ -132,7 +134,7 @@ namespace ProtectTheKing
             Vector3 way = path.Direction(index), side = new Vector3(way.z, 0, -way.x) * (Dice(0.5f) ? 1 : -1);
             if (!Creature.OnGround(path[index] + side * Random.Range(0.5f, 3.5f), 3, out Place)) return false;
             var kind = Which != null ? (Kind)System.Enum.Parse(typeof(Kind), Which) : Great();
-            it = Ambushes.Instance.Champion(kind, Place, Name(kind));
+            it = Ambushes.Instance.Champion(kind, Place, Called ?? Name(kind));
             if (it == null) return false;
             At = index;
             if (!Sent) AdventureScreen.Tell(Dice(0.5f) ? "The birds fly up. Something stands on the road." : "The road ahead is empty. Even the flies are gone.", 3);

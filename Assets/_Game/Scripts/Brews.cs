@@ -75,7 +75,7 @@ namespace ProtectTheKing
         /// How long a man needs for a blow, as a share of the usual.
         internal static float Heart => On(Brew.Courage) ? 0.72f : 1;
         /// How far enemies hear and see.
-        internal static float Hush => On(Brew.Hush) ? 0.42f : 1;
+        internal static float Hush => (On(Brew.Hush) ? 0.42f : 1) * Missions.Loud;
     }
 
     public sealed partial class Creature

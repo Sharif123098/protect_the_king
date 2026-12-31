@@ -284,7 +284,7 @@ namespace ProtectTheKing
             Doors(dt);
             Work(dt);
             float flicker = 0.8f + 0.35f * Mathf.PerlinNoise(Time.time * 2.6f, 7), left = NightLights.Left(lamp.transform.position);
-            lamp.intensity = burns * flicker * left * lit * Falter;
+            lamp.intensity = burns * Missions.Lamps * flicker * left * lit * Falter;
             bool near = eye != null && (eye.position - transform.position).sqrMagnitude < 18 * 18;
             if (cabinLamp.enabled != near) cabinLamp.enabled = near;
             if (eye != null) ShowGlass(eye.position);

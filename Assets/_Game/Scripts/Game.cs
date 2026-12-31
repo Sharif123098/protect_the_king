@@ -41,7 +41,7 @@ namespace ProtectTheKing
         static string Where(Saved s)
         {
             var parts = (s.errand ?? "").Split(';');
-            if (parts.Length != 4) return (Leg)s.leg == Leg.Out ? "On the way to the village" : "On the way home";
+            if (parts.Length < 4) return (Leg)s.leg == Leg.Out ? "On the way to the village" : "On the way home";
             if (parts[1] != "2") return "In the castle, errands done: " + parts[2];
             foreach (var one in Campaign.Errands) if (one.Key == parts[0]) return one.Title + ((Leg)s.leg == Leg.Out ? ", on the way" : ", on the way home");
             return "On the road";

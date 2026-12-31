@@ -157,6 +157,8 @@ namespace ProtectTheKing
         internal void Arrive()
         {
             if (Plays || Healed) return;
+            Missions.Judge();
+            Missions.Arrive();
             place = Destination.Of(Campaign.Goal);
             bool sick = Campaign.Now.Fever && Sickbed.Instance != null;
             if (!sick && place == null) { Reward(); Healed = true; Journey.TurnHome(); return; }
@@ -244,7 +246,8 @@ namespace ProtectTheKing
         {
             if (told) return;
             told = true;
-            Score.Win(Campaign.Now.Points, Campaign.Now.Won);
+            var errand = Campaign.Now;
+            if (Missions.Bad) Score.Win(errand.Points / 2, errand.Else); else Score.Win(errand.Points, errand.Won);
         }
 
         void EndMedicine()
@@ -260,15 +263,16 @@ namespace ProtectTheKing
             if ((king.Position - Sickbed.Instance.Kneel).sqrMagnitude > 9) king.Put(Ground(Sickbed.Instance.Kneel + beside * 0.6f), -beside);
             king.Act(false);
             foreach (string name in new[] { "Mother", "Healer", "Elder" }) { var one = Townsman.Find(name); if (one != null) one.Acting = false; }
-            AdventureScreen.Aim("Look around if you like. Speak to the king when you want to ride home");
+            AdventureScreen.Aim(LeaveHint);
         }
 
+        internal const string LeaveHint = "Look around if you like. Speak to the king when you want to ride home";
         string ask;
 
         /// The commander decides when they set out for home.
         void MayLeave()
         {
-            if (!Healed || Plays || Curtain.Covers || Game.Homeward || player == null || (player.position - king.Position).sqrMagnitude > Near * Near) return;
+            if (!Healed || Missions.Holds || Plays || Curtain.Covers || Game.Homeward || player == null || (player.position - king.Position).sqrMagnitude > Near * Near) return;
             if (!Prompts.Offer(ask ??= Controls.Tell(Act.Use, "set out for home"), -1, 5) || !Controls.Down(Act.Use)) return;
             Healed = false; // only once
             king.Figure.Play(Gesture.Nod);
@@ -291,6 +295,7 @@ namespace ProtectTheKing
         internal void ComeHome()
         {
             if (Plays || Journey.Over) return;
+            Missions.Judge();
             if (queen == null) { Journey.Instance.Win(); return; }
             king.Act(true);
             stays = true; // the last picture is the two of them
@@ -310,7 +315,7 @@ namespace ProtectTheKing
             Shot(middle + off * 5.5f + Vector3.up * 2.4f, middle + off * 3.4f + Vector3.up * 1.7f, middle + high, middle + high, 5, 48, 42);
             yield return Until(() => king.ThereNow, 4);
             king.Face(-line);
-            var lines = Campaign.Now.Home;
+            var lines = Missions.Bad && Campaign.Now.HomeElse != null ? Campaign.Now.HomeElse : Campaign.Now.Home;
             for (int i = 0; i < lines.Length; i++)
             {
                 if (i == lines.Length - 1) Shot(middle + off * 2.6f + high, middle + off * 4.6f + Vector3.up * 2.2f, middle + high, middle + high, 8, 40, 48);
