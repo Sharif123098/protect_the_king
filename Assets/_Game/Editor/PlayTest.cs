@@ -139,6 +139,7 @@ namespace ProtectTheKing.EditorTools
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
             if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); FightProbe.Frame(); }
             if (GlareProbe.Frame() is string steady) Note(steady);
+            if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
             if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); File.WriteAllText("Temp/ptk_play_part.txt", log.ToString()); }
             while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
         }
@@ -247,6 +248,7 @@ namespace ProtectTheKing.EditorTools
                     else button.onClick.Invoke();
                     break;
                 case "realm": Note(Realms.Tell() + " | " + RealmPainter.Tell()); break; // where they lie on this road, and what is drawn
+                case "walk": Note(RealmWalk.Begin(with)); break; // walk 180,240,2,15: see RealmWalk
                 case "realmevent": Note("event: " + RealmEvents.Test()); break;
                 case "calm": Saga.Finale = true; break; // no last fight
                 case "beside": // the commander stands beside the king

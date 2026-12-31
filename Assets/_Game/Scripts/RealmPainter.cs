@@ -17,6 +17,7 @@ namespace ProtectTheKing
         static readonly Dictionary<Realm, List<Plant>> grown = new Dictionary<Realm, List<Plant>>();
         static bool vaulted;
         static string drawn = "";
+        public static string Drawn => drawn;
 
         Mesh[] shapes;
         Material solid, vault, air;
