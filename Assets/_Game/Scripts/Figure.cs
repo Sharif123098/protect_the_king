@@ -241,7 +241,7 @@ namespace ProtectTheKing
         public void SetChosen(bool chosen) { if (ring != null) ring.enabled = chosen; }
 
         /// Gets back up after Die (training dummies).
-        public void Rise(float seconds = 1.25f) { dead = settled = false; riseTime = seconds; }
+        public void Rise(float seconds = 1.25f) { dead = settled = false; riseTime = seconds; RiseUp(); }
         float riseTime = 1.25f;
 
         /// A place on what he holds, along its length: the tip of a rod.
@@ -251,7 +251,7 @@ namespace ProtectTheKing
         public Vector3 Waist(Vector3 at) => bones == null || bones.Length <= Bone.Hips ? transform.position + Vector3.up : bones[Bone.Hips].TransformPoint(at);
 
         /// One step of the movement without the game running, for pictures.
-        public void Rehearse(float dt) { fallen = Mathf.MoveTowards(fallen, dead ? 1 : 0, dt / Length(Gesture.Die)); Ready(); motion.Step(dt, fallen, 0); }
+        public void Rehearse(float dt) { fallen = Mathf.MoveTowards(fallen, dead ? 1 : 0, dt / Length(Gesture.Die)); Ready(); Suffer(); motion.Step(dt, fallen, 0); }
 
         void Awake() => turn = count++;
 
@@ -283,20 +283,23 @@ namespace ProtectTheKing
         {
             if (frame == null || settled) return;
             float dt = Time.deltaTime;
+            if (fall != Fall.None && Falls(dt)) return;
             fallen = Mathf.MoveTowards(fallen, dead ? 1 : 0, dt / (dead ? Length(Gesture.Die) : riseTime));
             if (role == Role.Dummy) { Wobble(dt); return; }
             Ready();
 
             float away = Away();
             waited += dt;
-            if (away > FarAway) { motion.Skip(waited); waited = 0; return; }
+            if (away > FarAway) { motion.Skip(waited); waited = 0; if (fall == Fall.Rising) { fall = Fall.None; low = 0; } return; }
             if (away > (rough ? Rough - 1.5f : Rough) != rough) skin.sharedMesh = (rough = !rough) ? far : near;
-            if (away > HalfRate && ((Time.frameCount + turn) & 1) == 0) return;
+            if (away > HalfRate && fall == Fall.None && ((Time.frameCount + turn) & 1) == 0) return;
             motion.Feels = away < 13;
-            motion.Lame = life == null || sits ? 0 : labour == Labour.Leaned ? 0.85f : Mathf.InverseLerp(0.45f, 0.1f, life.Share);
+            motion.Lame = life == null || sits ? 0 : labour == Labour.Leaned ? 0.85f : Mathf.InverseLerp(0.6f, 0.15f, life.Share);
+            Suffer();
             if (sits && astride && mount != null && !mount.Away) motion.Sit(mount.Seat, true, mount.SeatTurn);
             posed = Time.frameCount;
-            motion.Step(Mathf.Min(waited, 0.1f), fallen, lying);
+            motion.Step(Mathf.Min(waited, 0.1f), fallen, fall == Fall.Rising ? 0 : lying);
+            if (fall == Fall.Rising) Mix(waited);
             if (away < 9 && role != Role.Enemy && Time.time > nextBreath) Breathe();
             waited = 0;
             settled = dead && fallen >= 1;

@@ -115,7 +115,7 @@ namespace ProtectTheKing
             weaponAt = bones[Bone.Weapon].localPosition; weaponTurn = bones[Bone.Weapon].localRotation;
         }
 
-        internal bool Strained => run > 0.2f || Lame > 0.5f;
+        internal bool Strained => run > 0.2f || Lame > 0.5f || worn > 0.4f;
         internal Vector3 Velocity => velocity;
         internal string State => (walking ? "walk" : steps ? "turns" : "stands") + " " + Mathf.RoundToInt(velocity.magnitude * 2) / 2f + (Mathf.Abs(turning) > 40 ? " turning" : "");
 
@@ -132,6 +132,7 @@ namespace ProtectTheKing
 
         public void Play(Gesture gesture)
         {
+            cuts = wards = false;
             if (gesture == Gesture.Attack) swing = (swing + 1 + (Next() < 0.4f ? 1 : 0)) % (outer && !halberd ? 4 : 6);
             Begin((int)gesture, Figure.Length(gesture));
         }
@@ -164,9 +165,11 @@ namespace ProtectTheKing
 
             if (bite > 0) bite -= dt; else if (act != None && (actTime += dt) > actLength) { act = None; habitAt = clock + Next(4, 14); }
             Again();
+            Fighting(dt);
             Habits(dt);
             var p = Usual(dt);
             if (folk) Manner(ref p);
+            Wear(ref p);
             if (act != None) Perform(ref p);
             if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / 0.16f; }
             shown = p;
@@ -586,13 +589,14 @@ namespace ProtectTheKing
             var hand = Vector3.zero;
             switch (act)
             {
-                case (int)Gesture.Attack: Attack(ref p, t, l); break;
+                case (int)Gesture.Attack: if (cuts) Cut(ref p, t, l); else Attack(ref p, t, l); break;
                 case (int)Gesture.Shoot: Shoot(ref p, t, l); break;
                 case (int)Gesture.Reload: if (bolter) Span(ref p, t, l); else Reload(ref p, t, l); break;
                 case (int)Gesture.Throw: Throw(ref p, t, l); break;
                 case (int)Gesture.Bless: Bless(ref p, t, l); break;
 
                 case (int)Gesture.Block:
+                    if (wards) { Warding(ref p, t, l); break; }
                     k = Ease(0, 0.11f, t) * (1 - Ease(l - 0.3f, l, t));
                     s = Ease(0.1f, 0.16f, t) * (1 - Ease(0.18f, 0.45f, t)); // the blow lands
                     if (shielded) { p.left.To(new Arm(-0.07f, 0.16f - 0.03f * s, 0.4f - 0.12f * s, -1, -0.6f, 0), k); p.shield = Mathf.Lerp(p.shield, 1, k); }
@@ -1114,6 +1118,7 @@ namespace ProtectTheKing
                 var level = Quaternion.Euler(0, chestYaw + p.spine.y, 0);
                 Vector3 face = level * Vector3.Lerp(new Vector3(-1, 0.02f, 0.1f), new Vector3(-0.12f, 0.08f, 1), p.shield), up = Vector3.up;
                 if (p.shield > 0 && p.shield < 1) face += level * new Vector3(-0.5f, 0, 0.5f) * (p.shield * (1 - p.shield) * 2);
+                if (wardLift > 0 || wardSide != 0) face += level * new Vector3(wardSide, wardLift, 0);
                 Vector3 grip = wristL + turnL * new Vector3(0, -Bone.Grip, 0), middle = Vector3.Lerp(elbowL, grip, 0.62f) + face.normalized * 0.085f;
                 if (outer) middle = Vector3.Lerp(elbowL, grip, 0.7f) + face.normalized * 0.075f;
                 Vector3 front = face.normalized;

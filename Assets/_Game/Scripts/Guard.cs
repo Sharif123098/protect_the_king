@@ -164,7 +164,9 @@ namespace ProtectTheKing
                 Think();
             }
 
+            Sparring();
             if (blockAt > 0 && now >= blockAt) { Block(now); return; }
+            if (wards) { if (now < blockUntil && Standing(blocks)) figure.Ward(Claw(blocks), false); else wards = false; }
             if (evadeAt > 0 && now >= evadeAt) { evadeAt = 0; if (Standing(evades)) Evade(evades); }
             if (shotAt > 0 && now >= shotAt) Loose();
             if (reloadAt > 0 && now >= reloadAt) Reload();
@@ -173,14 +175,11 @@ namespace ProtectTheKing
             if (duty >= Duty.Crossbow) MoreDuty(now);
             if (landsAt > 0)
             {
-                if (now >= landsAt) Land();
+                if (now >= landsAt) Land(); else Striking(now);
             }
             else if (striking && now >= nextBlow && now >= blockUntil && Standing(opponent))
             {
-                nextBlow = now + BlowEvery * Random.Range(0.9f, 1.8f) * Slowness * (Pressing(opponent) ? 0.75f : 1);
-                landsAt = now + Figure.ImpactTime(Gesture.Attack);
-                if (figure != null) figure.Play(Gesture.Attack);
-                Sounds.Play(Noise.Swing, Position + Vector3.up, 0.5f);
+                BeginBlow(now);
             }
         }
 
@@ -188,6 +187,7 @@ namespace ProtectTheKing
         {
             if (placesChanged) SharePlaces();
             WatchPlayer();
+            CatchBreath();
             var king = King.Instance;
             if (CastleLife.Home && Order == Order.ProtectKing) { ThinkAtHome(king); return; }
             if (idle != Ease.None || seated) Rouse();
@@ -643,7 +643,7 @@ namespace ProtectTheKing
 
             float turn = Mathf.DeltaAngle(bearing, side * 60);
             bool rushing = closing > 2 && distance < Arm + 6, there = There || rushing || distance < Arm - 0.7f || (distance < Arm - 0.3f && Mathf.Abs(turn) < 25);
-            striking = distance < (striking ? Arm + 0.4f : Arm) && (striking || there);
+            striking = distance < (striking ? Arm + 0.95f : Arm + 0.1f) && (striking || there);
             if (striking && now >= shiftAt && landsAt <= 0) // does not stand rooted to the spot
             {
                 shiftAt = now + Random.Range(5f, 11);
@@ -652,8 +652,7 @@ namespace ProtectTheKing
             }
             if (striking || (rushing && now >= winceAt)) // it comes by itself: awaits it
             {
-                walker.Stop();
-                walker.Face(-from);
+                if (striking) Spar(from, distance, bearing, now); else { walker.Stop(); walker.Face(-from); }
                 chasing = false;
                 misses = 0;
                 return true;
@@ -720,13 +719,13 @@ namespace ProtectTheKing
         {
             landsAt = 0;
             bool dart = darts;
-            if (!Standing(opponent) || Walker.Flat(opponent.Position - Position).magnitude > Arm + 0.8f) { if (dart) EndDart(); return; }
-            if (swift && duty != Duty.Halberd && Random.value < 0.4f) { if (dart) EndDart(); return; } // slips away under his blade
+            if (!Standing(opponent) || Walker.Flat(opponent.Position - Position).magnitude > Arm + 0.8f) { if (figure != null) figure.Miss(); if (dart) EndDart(); return; }
+            if (swift && duty != Duty.Halberd && Random.value < 0.4f) { if (figure != null) figure.Miss(); if (dart) EndDart(); return; } // slips away under his blade
             if (figure != null) figure.Bite();
             if (!dart && duty != Duty.Axeman && Random.value < 0.34f) nextBlow = Time.time + Random.Range(0.32f, 0.5f); // and at once the next one
             Sounds.Play(Noise.FleshHit, opponent.Position + Vector3.up, 0.6f);
             if (duty == Duty.Halberd) Thrust(swift);
-            opponent.TakeHit(damage * Skill * Shared(opponent) * Edge(opponent) * (swift && duty == Duty.Halberd ? 1.5f : 1), Position);
+            Strikes(damage * Skill * Shared(opponent) * Edge(opponent) * (swift && duty == Duty.Halberd ? 1.5f : 1));
             if (dart) { EndDart(); return; }
             if (duty != Duty.Axeman) return;
             // The long axe also catches those beside him.
@@ -755,16 +754,16 @@ namespace ProtectTheKing
                 return;
             }
             blocks = threat;
-            blockAt = Time.time + Mathf.Max(0.01f, landsIn - 0.2f);
+            blockAt = Time.time + Mathf.Max(0.01f, landsIn - 0.28f);
         }
 
         void Block(float now)
         {
             blockAt = landsAt = 0;
-            blockUntil = now + 0.6f;
+            blockUntil = now + 0.7f;
             nextBlow = Mathf.Max(nextBlow, now + 0.5f);
             if (Standing(blocks)) walker.Face(blocks.Position - Position);
-            if (figure != null) figure.Play(Gesture.Block);
+            if (figure != null) { if (rides || !Standing(blocks)) figure.Play(Gesture.Block); else { wards = true; figure.Ward(Claw(blocks), true, Random.Range(0.72f, 0.95f)); } }
             if (opponent == blocks && Random.value < 0.5f) { nextBlow = now + 0.42f; if (Random.value < 0.4f) Reels(blocks, Position, 0.6f); } // and strikes back before it has its balance again
         }
         float evadeAt;
@@ -776,6 +775,7 @@ namespace ProtectTheKing
         {
             if (Time.time > blockUntil || !Fronts(from, 0.2f)) return duty == Duty.Shield && landsAt <= 0 && Fronts(from, 0.5f) ? hurt * 0.7f : hurt;
             Sounds.Play(Noise.ShieldBlock, Position + Vector3.up);
+            Holds(hurt, from);
             return hurt * (duty == Duty.Shield ? 0.15f : 0.4f);
         }
 
@@ -821,7 +821,7 @@ namespace ProtectTheKing
             if (now < winceAt || now < blockUntil) return;
             winceAt = now + 0.9f;
             nextBlow = Mathf.Max(nextBlow, now + 0.3f);
-            if (figure != null && landsAt <= 0) figure.Play(Gesture.Hit);
+            if (figure != null && landsAt <= 0) figure.Flinch();
             if (opponent == null) walker.Face(-away);
             Sounds.Play(Noise.ManHurt, Position + Vector3.up * 1.5f, 0.8f);
         }

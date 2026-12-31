@@ -103,6 +103,7 @@ namespace ProtectTheKing
         /// What a blow does to it, besides the wound.
         void Suffer(Vector3 from)
         {
+            if (Shrugs()) return;
             switch (Kind)
             {
                 case var _ when IsChampion:

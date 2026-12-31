@@ -204,7 +204,7 @@ namespace ProtectTheKing
                 return;
             }
             if (figure == null) return;
-            if (dice < 0.75f) { figure.Play(Gesture.Feint); Sounds.Play(Noise.Swing, Position + Vector3.up, 0.35f); if (walker.Velocity.sqrMagnitude < 1) walker.Shove(-from.normalized * 1.6f); }
+            if (dice < 0.75f) { var was = opponent; opponent = foe; PickBlow(now); opponent = was; figure.Strike(mark3, plane, stabs, Random.Range(0.3f, 0.42f), 1, true); Sounds.Play(Noise.Swing, Position + Vector3.up, 0.35f); if (walker.Velocity.sqrMagnitude < 1) walker.Shove(-from.normalized * 1.6f); }
             else { figure.Play(Gesture.Taunt); FightCry(ringCries, 0.7f); }
         }
 
@@ -251,8 +251,8 @@ namespace ProtectTheKing
             if (fought) minds = foe;
             walker.Stop();
             walker.Drift(Vector3.zero);
-            figure.Play(Gesture.Die);
-            getUpAt = now + Figure.Length(Gesture.Die) + Random.Range(0.25f, 0.8f);
+            Topples(true);
+            getUpAt = now + Random.Range(1.5f, 2.3f);
             upAt = getUpAt + 1.35f;
             Sounds.Play(Noise.ManFalls, Position, 0.8f);
             Say("Thrown down");
@@ -269,7 +269,8 @@ namespace ProtectTheKing
         bool Floored(float now)
         {
             if (getUpAt <= 0) return false;
-            if (now >= getUpAt && getUpAt > 0) { getUpAt = 0; figure.Rise(1.3f); nextThink = upAt; winceAt = upAt; return true; }
+            ComeToRest();
+            if (now >= getUpAt && getUpAt > 0) { upAt = now + 1.35f; getUpAt = 0; figure.Rise(1.3f); nextThink = upAt; winceAt = upAt; return true; }
             return true;
         }
     }

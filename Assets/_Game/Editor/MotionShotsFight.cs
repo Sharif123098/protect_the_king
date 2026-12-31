@@ -16,6 +16,22 @@ namespace ProtectTheKing.EditorTools
             return Film("Temp/ptk_blowfilm.png", men.Select((m, i) => Still("blow " + m, 0.11f, i % 2 == 0 ? 60 : 115)).ToArray(), (put, palette, i) => Acting(put, palette, men[i], i, (f, n) => f.Play(Gesture.Attack), i % 4 + 1));
         }
 
+        /// Blows made for a mark: high and low, near and far, from all sides; and shields and blades against blows from all sides.
+        [BridgeCommand("aimfilm")]
+        public static string Aimed()
+        {
+            Vector3 At(Figure f, float x, float y, float z) => f.transform.TransformPoint(x, y, z);
+            var what = new (Duty man, string name, float every, Action<Figure> does)[]
+            {
+                (Duty.Shield, "from the right at the head", 0.09f, f => f.Strike(At(f, 0, 1.65f, 1.15f), 80, false, 0.42f, 1)), (Duty.Shield, "down at one that creeps", 0.09f, f => f.Strike(At(f, 0.1f, 0.4f, 1.1f), 20, false, 0.42f, 1)),
+                (Duty.Banner, "from the left at the belly", 0.09f, f => f.Strike(At(f, -0.1f, 1.05f, 1.1f), -80, false, 0.42f, 1)), (Duty.Axeman, "axe, over the shoulder", 0.11f, f => f.Strike(At(f, 0, 1.3f, 1.1f), 45, false, 0.6f, 1.8f)),
+                (Duty.Outer, "stab from above", 0.09f, f => f.Strike(At(f, 0, 0.5f, 1.9f), 1, true, 0.4f, 1)), (Duty.Outer, "stab at the chest", 0.09f, f => f.Strike(At(f, 0.1f, 1.3f, 1.9f), 0.4f, true, 0.4f, 1)),
+                (Duty.Shield, "wards a claw from above", 0.09f, f => { f.Ward(At(f, 0.2f, 2.2f, 1), true, 0.9f); f.Meet(1.6f); }), (Duty.Banner, "wards one from the left", 0.09f, f => { f.Ward(At(f, -0.9f, 1.4f, 0.7f), true, 0.9f); f.Meet(1.2f); }),
+                (Duty.Outer, "tired and hurt", 0.2f, f => { f.Tired = 1; f.Sinks = true; })
+            };
+            return Film("Temp/ptk_aimfilm.png", what.Select((w, i) => Still(w.name, w.every, i % 2 == 0 ? 60 : 110)).ToArray(), (put, palette, i) => Acting(put, palette, what[i].man, i, (f, n) => what[i].does(f), 1));
+        }
+
         [BridgeCommand("hurtfilm")]
         public static string Hurts()
         {

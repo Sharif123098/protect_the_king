@@ -21,8 +21,8 @@ namespace ProtectTheKing
         static readonly Strong[] strengths =
         {
             new Strong(0.8f, 1.2f, 0.72f, Dead, 1.25f), // Shield: bears much, strikes seldom
-            new Strong(1.05f, 0.95f, 0.95f, Crawlers, 1.35f), // Outer
-            new Strong(0.7f, 1.05f, 1, Wraiths, 2.2f), // Torch: what is not of this world fears his fire
+            new Strong(0.85f, 1.05f, 1.2f, Crawlers, 1.25f), // Outer: brave, but one alone is not enough
+            new Strong(0.6f, 1.15f, 1.2f, Wraiths, 2.2f), // Torch: what is not of this world fears his fire
             new Strong(0.8f, 0.62f, 1.15f, Crawlers, 1.3f, Fiends), // Scout: two quick knives
             new Strong(0.7f, 1.1f, 0.9f), // Banner
             new Strong(0.7f, 1, 1.15f, Crawlers, 1.3f, Fiends), // Archer
@@ -47,12 +47,20 @@ namespace ProtectTheKing
         float Edge(Threat t)
         {
             ref readonly var m = ref Might;
-            if (t == null || m.For < 0 || !t.TryGetComponent<CreatureBody>(out var body)) return 1;
-            int kind = (int)body.Kind;
+            if (t == null || m.For < 0 || t.Body == null) return 1;
+            int kind = (int)t.Body.Kind;
             return kind == m.For ? m.Edge : kind == m.Against ? 1 / (1 + (m.Edge - 1) * 0.6f) : 1;
         }
 
-        float Bears(float hurt, Vector3 from) => Soften(hurt, from) * Might.Takes;
+        /// What a creature's blow takes from a man on foot in the dark: more than its nature says, so that nobody shrugs it off.
+        const float Toll = 1.25f;
+
+        float Bears(float hurt, Vector3 from)
+        {
+            struckFrom = from;
+            struckBy = hurt = Soften(hurt, from) * Might.Takes * Toll;
+            return hurt;
+        }
 
         /// For tests and pictures.
         internal static string TellStrengths()

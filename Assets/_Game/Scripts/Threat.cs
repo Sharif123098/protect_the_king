@@ -51,6 +51,9 @@ namespace ProtectTheKing
         /// How far its body reaches from its middle, in metres. Who fights it keeps that much more distance.
         public float Girth => girth;
 
+        /// The blow that lands right now goes exactly where it was aimed.
+        public static bool Aimed;
+
         public event Action<Vector3> Struck; // from where
         public event Action Fell;
         /// Its blow was parried so well that it reels. From where.

@@ -19,6 +19,7 @@ namespace ProtectTheKing
             b = b.sqrMagnitude > 0.01f ? b.normalized : new Vector3(0, 0, -1);
             joltWay = b;
             jolted = 1.6f;
+            joltHard = hard;
             float twist = Mathf.Abs(b.x) > 0.25f ? Mathf.Sign(b.x) : Next() < 0.5f ? -1 : 1;
             joltPitch.speed += b.z * 190 * hard;
             joltRoll.speed -= b.x * 170 * hard;
@@ -29,7 +30,7 @@ namespace ProtectTheKing
         }
 
         /// His blade has met something: it stops for a moment before it goes on.
-        public void Bite() { if (act == (int)Gesture.Attack) { bite = 0.075f; biteAt = clock; } }
+        public void Bite() { if (act == (int)Gesture.Attack) { bite = 0.05f + 0.03f * force; biteAt = clock; met = 1; } }
 
         void Reeling(ref Pose p, float dt)
         {
@@ -51,11 +52,11 @@ namespace ProtectTheKing
         /// Struck so hard that he forgets everything else for half a second.
         void Struck(ref Pose p, float t, float l)
         {
-            float k = Ease(0, 0.06f, t) * (1 - Ease(0.2f, l, t)), side = joltWay.x;
+            float amp = Mathf.Clamp(joltHard, 0.45f, 1.5f), k = Ease(0, 0.06f, t) * (1 - Ease(0.14f + 0.08f * amp, l, t)) * amp, side = joltWay.x;
             p.spine += new Vector3(15 * joltWay.z, 9 * flip, -15 * side) * k;
             p.neck += new Vector3(9 * joltWay.z, 0, -9 * side) * k;
             p.shift += new Vector3(0.07f * side, 0, 0.08f * joltWay.z) * k;
-            p.drop += 0.08f * k;
+            p.drop += (0.06f + 0.14f * Mathf.Max(0, amp - 0.8f)) * k; // a hard one bends his knees
             p.split += 0.12f * k;
             p.shrug += 0.035f * k;
             // One hand goes to where it hurts, if it is free.

@@ -23,7 +23,7 @@ namespace ProtectTheKing
         /// How far he has been helped up, 0 to 1.
         public float Helped { get; private set; }
         /// The middle of his body, also when he lies on his back.
-        public Vector3 Middle => down ? Position - transform.forward * 0.8f : Position;
+        public Vector3 Middle => down ? figure != null && figure.Loose ? Walker.Flat(figure.Middle) + Vector3.up * Position.y : Position - transform.forward * 0.8f : Position;
 
         void OnFell(Life who)
         {
@@ -51,8 +51,8 @@ namespace ProtectTheKing
             All.Remove(this);
             Fallen.Add(this);
             placesChanged = true;
+            if (figure != null) { figure.SetChosen(false); Topples(UnityEngine.Random.value < 0.5f); }
             walker.Lie(true);
-            if (figure != null) { figure.SetChosen(false); figure.Play(Gesture.Die); }
             if (carried != null) carried.Burn = 0.25f;
             Sounds.Play(Noise.ManFalls, Position);
             Say("Fallen");
@@ -87,7 +87,7 @@ namespace ProtectTheKing
         }
 
         /// Where the potion goes.
-        internal Vector3 Mouth => Position - transform.forward * 1.5f + Vector3.up * 0.3f;
+        internal Vector3 Mouth => figure != null && figure.Loose ? figure.Eyes : Position - transform.forward * 1.5f + Vector3.up * 0.3f;
 
         /// The commander's healing potion: he is as good as new.
         internal void Cure()
@@ -111,6 +111,7 @@ namespace ProtectTheKing
 
         void Lie()
         {
+            ComeToRest();
             float now = Time.time;
             if (Helped > 0 && now > helpedAt + 0.7f) Helped = Mathf.Max(0, Helped - Time.deltaTime * 0.25f);
             if (now < nextThink) return;

@@ -24,7 +24,7 @@ namespace ProtectTheKing
             hit = blow;
             hitPlace = blow.place;
             bool blunt = !blow.mine && blow.weapon == Weapon.Sword;
-            if (blunt) hitPlace += Vector3.up * Random.Range(-0.8f, 0.55f); // the guards strike where they can
+            if (blunt && !Threat.Aimed) hitPlace += Vector3.up * Random.Range(-0.8f, 0.55f); // the guards strike where they can
             part = body.PartAt(ref hitPlace, blow.way, blow.weapon != Weapon.Sword, out _);
             caught = Threat.Hidden && State == CreatureState.Hidden && wary < 1;
             if (!blow.mine) return caught ? 1.6f : 1;

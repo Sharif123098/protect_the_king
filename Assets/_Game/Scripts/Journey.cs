@@ -224,7 +224,7 @@ namespace ProtectTheKing
         {
             foreach (var life in Life.All)
                 if (life.Standing && life.Share < 1 && Time.time > life.HurtAt + Quiet)
-                    life.Heal(life.Full * Beat * (life.Who == Who.Commander ? 0.025f : 0.012f));
+                    life.Heal(life.Full * Beat * (life.Who == Who.Commander ? 0.025f : life.Who == Who.Guard && life.Share < 0.35f ? 0.002f : 0.012f)); // a grave wound does not close by itself: that takes a potion
         }
 
         static void Rest(King king)
