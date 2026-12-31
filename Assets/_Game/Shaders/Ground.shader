@@ -172,6 +172,10 @@ Shader "ProtectTheKing/Ground"
                 albedo = lerp(albedo, lying.rgb / max(lying.a, 0.004) * (0.62 + 1.6 * saturate(dot(albedo, half3(0.3, 0.5, 0.2)))), saturate(strewn));
                 smoothness = lerp(smoothness, 0.72, wet * saturate(normal.y * 6.0 - 5.0));
                 smoothness = lerp(smoothness, 0.93, puddle);
+                // Where the unevenness is finer than the dots of the screen the shine is spread out: it would else glitter like foil, on phones above all.
+                float3 turnX = ddx(normal), turnY = ddy(normal);
+                float rough = (1.0 - smoothness) * (1.0 - smoothness);
+                smoothness = 1.0 - sqrt(sqrt(saturate(rough * rough + min(0.5 * (dot(turnX, turnX) + dot(turnY, turnY)), 0.35))));
                 occlusion *= 1 - 0.35 * saturate(deep) * (1 - puddle);
                 half4 lit = UniversalFragmentPBR(inputData, albedo, metallic, specular, smoothness, occlusion, emission, alpha);
                 return half4(min(lit.rgb, 12), lit.a); // the mirror of a lamp in a puddle would else be hundreds of times white

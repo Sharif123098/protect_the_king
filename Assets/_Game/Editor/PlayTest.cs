@@ -224,6 +224,12 @@ namespace ProtectTheKing.EditorTools
                     typeof(Journey).GetProperty("Began").SetValue(null, int.Parse(with));
                     typeof(Journey).GetMethod("Reload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
                     break;
+                case "lit": // lit 8: what shines within so many metres of the eye, and what stands right before it
+                    var sees = Camera.main.transform;
+                    foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Where(l => l.enabled && l.type != LightType.Directional && (l.transform.position - sees.position).magnitude < float.Parse(with, CultureInfo.InvariantCulture)))
+                        Note("light " + l.name + " in " + l.transform.root.name + "/" + l.transform.parent?.name + ", at " + sees.InverseTransformPoint(l.transform.position).ToString("0.0") + ", " + l.color + " x" + l.intensity.ToString("0.0") + " over " + l.range.ToString("0"));
+                    foreach (var h in Physics.SphereCastAll(sees.position - sees.forward, 0.6f, sees.forward, 5)) Note("before him " + h.collider.name + " in " + h.collider.transform.parent?.name + ", " + h.distance.ToString("0.0"));
+                    break;
                 case "begin": Game.Begin(); break; // as the button "New journey"
                 case "now": var runner = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>(); // what is going on at this moment
                     Note("now: " + Campaign.Phase + ", scene " + Story.Plays + ", curtain " + Curtain.Covers + ", runs " + runner.Running + ", steps " + runner.Steps.ToString("0") + ", king " + King.Instance.PathIndex + ", " + (Realms.At(runner.transform.position, out float off)?.Kind.ToString() ?? "jungle") + " " + off.ToString("0") + " m, " + Time.timeSinceLevelLoad.ToString("0.0") + " s after loading"); break;

@@ -174,7 +174,8 @@ public class NightLights : MonoBehaviour
             if (lights[i] == null) continue;
             shine[i] = Burn(i) * Left(places[i]) * Mood;
             if (!lights[i].enabled) continue;
-            float edge = Mathf.Clamp01((far + 2 - Vector3.Distance(places[i], eye)) / FadeIn); // comes on softly, far away in the fog
+            float away = Vector3.Distance(places[i], eye), edge = Mathf.Clamp01((far + 2 - away) / FadeIn); // comes on softly, far away in the fog
+            edge *= Mathf.Lerp(0.12f, 1, Mathf.InverseLerp(0.4f, 2.2f, away)); // whoever stands with his nose at a lamp post is not blinded by it
             lights[i].intensity = strength[i] * shine[i] * edge;
         }
     }

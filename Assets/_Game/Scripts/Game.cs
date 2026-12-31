@@ -68,7 +68,7 @@ namespace ProtectTheKing
         /// For the test version: straight to a place on the forest road. The saved journey stays as it is, nothing of the visit is saved.
         public static readonly (string name, int at)[] Places =
         {
-            ("Castle Blossoms", 85), ("Valley of Fire", 215), ("Mushroom Wood", 350), ("Crystal Cave", 490), ("Blind Fog", 650), ("Black Wood", 793), ("Graveyard", 1048), ("Swamp", 1240),
+            ("Castle Blossoms", 85), ("Valley of Fire", 215), ("Mushroom Wood", 350), ("Crystal Cave", 490), ("Blind Fog", 650), ("Black Wood", 793), ("Graveyard", 1034), ("Swamp", 1240),
             ("Valley of Giants", 1592), ("Blossom Valley", 1915), ("Dragons", 2264), ("World's Edge", 2680), ("Frozen Pass", 3288), ("Sunken Kingdom", 3800), ("Cathedral", 5272)
         };
         static bool visiting;
