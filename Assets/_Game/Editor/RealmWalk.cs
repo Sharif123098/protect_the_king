@@ -16,6 +16,31 @@ namespace ProtectTheKing.EditorTools
             return "walks " + (end - at) + " m";
         }
 
+        /// Puts a place where it is at home on the forest road, or takes the journey with a number. The next "leg" shows it.
+        public static string Visit(string with)
+        {
+            if (with == "menu") { Game.ToMenu(); return "to the menu"; }
+            if (with == "back") { Game.Save(King.Instance.PathIndex, 0); int was = Realms.Seed; Realms.Seed = -1; Game.Continue(); return "goes on, journey " + was + " and then " + Realms.Seed; }
+            if (int.TryParse(with, out int number)) { Realms.Wish = null; Realms.Seed = number; return "journey " + number; }
+            var kind = (RealmKind)System.Enum.Parse(typeof(RealmKind), with);
+            Realms.Wish = kind;
+            foreach (var place in Game.Places) if (place.kind == kind) return with + ", see leg Out," + place.at;
+            return with + " has no home";
+        }
+
+        public static string Find(string with)
+        {
+            var wood = (Wood)System.Enum.Parse(typeof(Wood), with); var path = RoyalPath.Instance; var words = "";
+            for (int i = 170; i < path.Count - 200; i++)
+            {
+                float share = Woods.ShareOf(wood, path[i]);
+                if (share < 0.8f || share < Woods.ShareOf(wood, path[i - 2]) || share < Woods.ShareOf(wood, path[i + 2])) continue;
+                Realms.At(path[i], out float away);
+                words += " " + i + " (" + share.ToString("0.00") + (away < 200 ? ", realm in " + away.ToString("0") + " m" : "") + ")"; i += 40;
+            }
+            return with + ":" + words;
+        }
+
         /// Words for the log; "picture" asks for one.
         public static string Frame()
         {
@@ -45,7 +70,7 @@ namespace ProtectTheKing.EditorTools
                 nextLine += 8;
                 string near = Realms.At(man.position, out float off)?.Kind + " " + (off < 999 ? off.ToString("0") : "far");
                 words = "  " + (at / 2).ToString("0") + ": " + near + " m, share " + Realms.Share.ToString("0.00") + ", sees " + FogWeather.VisibleDistance.ToString("0") + " m, fog " + (now * 100).ToString("0") + ", roof " + Shader.GetGlobalFloat("_PtkRoof").ToString("0.00") + ", grass " + Terrain.activeTerrain.detailObjectDistance.ToString("0")
-                    + ", quickest " + (worst * 100).ToString("0.0") + " | " + RealmPainter.Drawn;
+                    + ", quickest " + (worst * 100).ToString("0.0") + " | " + Woods.Tell() + " | " + RealmPainter.Drawn;
                 worst = 0;
             }
             if (at >= end) { pace = 0; return words + "\n  the walk is over"; }

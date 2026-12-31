@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ProtectTheKing
 {
-    public enum RealmKind { Fire, Mushrooms, Crystal, BlindFog, Blackwood, Graveyard, Swamp, Giants, Blossom, Dragons, Edge, Frozen, Sunken, Cathedral }
+    public enum RealmKind { Fire, Mushrooms, Crystal, BlindFog, Blackwood, Graveyard, Swamp, Giants, Blossom, Dragons, Edge, Frozen, Sunken, Cathedral, Webs, War, Lanterns }
 
     /// A stretch of road that is another world: its own light, fog, trees and air.
     public sealed class Realm
@@ -11,7 +11,9 @@ namespace ProtectTheKing
         public RealmKind Kind;
         /// What the commander thinks when he comes in.
         public string Greeting;
-        /// Where on the map it begins and ends, both beside the same road.
+        /// What he thinks when it is the second one of its kind.
+        internal string Again;
+        /// Where on the map it is at home, both ends beside the same road. Only a visit goes there: on a journey each place lies elsewhere, see RealmPlaces.cs.
         public Vector2 From, Until;
 
         /// The colours of the air and of the light from above, from the side and from below, as they are painted.
@@ -61,13 +63,13 @@ namespace ProtectTheKing
         internal Vector3[] Line;
         internal Bounds Around;
 
-        /// The same kind of place somewhere else.
-        internal Realm Like(string greeting, Vector2 from, Vector2 to, bool atGate) { var twin = (Realm)MemberwiseClone(); twin.Greeting = greeting; twin.From = from; twin.Until = to; twin.AtGate = atGate; return twin; }
+        /// The same kind of place, to be laid somewhere on tonight's roads.
+        internal Realm Twin() => (Realm)MemberwiseClone();
 
         /// Each thing begins at its own distance, so that one is told of a realm long before one is in it: first what drifts in the air, then the ground and what grows, last light and fog.
         static float Ease(float near, float far, float away) => 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(near, far, away));
-        internal float Grip(float away) => Ease(5, 92 * Reach, away);
-        internal float Seeps(float away) => Ease(10, 104 * Reach, away);
+        internal float Grip(float away) => Ease(5, 122 * Reach, away);
+        internal float Seeps(float away) => Ease(8, 142 * Reach, away);
         internal float Drifts(float away) => Ease(15, Realms.Farthest, away);
 
         /// Metres to its stretch of road, seen from above.
@@ -88,17 +90,21 @@ namespace ProtectTheKing
     /// Knows which realm the eye is in. NightMoods, FogWeather and NightLights ask here, ForestRenderer hands over the trees that turn into something else, RealmPainter draws them.
     /// Nothing is stored in the scene: the trunks, the ground and the walkable ground stay as they were built, so a realm can be moved or changed here alone.
     [DefaultExecutionOrder(-60)]
-    public sealed class Realms : MonoBehaviour
+    public sealed partial class Realms : MonoBehaviour
     {
         /// Metres from its road where the first sign of a realm is met.
-        internal const float Farthest = 130;
+        internal const float Farthest = 170;
         /// Its trees: up to the first all of them, up to the second fewer and fewer.
-        internal const float AllTrees = 22, SomeTrees = 124;
+        internal const float AllTrees = 22, SomeTrees = 158;
 
         static Color C(float r, float g, float b, float a = 1) => new Color(r, g, b, a);
 
-        // On the way out of the castle they come in this order; between them lies the old jungle.
-        static readonly Realm[] book = Fill(
+        /// The places of this journey, see RealmPlaces.cs. Between them lies the jungle, see Woods.
+        static Realm[] book = new Realm[0];
+
+        /// All kinds there are.
+        static readonly Realm[] kinds =
+        {
             new Realm
             {
                 Kind = RealmKind.Fire, Greeting = "The ground is warm. It breathes.", From = new Vector2(1445, 1428), Until = new Vector2(1585, 1412),
@@ -203,21 +209,39 @@ namespace ProtectTheKing
                 Thick = 1, Lamps = 1, LampColour = C(1, 0.62f, 0.25f), LampShare = 0.5f, Torches = 1, Soil = C(0.8f, 0.8f, 0.85f, 1), Cover = C(0.13f, 0.12f, 0.13f, 0.6f), Changes = true, Barren = true,
                 Wide = Growth.GlassWindow, Slim = Growth.Pier, Low = new[] { Growth.Candles, Growth.Pew }, Gleam = C(1, 0.45f, 0.12f), Shines = Growth.Candles, GleamHigh = 0.5f,
                 Motes = C(1.4f, 0.8f, 0.3f), MoteSize = 0.014f, MoteRise = 0.03f, MoteShare = 0.5f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Webs, Greeting = "Silk. Whatever spun this was patient.", From = new Vector2(892, 278), Until = new Vector2(903, 403),
+                Fog = C(0.080f, 0.084f, 0.094f), Sky = C(0.060f, 0.066f, 0.082f), Side = C(0.090f, 0.095f, 0.108f), Ground = C(0.040f, 0.042f, 0.050f), Moon = C(0.86f, 0.9f, 1), Light = 0.42f, Stars = 0.2f, Disc = 1.2f,
+                Thick = 1.4f, Closed = 0.3f, Lamps = 0.5f, LampColour = C(0.86f, 0.88f, 1), LampShare = 0.6f, Soil = C(0.72f, 0.72f, 0.76f, 1), Cover = C(0.27f, 0.28f, 0.31f, 0.55f), Changes = true, Barren = true,
+                Wide = Growth.SilkTree, Slim = Growth.WebPole, Low = new[] { Growth.Cocoons, Growth.SilkMound }, Gleam = C(0.55f, 0.7f, 1), Shines = Growth.Cocoons, GleamHigh = 0.5f,
+                Motes = C(0.62f, 0.66f, 0.74f), MoteSize = 0.011f, MoteRise = -0.06f, MoteShare = 0.45f
+            },
+            new Realm
+            {
+                Kind = RealmKind.War, Greeting = "Two armies lie here. Nobody has buried them.", From = new Vector2(788, 947), Until = new Vector2(658, 998),
+                Fog = C(0.092f, 0.056f, 0.046f), Sky = C(0.075f, 0.046f, 0.048f), Side = C(0.110f, 0.070f, 0.056f), Ground = C(0.045f, 0.032f, 0.026f), Moon = C(1, 0.62f, 0.45f), Light = 0.3f, Stars = 0.05f, Disc = 1.6f,
+                Thick = 1.15f, Lamps = 0.6f, LampColour = C(1, 0.52f, 0.25f), LampShare = 0.5f, Soil = C(0.60f, 0.48f, 0.42f, 1), Cover = C(0.075f, 0.058f, 0.050f, 0.35f), Changes = true, Barren = true,
+                Wide = Growth.WarEngine, Slim = Growth.BannerPole, Low = new[] { Growth.SpearField, Growth.FallenArms }, Gleam = C(1, 0.3f, 0.06f), Shines = Growth.WarEngine, GleamHigh = 0.6f,
+                Motes = C(0.62f, 0.30f, 0.13f), MoteSize = 0.015f, MoteRise = 0.28f, MoteShare = 0.4f
+            },
+            new Realm
+            {
+                Kind = RealmKind.Lanterns, Greeting = "A feast. The tables are laid, and nobody is here.", From = new Vector2(544, 1378), Until = new Vector2(558, 1491),
+                Fog = C(0.040f, 0.044f, 0.088f), Sky = C(0.050f, 0.046f, 0.115f), Side = C(0.105f, 0.068f, 0.050f), Ground = C(0.060f, 0.038f, 0.022f), Moon = C(0.78f, 0.8f, 1), Light = 0.3f, Stars = 1, Disc = 1,
+                Thick = 0.95f, Lamps = 1, LampColour = C(1, 0.58f, 0.24f), LampShare = 0.7f, Soil = C(0.82f, 0.74f, 0.78f, 0.7f), Cover = C(0, 0, 0, 0), Changes = true, Barren = false,
+                Wide = Growth.LanternTree, Slim = Growth.LanternPole, Low = new[] { Growth.FloatLantern, Growth.FeastTable }, Gleam = C(1, 0.45f, 0.13f), Shines = Growth.LanternTree, GleamHigh = 3.4f,
+                Motes = C(1.5f, 1.0f, 0.3f), MoteSize = 0.018f, MoteRise = 0.07f, MoteShare = 0.35f
             }
-        );
+        };
+        static Realm KindOf(RealmKind kind) => System.Array.Find(kinds, r => r.Kind == kind);
 
-        /// In the far west some of them come once more, elsewhere and with other surprises.
-        static Realm[] Fill(params Realm[] first)
-        {
-            var all = new List<Realm>(first);
-            void Again(RealmKind kind, string greeting, float x0, float z0, float x1, float z1, bool atGate = false) => all.Add(System.Array.Find(first, r => r.Kind == kind).Like(greeting, new Vector2(x0, z0), new Vector2(x1, z1), atGate));
-            Again(RealmKind.Blossom, "The queen's cherry trees. Beyond them the kingdom ends.", 1460, 1582, 1413, 1526, true);
-            Again(RealmKind.Mushrooms, "Here they grow again. They have followed you.", 800, 294, 796, 394);
-            Again(RealmKind.Blackwood, "The dark has found you again.", 711, 981, 596, 1031);
-            Again(RealmKind.Fire, "Smoke. The earth is open here too.", 295, 1008, 301, 919);
-            return all.ToArray();
-        }
+        /// The one right before the castle is always there.
+        static readonly Realm gate = Gate();
+        static Realm Gate() { var one = KindOf(RealmKind.Blossom).Twin(); one.Greeting = "The queen's cherry trees. Beyond them the kingdom ends."; one.From = new Vector2(1460, 1582); one.Until = new Vector2(1413, 1526); one.AtGate = true; return one; }
 
+        internal static IReadOnlyList<Realm> Kinds => kinds;
         public static IReadOnlyList<Realm> All { get { Ready(); return book; } }
         static RoyalPath readyFor;
 
@@ -249,7 +273,7 @@ namespace ProtectTheKing
         Vector3 lookedFrom = Vector3.one * 1e6f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void NewGame() { readyFor = null; RealmGround.Clear(); Quiet(); }
+        static void NewGame() { readyFor = null; Wish = null; RealmGround.Clear(); Quiet(); }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Watch() { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Loaded; UnityEngine.SceneManagement.SceneManager.sceneLoaded += Loaded; Loaded(default, default); }
@@ -263,11 +287,15 @@ namespace ProtectTheKing
         {
             foreach (var realm in book) realm.Now = realm.To = realm.Airs = realm.AirsTo = 0;
             Near.Clear();
+            Woods.Forget();
             Here = null; Share = Roof = 0; Evened = Torches = 1; Changed = Jumped = false; DarkReach = 0; Flare = 1; Squall = 1;
             Shader.SetGlobalVector(Dark, Vector4.zero); Shader.SetGlobalFloat(Glow, 1); Shader.SetGlobalFloat(RoofId, 0); Shader.SetGlobalFloat(Blind, 0); Shader.SetGlobalFloat(Beside, 0);
         }
 
-        void OnDestroy() => Quiet();
+        void OnDestroy() { Quiet(); foreach (var one in painted) Destroy(one); }
+
+        Object[] painted = new Object[0];
+        void Awake() => painted = Woods.Paint(Terrain.activeTerrain);
 
         /// Finds the stretches among the points of all roads. False: there is no such world, as in the menu.
         static bool Ready()
@@ -277,15 +305,14 @@ namespace ProtectTheKing
             if (path == readyFor) return true;
             var all = path.Everything;
             if (all.Length < 1500) return false; // a small test world
-            foreach (var realm in book)
+            Woods.Grow(Seed);
+            var spots = Choose(path);
+            book = new Realm[spots.Count];
+            for (int s = 0; s < book.Length; s++)
             {
-                int a = Closest(all, 0, all.Length, realm.From), begin = a, end = a + 1;
-                // Both ends lie on the same piece of road: between two pieces the points jump.
-                while (begin > 0 && Flat(all[begin] - all[begin - 1]) < 36) begin--;
-                while (end < all.Length && Flat(all[end] - all[end - 1]) < 36) end++;
-                int b = Closest(all, begin, end, realm.Until), low = Mathf.Min(a, b), many = Mathf.Abs(a - b) + 1;
-                realm.Line = new Vector3[many];
-                System.Array.Copy(all, low, realm.Line, 0, many);
+                var realm = book[s] = spots[s].realm;
+                realm.Line = new Vector3[spots[s].to - spots[s].from + 1];
+                System.Array.Copy(all, spots[s].from, realm.Line, 0, realm.Line.Length);
                 realm.Around = new Bounds(realm.Line[0], Vector3.zero);
                 foreach (var p in realm.Line) realm.Around.Encapsulate(p);
                 realm.Around.Expand(new Vector3(Farthest * 2, 1000, Farthest * 2));
@@ -301,12 +328,12 @@ namespace ProtectTheKing
                 Vector3 out3 = realm.GateFirst ? realm.Line[6] - realm.Line[0] : realm.Line[last - 6] - realm.Line[last]; out3.y = 0;
                 realm.Gate = out3.normalized;
             }
-            // Where two of them lie close together, both reach out less, so that some of the old jungle is left between them.
+            // Where two of them lie close together beside different roads, both reach out less, so that some of the jungle is left between them.
             foreach (var realm in book)
             {
                 float gap = float.MaxValue;
                 foreach (var other in book) if (other != realm) for (int i = 0; i < other.Line.Length; i += 3) gap = Mathf.Min(gap, realm.Away(other.Line[i]));
-                realm.Reach = Mathf.Clamp(gap * 0.0085f, 0.55f, 1);
+                realm.Reach = Mathf.Clamp(gap * 0.0042f, 0.55f, 1);
             }
             RealmGround.Paint(book, all);
             readyFor = path;
@@ -345,6 +372,7 @@ namespace ProtectTheKing
             Changed = Jumped = false;
             if (eye == null) return;
             if (Time.time >= looksAt) { looksAt = Time.time + 0.12f; Look(eye.transform.position); }
+            Woods.Look(eye.transform.position, Jumped);
             if (Near.Count == 0) return;
             float step = Jumped ? 2 : Time.deltaTime / Slowest, sum = 0;
             for (int i = Near.Count - 1; i >= 0; i--)
@@ -410,7 +438,7 @@ namespace ProtectTheKing
         public static string Tell()
         {
             if (!Ready()) return "no realms";
-            var words = new System.Text.StringBuilder("in " + (Here == null ? "the jungle" : Here.Kind + " " + Share.ToString("0.00")) + "; on this road of " + RoyalPath.Instance.Count + ":");
+            var words = new System.Text.StringBuilder("journey " + Seed + ", in " + (Here == null ? "the jungle" : Here.Kind + " " + Share.ToString("0.00")) + ", wood " + Woods.Tell() + "; on this road of " + RoyalPath.Instance.Count + ":");
             foreach (var realm in book)
             {
                 int first = RoyalPath.Instance.Nearest(realm.Line[0]), last = RoyalPath.Instance.Nearest(realm.Line[realm.Line.Length - 1]);

@@ -113,7 +113,7 @@ namespace ProtectTheKing
 
         /// Which of them stand on the trunks of trees, see Realms.
         static readonly bool[] tall = Heights();
-        static bool[] Heights() { var some = new bool[RealmShape.Count]; foreach (var realm in Realms.All) if (realm.Changes) some[(int)realm.Wide] = some[(int)realm.Slim] = true; return some; }
+        static bool[] Heights() { var some = new bool[RealmShape.Count]; foreach (var realm in Realms.Kinds) if (realm.Changes) some[(int)realm.Wide] = some[(int)realm.Slim] = true; return some; }
         static bool Tall(Growth kind) => tall[(int)kind];
 
         void Start()

@@ -69,6 +69,20 @@ namespace ProtectTheKing
         /// The points of all roads together, the Forest road first.
         internal Vector3[] Everything => all;
 
+        /// For each road the number of each of all points on it, counted from the castle, or -1 where it does not lead.
+        internal int[][] Numbers()
+        {
+            var numbers = new int[Mathf.Max(1, lines.Length)][];
+            for (int r = 0; r < numbers.Length; r++)
+            {
+                numbers[r] = new int[all.Length];
+                int[] along = r < lines.Length ? lines[r].along : null;
+                for (int i = 0; i < all.Length; i++) numbers[r][i] = along == null ? all.Length - 1 - i : -1;
+                if (along != null) for (int i = 0; i < along.Length; i++) numbers[r][along[i]] = along.Length - 1 - i;
+            }
+            return numbers;
+        }
+
         /// The number on the road of tonight of one of the points of all roads, or -1 if it does not lead there. For what the builders have baked beside the roads.
         public int NumberOf(int point) => Count > 0 && point >= 0 && point < places.Length ? places[point] : -1;
 

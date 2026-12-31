@@ -63,6 +63,9 @@ namespace ProtectTheKing
                 case RealmKind.Frozen: one = Random.value < 0.5f ? Noise.Glass : Random.value < 0.6f ? Noise.FarCall : Noise.Crunch; loud = 0.45f; break;
                 case RealmKind.Sunken: one = Random.value < 0.4f ? Noise.Drink : Random.value < 0.5f ? Noise.Bell : Noise.Choir; loud = 0.4f; break;
                 case RealmKind.Cathedral: one = Random.value < 0.5f ? Noise.Choir : Random.value < 0.5f ? Noise.Bell : Noise.Whisper; loud = 0.6f; break;
+                case RealmKind.Webs: one = Random.value < 0.5f ? Noise.Rustle : Random.value < 0.6f ? Noise.Whisper : Noise.Breath; loud = 0.5f; break;
+                case RealmKind.War: one = Random.value < 0.35f ? Noise.Crunch : Random.value < 0.5f ? Noise.FarCall : Noise.Sob; loud = 0.5f; break;
+                case RealmKind.Lanterns: one = Random.value < 0.5f ? Noise.Chime : Random.value < 0.5f ? Noise.Song : Noise.Laugh; loud = 0.35f; break;
                 default: one = Random.value < 0.4f ? Noise.TwigSnap : Random.value < 0.5f ? Noise.Breath : Noise.Whisper; loud = 0.8f; break;
             }
             var from = Beside(7, 18);
@@ -287,6 +290,64 @@ namespace ProtectTheKing
                     for (float t = 0; t < 1; t += Time.deltaTime / 6) { Realms.DarkReach = Mathf.Lerp(had, 0, t); yield return null; }
                     Realms.DarkReach = 0;
                     Sounds.Play(Noise.Bell, king.Position + Vector3.up * 6, 1);
+                    break;
+                }
+                case RealmKind.Webs: // something runs along the threads round them, and one of the cocoons is not empty
+                {
+                    AdventureScreen.Tell("The threads tremble. Something has noticed you.", 3.5f);
+                    float angle = Random.Range(0f, 6.28f);
+                    for (int i = 0; i < 9; i++)
+                    {
+                        angle += 0.55f;
+                        var at = king.Position + new Vector3(Mathf.Sin(angle), 0.35f, Mathf.Cos(angle)) * Mathf.Lerp(15, 9, i / 8f);
+                        Sounds.Play(Noise.Rustle, at, 1.3f);
+                        if (i == 3) Say("Cut nothing. It feels every thread.", "That one moved. In there. It moved!", "Keep your hands off the silk!");
+                        if (i == 7) Startle(at);
+                        yield return new WaitForSeconds(Mathf.Lerp(1, 0.45f, i / 8f));
+                    }
+                    Sounds.Play(Noise.Sob, Beside(6, 9), 1.2f);
+                    yield return Swell(1, 1.5f, 1.5f);
+                    AdventureScreen.Tell("Somebody is breathing in the silk.", 3);
+                    if (Random.value < 0.75f) Attack(Ambushes.Sort.Hanged, Ambushes.Sort.Thief, Ambushes.Sort.Behind);
+                    yield return Swell(1.5f, 1, 4);
+                    break;
+                }
+                case RealmKind.War: // the old battle begins once more: horns from both sides, marching, and those who still obey
+                {
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), side = Vector3.Cross(Vector3.up, way);
+                    Sounds.Play(Noise.FarCall, king.Position + side * 26 + way * 8, 1.7f);
+                    AdventureScreen.Tell("A horn, on the left. The battle was lost a hundred years ago.", 4);
+                    yield return new WaitForSeconds(3.2f);
+                    Sounds.Play(Noise.FarCall, king.Position - side * 26 + way * 8, 1.7f);
+                    Say("Whose horn is that?", "They are forming up. Hear that? They are forming up!", "We are standing between two armies.");
+                    for (int i = 0; i < 12; i++) { float near = i / 11f; for (int k = -1; k <= 1; k += 2) Sounds.Play(Noise.Step, king.Position + side * (k * Mathf.Lerp(24, 9, near)) + way * Random.Range(-3f, 6f), 0.8f + near); if (i == 8) { Startle(king.Position + side * 9); if (Cart.Instance != null) Cart.Instance.Scare(); } yield return new WaitForSeconds(0.62f); }
+                    yield return Swell(1, 1.8f, 1);
+                    Attack(Ambushes.Sort.Stragglers, Ambushes.Sort.Horde, Ambushes.Sort.Shield);
+                    yield return Swell(1.8f, 1, 5);
+                    break;
+                }
+                case RealmKind.Lanterns: // music far away; then from ahead one lantern after the other goes out, and all of them burn again at once
+                {
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), from = king.Position + way * 38;
+                    Sounds.Play(Noise.Song, king.Position + way * 16, 1);
+                    AdventureScreen.Tell("Music. The bowls on the tables are still warm.", 4);
+                    yield return new WaitForSeconds(4);
+                    Say("Eight bowls. And how many are we?", "Do not sit down. Whatever they offer you.", "Who lit all of these?");
+                    for (float t = 0; t < 1; t += Time.deltaTime / 9)
+                    {
+                        Realms.DarkPlace = Vector3.Lerp(from, king.Position, t); Realms.DarkReach = Mathf.Lerp(5, 26, t);
+                        if (Random.value < Time.deltaTime * 0.8f) Sounds.Play(Noise.LightsDie, Realms.DarkPlace + Vector3.up * 2, 0.6f);
+                        yield return null;
+                    }
+                    Sounds.Play(Noise.Laugh, Beside(5, 8), 0.9f);
+                    yield return new WaitForSeconds(2.2f);
+                    Startle(Beside(7, 11));
+                    Attack(Ambushes.Sort.Falselight, Ambushes.Sort.Mourner, Ambushes.Sort.Thief);
+                    Realms.Flare = 0.3f;
+                    for (float t = 0; t < 1; t += Time.deltaTime / 3) { Realms.DarkReach = Mathf.Lerp(26, 0, t); yield return null; }
+                    Realms.DarkReach = 0;
+                    yield return Swell(0.3f, 1.3f, 2.5f);
+                    yield return Swell(1.3f, 1, 4);
                     break;
                 }
                 default: // the torches die, a heart beats, and something is very near

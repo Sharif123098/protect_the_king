@@ -260,6 +260,8 @@ namespace ProtectTheKing.EditorTools
                     else button.onClick.Invoke();
                     break;
                 case "realm": Note(Realms.Tell() + " | " + RealmPainter.Tell()); break; // where they lie on this road, and what is drawn
+                case "place": Note("place " + RealmWalk.Visit(with)); break; // before "leg": place Webs is there and where, place 7: the journey with this number; place back: saves and goes on, as after a pause; place menu
+                case "wood": Note("wood " + RealmWalk.Find(with)); break; // wood Birches: where on this road it is thickest
                 case "walk": Note(RealmWalk.Begin(with)); break; // walk 180,240,2,15: see RealmWalk
                 case "realmevent": Note("event: " + RealmEvents.Test()); break;
                 case "calm": Saga.Finale = true; break; // no last fight
