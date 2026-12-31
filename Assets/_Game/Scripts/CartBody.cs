@@ -255,28 +255,31 @@ namespace ProtectTheKing
             return Moved(s.Finish(name, null), V(0, -up, 0));
         }
 
-        /// Around its middle, turning about x.
-        public static Mesh Wheel(string name, float radius, bool fine)
+        /// Around its middle, turning about x. sort: 0 oak, 1 with broad iron tyres, 2 light, with many thin spokes (see Goods).
+        public static Mesh Wheel(string name, float radius, bool fine, int sort = 0)
         {
             var s = new Shape(fine) { Group = 1 };
-            int spokes = radius > 0.5f ? 10 : 8, parts = fine ? 20 : 12;
+            int spokes = (radius > 0.5f ? 10 : 8) + (sort == 2 ? 6 : 0), parts = fine ? 20 : 12;
+            float deep = sort == 1 ? 0.095f : sort == 2 ? 0.05f : 0.075f, half = sort == 1 ? 0.05f : sort == 2 ? 0.026f : 0.034f, side_ = half - 0.004f, thick = sort == 1 ? 0.032f : sort == 2 ? 0.014f : 0.026f;
+            Ink rim = sort == 1 ? Ink.Iron : Ink.Wood;
             var middle = V(0, 1, 0);
             Vector3 On(float a, float r, float x) => middle + V(x, Mathf.Cos(a) * r, Mathf.Sin(a) * r);
             for (int i = 0; i < parts; i++)
             {
-                float a = i * Mathf.PI * 2 / parts, b = (i + 1) * Mathf.PI * 2 / parts, inner = radius - 0.075f;
-                for (int side = -1; side <= 1; side += 2) s.Facet(V(side, 0, 0), Ink.Wood, i % 2 * 0.04f, On(a, inner, side * 0.03f), On(b, inner, side * 0.03f), On(b, radius, side * 0.034f), On(a, radius, side * 0.034f));
+                float a = i * Mathf.PI * 2 / parts, b = (i + 1) * Mathf.PI * 2 / parts, inner = radius - deep;
+                for (int side = -1; side <= 1; side += 2) s.Facet(V(side, 0, 0), rim, i % 2 * 0.04f, On(a, inner, side * side_), On(b, inner, side * side_), On(b, radius, side * half), On(a, radius, side * half));
                 Vector3 way = On((a + b) * 0.5f, 1, 0) - middle;
-                s.Facet(way, Ink.Iron, 0.04f, On(a, radius, -0.034f), On(b, radius, -0.034f), On(b, radius, 0.034f), On(a, radius, 0.034f));
-                s.Facet(-way, Ink.Wood, -0.1f, On(a, inner, -0.03f), On(b, inner, -0.03f), On(b, inner, 0.03f), On(a, inner, 0.03f));
+                s.Facet(way, Ink.Iron, 0.04f, On(a, radius, -half), On(b, radius, -half), On(b, radius, half), On(a, radius, half));
+                s.Facet(-way, Ink.Wood, -0.1f, On(a, inner, -side_), On(b, inner, -side_), On(b, inner, side_), On(a, inner, side_));
+                if (sort == 1 && i % 2 == 0) for (int side = -1; side <= 1; side += 2) s.Ball(On(a, radius - deep * 0.5f, side * half), V(0.01f, 0.016f, 0.016f), Ink.Steel, -90, 6, 3);
             }
-            for (int i = 0; i < spokes; i++) { float a = (i + 0.5f) * Mathf.PI * 2 / spokes; s.Rod(On(a, 0.05f, 0), On(a, radius - 0.06f, 0), 0.026f, 0.02f, Ink.DeepRed, 5); }
+            for (int i = 0; i < spokes; i++) { float a = (i + 0.5f) * Mathf.PI * 2 / spokes; s.Rod(On(a, 0.05f, 0), On(a, radius - deep + 0.015f, 0), thick, thick * 0.77f, Ink.DeepRed, 5); }
             s.Rod(middle - V(0.08f, 0, 0), middle + V(0.08f, 0, 0), 0.075f, 0.075f, Ink.Wood, 10);
             for (int side = -1; side <= 1; side += 2) s.Rod(middle + V(side * 0.075f, 0, 0), middle + V(side * 0.115f, 0, 0), 0.05f, 0.03f, Ink.Gold, 8);
             return Moved(s.Finish(name, null), -middle);
         }
 
-        static Mesh Moved(Mesh mesh, Vector3 by)
+        internal static Mesh Moved(Mesh mesh, Vector3 by)
         {
             var spots = mesh.vertices;
             for (int i = 0; i < spots.Length; i++) spots[i] += by;

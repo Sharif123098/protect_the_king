@@ -7,7 +7,8 @@ namespace ProtectTheKing
     [RequireComponent(typeof(Figure))]
     public sealed class CarriedLight : MonoBehaviour
     {
-        const float Reach = 60;
+        const float Reach = 60, Torch = 13;
+        internal const float TorchReach = 19;
 
         public static readonly List<CarriedLight> All = new List<CarriedLight>();
 
@@ -47,8 +48,8 @@ namespace ProtectTheKing
             deep = torch ? new Color(1, 0.39f, 0.1f) : new Color(1, 0.56f, 0.24f);
             open = torch;
             lamp.color = bright;
-            lamp.range = torch ? 19 : 9.5f;
-            lamp.intensity = strength = torch ? 13 : 3.2f;
+            lamp.range = torch ? TorchReach : 9.5f;
+            lamp.intensity = strength = torch ? Torch : 3.2f;
         }
 
         void Awake() { figure = GetComponent<Figure>(); seed = transform.position.x * 3.7f + transform.position.z; if (lamp != null) Look(lamp.range > 12); }
@@ -63,19 +64,26 @@ namespace ProtectTheKing
         {
             if (!open || !Application.isPlaying) return;
             Color glow = Paints.Fire(transform.GetSiblingIndex());
+            var ware = Purse.Worn(Shelf.Torches);
+            strength = Torch * Balance(glow) * ware.Bright;
+            lamp.range = TorchReach * ware.Far;
             if (glow == bright) return;
             bright = glow;
             deep = glow == usualFire ? new Color(1, 0.39f, 0.1f) : new Color(glow.r * 0.9f, glow.g * 0.72f, glow.b * 0.9f);
-            // An eye takes blue and red for darker than yellow: they burn a little stronger.
-            strength = 13 * Mathf.Clamp(0.62f / (glow.r * 0.3f + glow.g * 0.59f + glow.b * 0.11f), 0.75f, 1.5f);
             tries = 0;
             Dye();
         }
 
+        static float Eye(Color c) => c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+        /// An eye takes blue and red for darker than yellow: they burn stronger, so that one sees as much by them.
+        static float Balance(Color glow) => Mathf.Clamp(Eye(usualFire) / Eye(glow), 0.75f, 1.5f);
+        /// How bright a torch of this colour looks, measured by plain pitch.
+        internal static float Seen(Color glow) => Eye(glow) * Balance(glow) / Eye(usualFire);
+
         /// For tests.
         internal string TellFlame()
         {
-            string words = name + " open " + open + " bright " + bright + " tries " + tries + " fire " + (fire != null ? fire.sharedMesh.name + " " + fire.sharedMesh.GetInstanceID() + (fire.sharedMesh == usual ? " usual" : " dyed") + " first tints " + string.Join(" ", System.Array.ConvertAll(new[] { 0, 40, 60, 80, 100 }, i => i < fire.sharedMesh.vertexCount ? fire.sharedMesh.colors32[i].ToString() : "-")) : "none");
+            string words = name + " strength " + strength.ToString("0.0") + " reach " + lamp.range.ToString("0.0") + " open " + open + " bright " + bright + " tries " + tries + " fire " + (fire != null ? fire.sharedMesh.name + " " + fire.sharedMesh.GetInstanceID() + (fire.sharedMesh == usual ? " usual" : " dyed") + " first tints " + string.Join(" ", System.Array.ConvertAll(new[] { 0, 40, 60, 80, 100 }, i => i < fire.sharedMesh.vertexCount ? fire.sharedMesh.colors32[i].ToString() : "-")) : "none");
             foreach (var part in GetComponentsInChildren<MeshFilter>(true)) if (part.name.Contains("Flame")) words += " | " + part.name + " " + part.gameObject.activeInHierarchy + " " + part.GetComponent<MeshRenderer>().sharedMaterial;
             return words;
         }

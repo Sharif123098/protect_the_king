@@ -451,11 +451,12 @@ namespace ProtectTheKing
             Speech.Say(this, Of(rallying), 0.6f);
         }
 
+        const float NearColours = 0.9f, NearRally = 0.8f;
         /// How long the men near the colours need for a blow, as a share of the usual.
         static float Colours(Vector3 at)
         {
             if (many[(int)Duty.Banner] == 0) return 1;
-            foreach (var g in All) if (g.duty == Duty.Banner && !g.down && (g.Position - at).sqrMagnitude < 81) return Time.time < rallyUntil ? 0.8f : 0.9f;
+            foreach (var g in All) if (g.duty == Duty.Banner && !g.down && (g.Position - at).sqrMagnitude < 81) return Time.time < rallyUntil ? NearRally : NearColours;
             return 1;
         }
 

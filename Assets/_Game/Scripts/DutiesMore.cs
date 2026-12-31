@@ -7,6 +7,7 @@ namespace ProtectTheKing
     public sealed partial class Guard
     {
         const float BoltRange = 28, BoltSpeed = 52, LongReach = 0.9f, BlessNear = 2.4f, BlessWide = 4.2f, DrumReach = 11, FarthestThrow = 16;
+        const float BlessGuard = 0.24f, DrumBeat = 0.72f; // the share of his health a blessed man gets back, and how long a blow takes near the drum
 
         static readonly string[] blessing = { "Hold still. It will pass.", "Breathe. The night is not done with you yet.", "Light, close this wound.", "Up with you. The king needs us all." };
         static readonly string[] banning = { "Back to your grave!", "This light is not for you!", "Rest, poor soul!" };
@@ -163,7 +164,7 @@ namespace ProtectTheKing
             {
                 var one = Life.All[i];
                 if ((one.Position - middle).sqrMagnitude > BlessWide * BlessWide) continue;
-                if (one.Standing) one.Heal(one.Full * (one.Who == Who.Guard ? 0.24f : one.Who == Who.Commander ? 0.16f : 0.05f));
+                if (one.Standing) one.Heal(one.Full * (one.Who == Who.Guard ? BlessGuard : one.Who == Who.Commander ? 0.16f : 0.05f));
                 else if (one.TryGetComponent<Guard>(out var man)) man.Help(0.55f);
                 else continue;
                 if (one.Standing && one.Share > 0.75f && one == blessed) blessed = null;
@@ -219,9 +220,9 @@ namespace ProtectTheKing
         /// Blows follow each other faster near a drummer who beats for a fight, and near the colours.
         static float Courage(Vector3 at)
         {
-            float heart = Colours(at);
+            float heart = Colours(at) * Cart.Cheers(at);
             if (many[(int)Duty.Drummer] == 0) return heart;
-            foreach (var g in All) if (g.duty == Duty.Drummer && g.warlike && !g.down && (g.Position - at).sqrMagnitude < DrumReach * DrumReach) return 0.72f * heart;
+            foreach (var g in All) if (g.duty == Duty.Drummer && g.warlike && !g.down && (g.Position - at).sqrMagnitude < DrumReach * DrumReach) return DrumBeat * heart;
             return heart;
         }
 
@@ -308,6 +309,6 @@ namespace ProtectTheKing
         void CallHound() { hound = GetComponentInChildren<Hound>(true); if (hound != null) hound.Keeper = this; }
 
         /// How far he notices what hides, and how surely.
-        float Nose => duty == Duty.Hound ? 25 : duty == Duty.Scout ? 14 : 9;
+        float Nose => NoseOf(duty);
     }
 }

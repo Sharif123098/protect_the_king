@@ -72,6 +72,9 @@ namespace ProtectTheKing
             return true;
         }
 
+        /// From the healer's chest.
+        internal static void GivePotion() { Read(); potions = Mathf.Min(MostPotions, potions + 1); Keep(); }
+
         internal static bool DrinkPotion()
         {
             if (Potions <= 0) return false;
@@ -96,6 +99,9 @@ namespace ProtectTheKing
             return true;
         }
 
+        /// Only to look at, for pictures: nothing is bought or saved.
+        internal static void Try(Goods ware) { Read(); worn[ware.Shelf] = ware; }
+
         internal static void Wear(Goods ware)
         {
             if (!Owns(ware) || Worn(ware.Shelf) == ware) return;
@@ -113,6 +119,8 @@ namespace ProtectTheKing
         /// A resting place is reached: from here on it counts. And after a defeat it is as it was there.
         internal static void MarkLost() => lostThen = LostMen;
         internal static void ForgetLost() => LostMen = lostThen;
-        public static int PayFor(int lost) => Mathf.Max(LeastPay, MostPay - PerMan * lost);
+        public static int PayFor(int lost) => Mathf.Max(LeastPay, MostPay - PerMan * lost) + Tribute;
+        /// The people like to see a fine carriage and well dressed men.
+        public static int Tribute => Worn(Shelf.Paint).Tribute + Worn(Shelf.Coats).Tribute;
     }
 }

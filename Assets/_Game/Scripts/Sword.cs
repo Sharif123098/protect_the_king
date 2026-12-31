@@ -7,7 +7,8 @@ namespace ProtectTheKing
     [DefaultExecutionOrder(-40)] // after Commander, so that the click that closes the wheel is no order to the sword
     public sealed class Sword : MonoBehaviour
     {
-        const float Reach = 2.4f, Damage = 35, PerfectTime = 0.24f, Blocked = 0.25f, BlockAngle = 70;
+        internal const float Reach = 2.4f;
+        const float Damage = 35, PerfectTime = 0.24f, Blocked = 0.25f, BlockAngle = 70;
 
         /// How the hand is held, seen from the eye: where, along what the blade points, and where its edge looks.
         struct Pose

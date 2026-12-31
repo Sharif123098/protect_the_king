@@ -189,8 +189,9 @@ namespace ProtectTheKing
             var mesh = walls.Number > 0 ? WareModels.MeshOf(walls) : null;
             if (mesh != null && iron == null) Layer("Iron", WareModels.Now.figure, out iron);
             if (iron != null) { iron.gameObject.SetActive(mesh != null); iron.GetComponent<MeshFilter>().sharedMesh = mesh; }
-            var glow = Purse.Worn(Shelf.Lamps).Glow;
-            lamp.color = cabinLamp.color = glow;
+            burns = Kindle(lamp, 4);
+            cabinLamp.color = lamp.color;
+            Fit();
             if (scars != null) Redraw();
         }
 

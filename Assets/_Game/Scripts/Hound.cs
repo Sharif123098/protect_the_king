@@ -7,7 +7,8 @@ namespace ProtectTheKing
     [RequireComponent(typeof(Animal))]
     public sealed class Hound : MonoBehaviour
     {
-        const float Quick = 5.6f, Bite = 14;
+        internal const float Bite = 14;
+        const float Quick = 5.6f;
 
         enum Mood { Heel, Nosing, Scent, Fight, Back }
 

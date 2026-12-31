@@ -241,10 +241,13 @@ namespace ProtectTheKing
             float mood = careful ? 0.55f : (0.85f + 0.3f * Mathf.PerlinNoise(Time.time * 0.045f, 3.7f) + 0.16f * Mathf.PerlinNoise(Time.time * 0.21f, 8.1f)) * Guard.MarchPace;
             manner = Mathf.MoveTowards(manner, mood, 0.025f);
             walker.Face(Vector3.zero);
-            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Pace.At(Position, heading) * manner * Mathf.Lerp(0.55f, 1, company) * Strung() * Boons.Tread);
+            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Ground * manner * Mathf.Lerp(0.55f, 1, company) * Strung() * Boons.Tread);
         }
 
         string drives;
+
+        /// What the ground leaves of his speed. Good wheels and springs help.
+        float Ground { get { float share = Pace.At(Position, heading); return Rides ? cart.Rolls(share) : share; } }
 
         /// The carriage goes as the commander drives it, whatever the king thinks of it.
         void GoDriven(RoyalPath path, bool afraid)
@@ -259,7 +262,7 @@ namespace ProtectTheKing
             Doing = !cart.Driving ? "The horses run!" : gear == 2 ? "You drive at a trot" : "You drive";
             int aim = Mathf.Min(PathIndex + Ahead, path.Count - 1);
             walker.Face(Vector3.zero);
-            walker.GoTo(path[aim] + Aside(aim), (gear == 2 ? 4.4f : 2.1f) * Mathf.Lerp(1, Pace.At(Position, heading), 0.7f));
+            walker.GoTo(path[aim] + Aside(aim), (gear == 2 ? 4.4f : 2.1f) * Mathf.Lerp(1, Ground, 0.7f));
         }
 
         /// Ducks behind the boards. When something comes too near, the horse may bolt a stretch along the road.

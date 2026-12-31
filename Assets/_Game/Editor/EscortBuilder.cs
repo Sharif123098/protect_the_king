@@ -93,7 +93,7 @@ namespace ProtectTheKing.EditorTools
                 string name = ArmyPlan.NameOf(duty, called[(int)duty]++);
                 var guard = Person(name, Role.Guard, i, On(kingAt, squad[i].right, squad[i].ahead), Way(points, kingAt), duty);
                 guard.AddComponent<Guard>().Setup(name, i, duty);
-                guard.AddComponent<Life>().Setup(Who.Guard, duty == Duty.Rider ? 160 : duty == Duty.Axeman ? 130 : duty == Duty.Halberd ? 120 : duty == Duty.Archer || duty == Duty.Gunner || duty == Duty.Alchemist || duty == Duty.Drummer ? 85 : 100);
+                guard.AddComponent<Life>().Setup(Who.Guard, Guard.HealthOf(duty));
                 if (duty == Duty.Hound) Hound.Make(guard.transform, called[(int)duty], palette[0]).gameObject.AddComponent<Hound>();
                 if (duty == Duty.Rider)
                 {

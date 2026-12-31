@@ -574,7 +574,7 @@ namespace ProtectTheKing
                 endTitle.text = "The king has reached his throne";
                 endReason.text = Guard.All.Count == men ? "All of his guards came home with him." : Guard.All.Count + " of " + men + " guards came home with him.";
                 endReason.text += "   " + Renown.Title + ", score " + Score.Points + (Score.Points >= Score.Best ? ", your best." : ". Your best: " + Score.Best + ".");
-                endReason.text += "\n+" + Journey.Pay + " coins" + (Journey.PayLost == 0 ? " for a mission without losses." : ". " + Journey.PayLost + (Journey.PayLost == 1 ? " man" : " men") + " stayed behind, with everybody it would have been " + Purse.MostPay + ".") + "   You have " + Purse.Coins + " coins.";
+                endReason.text += "\n+" + Journey.Pay + " coins" + (Journey.PayLost == 0 ? " for a mission without losses." : ". " + Journey.PayLost + (Journey.PayLost == 1 ? " man" : " men") + " stayed behind, with everybody it would have been " + Purse.PayFor(0) + ".") + "   You have " + Purse.Coins + " coins.";
                 Sounds.Play(Noise.Coins, 0.6f);
                 endKey.text = Controls.Touch ? "Tap: the next evening in the castle" : "Enter:  the next evening in the castle      Esc:  to the menu";
                 return;

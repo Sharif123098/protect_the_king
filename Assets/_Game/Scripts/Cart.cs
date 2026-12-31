@@ -62,7 +62,7 @@ namespace ProtectTheKing
 
         public bool Stick()
         {
-            if (Stuck || !Carries || speed < 0.8f || king.PathIndex > lastStop - 10) return false;
+            if (Stuck || !Carries || speed < 0.8f || king.PathIndex > lastStop - 10 || Random.value < firm) return false;
             Stuck = true;
             Freed = 0;
             jolt = 4;
@@ -147,7 +147,7 @@ namespace ProtectTheKing
             // The others walk around it; the king's own way does not mind it.
             Room(gameObject, new Vector3(0, 1, (CartBody.Tail + CartBody.Nose) * 0.5f), new Vector3(CartBody.Side * 2, 2, CartBody.Nose - CartBody.Tail));
             Room(shafts.gameObject, new Vector3(0, 0, CartBody.HorseAhead - CartBody.Hitch), new Vector3(1.9f, 2, 2.9f));
-            lamp = Shine("Light", new Vector3(0, CartBody.Lamp.y + 0.3f, CartBody.Lamp.z + 0.9f), 12);
+            lamp = Shine("Light", new Vector3(0, CartBody.Lamp.y + 0.3f, CartBody.Lamp.z + 0.9f), LampReach);
             cabinLamp = Shine("Cabin Light", CartBody.CabinLamp, 4.5f);
         }
 
@@ -172,6 +172,20 @@ namespace ProtectTheKing
             light.range = range;
             light.intensity = 3;
             return light;
+        }
+
+        /// Colour, strength and reach of its lamp, as the lamps and bow lanterns from the shop make them. usual: its strength with plain oil. Gives its strength now.
+        internal static float Kindle(Light lamp, float usual)
+        {
+            var oil = Goods.First(Shelf.Lamps).Glow;
+            var lamps = Purse.Worn(Shelf.Lamps);
+            var front = Purse.Worn(Shelf.Front);
+            float Eye(Color c) => c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+            lamp.color = lamps.Glow;
+            lamp.range = LampReach * lamps.Far * front.Far;
+            bool ahead = front.Number > 0;
+            lamp.transform.localPosition = new Vector3(0, CartBody.Lamp.y + (ahead ? 0.55f : 0.3f), CartBody.Lamp.z + (ahead ? 1.25f : 0.9f));
+            return lamp.intensity = usual * Mathf.Clamp(Eye(oil) / Eye(lamps.Glow), 0.8f, 1.35f) * lamps.Bright * front.Bright;
         }
 
         static void Room(GameObject of, Vector3 middle, Vector3 size)
@@ -268,8 +282,9 @@ namespace ProtectTheKing
             Harnessed(dt);
             if (player != null) { Player(dt); if (Seated) Ride(dt); else KeepOut(); }
             Doors(dt);
+            Work(dt);
             float flicker = 0.8f + 0.35f * Mathf.PerlinNoise(Time.time * 2.6f, 7), left = NightLights.Left(lamp.transform.position);
-            lamp.intensity = 4 * flicker * left * lit * Falter;
+            lamp.intensity = burns * flicker * left * lit * Falter;
             bool near = eye != null && (eye.position - transform.position).sqrMagnitude < 18 * 18;
             if (cabinLamp.enabled != near) cabinLamp.enabled = near;
             if (eye != null) ShowGlass(eye.position);
@@ -319,7 +334,7 @@ namespace ProtectTheKing
             for (int i = 0; i < 4; i++) wheels[i].localRotation = Quaternion.Euler(0, i < 2 ? steer : 0, 0) * Quaternion.Euler((rolled + surge) / (i < 2 ? CartBody.FrontWheel : CartBody.RearWheel) * Mathf.Rad2Deg % 360, 0, 0);
             // Stones on the way shake it, the more the faster it goes and the worse the road.
             float going = RoyalPath.Instance != null ? 2 - RoyalPath.Instance.Going(king.PathIndex) : 1;
-            float stones = (Mathf.PerlinNoise(rolled * 0.9f, 3) - 0.5f) * Mathf.Clamp(speed, 0, 5) * 0.75f * going;
+            float stones = (Mathf.PerlinNoise(rolled * 0.9f, 3) - 0.5f) * Mathf.Clamp(speed, 0, 5) * 0.75f * going * shakes;
             joltSpeed += ((stones - jolt) * 120 - joltSpeed * 12) * Mathf.Min(dt, 0.03f);
             jolt = Mathf.Clamp(jolt + joltSpeed * Mathf.Min(dt, 0.03f), -5, 5);
             if (Mathf.Abs(speed) > 0.4f && Time.time >= nextCreak)

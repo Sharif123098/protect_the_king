@@ -30,6 +30,14 @@ namespace ProtectTheKing
 
         static bool dressed; // something in this scene wears other colours than its own
 
+        static Transform shown; // the body of the carriage in the menu, where no Cart moves it
+        static Transform Shown()
+        {
+            if (shown != null) return shown;
+            foreach (var mesh in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (mesh.sharedMesh != null && mesh.sharedMesh.name == "Cart") return shown = mesh.transform;
+            return null;
+        }
+
         /// Everything that is there now. Costs nothing while the player wears what he had from the beginning.
         internal static void Dress()
         {
@@ -38,14 +46,14 @@ namespace ProtectTheKing
             bool other = paint.Number > 0 || coat.Number > 0 || Purse.Worn(Shelf.Lamps).Number > 0;
             var cart = Cart.Instance;
             if (cart != null) cart.Dress();
+            else if (Shown() != null) { CartFittings.On(shown).Dress(); Shine(shown); }
             if (other || dressed)
             {
                 dressed = other;
                 foreach (var figure in Object.FindObjectsByType<Figure>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     if (figure.GetComponent<Guard>() != null || figure.GetComponent<Sentry>() != null || figure.GetComponent<MenuMan>() != null) Wear(figure.transform, coat);
                 if (cart != null) Wear(cart.transform, null);
-                else foreach (var mesh in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                    if (mesh.sharedMesh != null && mesh.sharedMesh.name == "Cart") { Wear(mesh.transform.root, null); Shine(mesh.transform.root); break; } // the menu
+                else if (shown != null) Wear(shown.root, null);
             }
             foreach (var light in CarriedLight.All) light.Kindle();
         }
@@ -70,8 +78,7 @@ namespace ProtectTheKing
         /// The lamps of the carriage in the menu.
         static void Shine(Transform root)
         {
-            var glow = Purse.Worn(Shelf.Lamps).Glow;
-            foreach (var lamp in root.GetComponentsInChildren<Light>(true)) lamp.color = glow;
+            foreach (var lamp in root.GetComponentsInChildren<Light>(true)) Cart.Kindle(lamp, 4);
             var night = Object.FindFirstObjectByType<NightLights>();
             if (night != null && night.enabled) { night.enabled = false; night.enabled = true; } // it draws their glow in the fog
         }
@@ -156,6 +163,7 @@ namespace ProtectTheKing
         }
 
         /// One of the colours of the festival fire.
+        internal const int Feasts = 6;
         internal static Color Feast(int which) => feast[which % feast.Length];
 
         static Material clear;
