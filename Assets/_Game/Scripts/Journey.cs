@@ -50,14 +50,15 @@ namespace ProtectTheKing
         static int Doze()
         {
             int count = RoyalPath.Instance != null ? RoyalPath.Instance.Count : 0;
-            if (Game.LongNight || count == 0) return 0;
+            if (Game.LongNight && !Campaign.Opening || count == 0) return 0;
             int stage = StageOf(count), many = count / stage, now = Resting / stage;
-            for (int ride = UnityEngine.Random.Range(1, 4); ride < 4; ride++) if (Sleeps(now + ride, ride, many) > 1) return now + ride;
+            for (int ride = Campaign.Opening ? 1 : UnityEngine.Random.Range(1, 4); ride < 4; ride++) if (Sleeps(now + ride, ride, many) > 1) return now + ride;
             return 0;
         }
 
         /// How many stages he sleeps through at a resting place, after so many that he was awake. He always wakes some time before the end.
-        static int Sleeps(int at, int rode, int many) => Mathf.Min(Mathf.RoundToInt(rode * (many / (float)Ridden - 1)), many - 2 - at);
+        /// On the very first errand he sleeps from the first resting place to the last, whatever the menu says: a new player shall see how a story ends before he is tired.
+        static int Sleeps(int at, int rode, int many) => Campaign.Opening ? many - 1 - at : Mathf.Min(Mathf.RoundToInt(rode * (many / (float)Ridden - 1)), many - 2 - at);
 
         // A game that was saved when the roads were shorter: the same part of the way counts, not the same point.
         static readonly int[] shorter = { 2415, 2277, 1015, 738, 1400, 1505 }; // points of each Road then

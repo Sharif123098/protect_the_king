@@ -142,7 +142,7 @@ namespace ProtectTheKing
             Vector3 mine = Walker.Flat(Position - feet);
             float far = mine.magnitude, pace = playerVelocity.magnitude;
             if (homeward && !moves && !tense && gap > 12) { Lead(king, feet, far); return; }
-            string words = torch ? "Lighting your way" : part == Part.Point && moves ? "Going before you" : "With you";
+            string words = torch ? "Lighting your way" : tense && Aware ? "Guarding you" : part == Part.Point && moves ? "Going before you" : "With you";
             if (withHand == 0) withHand = Vector3.Dot(mine, new Vector3(playerLook.z, 0, -playerLook.x)) < 0 ? -1 : 1;
             if (!moves)
             {
@@ -195,11 +195,20 @@ namespace ProtectTheKing
             if (away < 5) Idle(torch, moves, looks);
         }
 
+        static readonly string[] besideCries = { "Behind me, Captain!", "I have your back, Captain!", "Say the word, Captain!" };
+
         /// What he does with eyes and hands while he is with him. Whoever goes before him looks back over his shoulder.
         void Idle(bool torch, bool moves, Vector3 looks)
         {
             float now = Time.time;
             if (now < nextTrick) return;
+            if (Aware) // he does not leave the commander, but everybody sees that he is ready
+            {
+                nextTrick = now + Random.Range(1.8f, 4.5f);
+                if (figure != null && !rides) figure.Play(torch ? Gesture.RaiseLight : nerve == Nerve.Bold ? Gesture.Taunt : Random.value < 0.5f ? Gesture.Block : Gesture.Feint);
+                FightCry(besideCries, 0.15f);
+                return;
+            }
             bool leads = moves && part <= Part.Flank;
             nextTrick = now + (leads ? Random.Range(2.5f, 6) : Random.Range(3.5f, 9));
             if (Random.value < (leads ? 0.5f : 0.3f)) { Watch(player, leads ? 1.1f : 1.6f); if (Random.value < 0.35f) Sign(leads && unknown ? Gesture.Beckon : Gesture.Nod, 0.4f); return; }

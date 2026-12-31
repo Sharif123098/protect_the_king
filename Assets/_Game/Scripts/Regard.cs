@@ -712,6 +712,7 @@ namespace ProtectTheKing
         bool Peer(King king)
         {
             float now = Time.time, away = Walker.Flat(errandAt - Position).magnitude;
+            if (Aware) { EndErrand(); return false; } // that is where he is needed now
             Say("Looking there");
             if (errandStep == 0)
             {

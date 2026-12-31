@@ -19,6 +19,8 @@ namespace ProtectTheKing
         /// He has come to the place he was sent to, not only to a corner of the cart.
         bool There => round == 0 && walker.Arrived;
         /// He has understood that there is danger. Some need longer than others.
+        /// The cries of the others have reached him: he turns to it, hand on the weapon, but has not yet made out what it is.
+        bool Stirred => Alarmed && Time.time >= Mathf.Min(stirsAt, noticeAt) && (sees != null || Walker.Flat(DangerPlace - Position).sqrMagnitude < Earshot * Earshot);
         bool Aware => Alarmed && Time.time >= noticeAt && (sees != null || Walker.Flat(DangerPlace - Position).sqrMagnitude < Earshot * Earshot);
 
         // ---- Where the cart stands, in metres from the king

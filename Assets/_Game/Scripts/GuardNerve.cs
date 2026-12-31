@@ -210,7 +210,7 @@ namespace ProtectTheKing
                 break;
             }
             eyes = look;
-            Take(AtHull(king, way, off), king, look, 0.8f, words);
+            Keep(AtHull(king, way, off), king.Heading, king.Velocity.magnitude, look, Run, 0.8f, words);
             Fidget(now, Gesture.Block, closeCries, 0.16f);
         }
 
@@ -220,7 +220,7 @@ namespace ProtectTheKing
             Vector3 way = ToDanger(king);
             eyes = DangerPlace - Position;
             Vector3 slot = duty == Duty.Halberd ? InLine(king) : AtHull(king, Quaternion.Euler(0, bearing, 0) * way, 3.2f + number % 3 * 0.5f);
-            Take(slot, king, eyes, 1, duty == Duty.Halberd ? "Holding the line" : nerve == Nerve.Bold ? "Itching to go" : "Second line");
+            Keep(slot, king.Heading, king.Velocity.magnitude, eyes, Run, 1, duty == Duty.Halberd ? "Holding the line" : nerve == Nerve.Bold ? "Itching to go" : "Second line");
             Fidget(now, nerve == Nerve.Bold ? Gesture.Taunt : nerve == Nerve.Patient ? Gesture.Feint : Gesture.Block, ringCries, 0.2f);
         }
 
@@ -233,15 +233,8 @@ namespace ProtectTheKing
             way = Quaternion.Euler(0, Sway(0.16f, 7) * 34, 0) * way;
             eyes = way;
             if ((duty == Duty.Scout || nerve == Nerve.Wary) && walker.Velocity.sqrMagnitude < 0.3f) { lowFrom = now; lowUntil = now + 0.4f; }
-            Take(slot, king, way, post ? 1.8f : 1.2f, post ? "At his post" : "Covering this side");
+            Keep(slot, king.Heading, king.Velocity.magnitude, way, Run, post ? 1.8f : 1.2f, post ? "At his post" : "Covering this side");
             Fidget(now, Random.value < 0.5f ? Gesture.LookAround : Gesture.Point, sideCries, 0.22f);
-        }
-
-        /// To his place beside the king; the last steps sideways, so that he never turns his back on what he watches.
-        void Take(Vector3 slot, King king, Vector3 look, float loose, string doing)
-        {
-            walker.Strafes = Walker.Flat(slot - Position).sqrMagnitude < 25;
-            Keep(slot, king.Heading, king.Velocity.magnitude, look, Run, loose, doing);
         }
 
         /// Before a comrade on the ground.

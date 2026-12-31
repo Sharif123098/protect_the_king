@@ -57,6 +57,8 @@ namespace ProtectTheKing
 
         /// The first errand of a new reign: the shortest story on the shortest road, there and back.
         const string First = "mine";
+        /// The very first errand, and nobody has brought one to an end yet.
+        internal static bool Opening => Done == 0 && Now.Key == First;
         internal static void Begin() { Done = 0; told.Clear(); at = System.Array.FindIndex(Errands, e => e.Key == First); Missions.Fresh(); Asking = false; Take(Now.Out); Turn(Phase.Castle); }
 
         /// It was refused, or it is done: another one by chance. None comes again before most were told, and never twice in a row the same place or the same kind of task.

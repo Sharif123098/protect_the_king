@@ -228,7 +228,13 @@ namespace ProtectTheKing
                     case Order.FallBack: Retreat(king); break;
                 }
 
-            bool danger = opponent != null || Aware || Time.time < stopUntil || Time.time < waryUntil || (king != null && king.State == KingState.Afraid);
+            bool stirred = Stirred;
+            if (stirred && opponent == null && !rides && !sunkDown && holder != this && (Aware ? errand == Errand.With : patient == null)) // nobody turns his back on it, wherever his feet carry him
+            {
+                walker.Strafes = true;
+                walker.Face(DangerPlace - Position);
+            }
+            bool danger = opponent != null || stirred || Time.time < stopUntil || Time.time < waryUntil || (king != null && king.State == KingState.Afraid);
             float now = Time.time;
             Stand((crouched || now >= lowFrom && now < lowUntil) && opponent == null ? Stance.Crouched : danger ? Stance.Wary : Stance.Easy);
             Glance(king);
@@ -348,7 +354,8 @@ namespace ProtectTheKing
             Vector3 off = Walker.Flat(slot - Position);
             float away = off.magnitude;
             Say(away > (Doing == "Catching up" ? 4 : 8) ? "Catching up" : doing);
-            if (Time.time >= turnedUntil) walker.Face(outward);
+            if (Time.time >= turnedUntil || Aware) walker.Face(outward);
+            if (away < 6 && !rides && Aware) walker.Strafes = true; // the last steps sideways, his eyes on what he watches
             if (!brisk) top = Mathf.Max(Mathf.Min(top, away > 5 ? Jog : Pace.Hurry), Mathf.Min(Run, pace * 1.2f + 0.4f)); // running is for danger, and beside a carriage that rolls fast
 
             if (pace < 0.5f)

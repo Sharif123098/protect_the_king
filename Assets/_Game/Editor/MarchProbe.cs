@@ -87,7 +87,7 @@ namespace ProtectTheKing.EditorTools
             moving++;
         }
 
-        static bool Goes(Guard g) => g.Doing == "With you" || g.Doing == "Lighting your way" || g.Doing == "Going before you" || g.Doing == "Following";
+        static bool Goes(Guard g) => g.Doing == "With you" || g.Doing == "Guarding you" || g.Doing == "Lighting your way" || g.Doing == "Going before you" || g.Doing == "Following";
 
         static string N(float value, string form = "0.0") => value.ToString(form, CultureInfo.InvariantCulture);
         static string Each(int[] of) { float all = Mathf.Max(1, of.Sum()); return N(100 * of[0] / all, "0") + "/" + N(100 * of[1] / all, "0") + "/" + N(100 * of[2] / all, "0") + "%"; }

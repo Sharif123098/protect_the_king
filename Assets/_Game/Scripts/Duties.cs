@@ -26,7 +26,7 @@ namespace ProtectTheKing
         Phase phase;
         Threat sees;
         Vector3 goal, via, facing;
-        float pace, until, begunAt, giveUpAt, nextStep, nextTrick, noticeAt, pauseFor;
+        float pace, until, begunAt, giveUpAt, nextStep, nextTrick, noticeAt, stirsAt, pauseFor;
         int postIndex, step, hand = 1; // hand: which side of the path, 1 is right
         bool bending, crouched, warned, pointed;
 
@@ -116,6 +116,7 @@ namespace ProtectTheKing
             warned = true;
             bool first = Spotter == this || (sees != null && (sees.Position - Position).sqrMagnitude < 64);
             noticeAt = now + (first ? Random.Range(0, 0.4f) : Random.Range(0.15f, duty == Duty.Scout || duty == Duty.Hound ? 0.6f : 1.1f)); // some are slow to grasp it, but not those whose ears are their trade
+            stirsAt = Mathf.Lerp(now, noticeAt, Random.Range(0.1f, 0.5f)); // his head is round before he knows what he will do
             nextTrick = noticeAt + Random.Range(0.2f, 1.5f);
             Steel();
         }
@@ -487,7 +488,7 @@ namespace ProtectTheKing
         {
             float now = Time.time;
             if (figure == null) return;
-            if (Alarmed && now >= noticeAt)
+            if (Alarmed && Stirred)
             {
                 figure.LookAt((opponent != null ? opponent.Position : (task == Task.Watch || task == Task.Close) && now > glimpseUntil ? Position + eyes.normalized * 9 : DangerPlace) + Vector3.up * 1.4f);
                 watched = null;
