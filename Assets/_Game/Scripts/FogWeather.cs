@@ -202,7 +202,7 @@ public class FogWeather : MonoBehaviour
             target *= 1 + surge * Mathf.SmoothStep(0, 1, t * 3) * Mathf.SmoothStep(0, 1, (1 - t) * 3);
         }
         target = InRealm(Mathf.Clamp(target, Clearest, Thickest), view.transform.position);
-        current = current == 0 ? target : Mathf.Max(Clearest, Mathf.SmoothDamp(current, target, ref change, 3));
+        current = current == 0 || ProtectTheKing.Realms.Jumped ? target : Mathf.Max(Clearest, Mathf.SmoothDamp(current, target, ref change, 3));
 
         float fog = density * current;
         if (Lookout > 0) fog = Mathf.Lerp(fog, density * Mathf.Lerp(0.36f, 0.25f, Lookout - 1) * (0.75f + 0.25f * Mathf.Min(current, 2)), Lookout);
@@ -216,8 +216,12 @@ public class FogWeather : MonoBehaviour
     /// A realm has its own thickness of fog, which breathes only a little. Nowhere else does it get as thick as in the blind fog.
     static float InRealm(float usual, Vector3 eye)
     {
-        var realm = ProtectTheKing.Realms.Here;
-        return realm == null ? usual : Mathf.Lerp(usual, realm.Thick * Mathf.Lerp(0.93f, 1.12f, Bank(eye.x, eye.z)) * ProtectTheKing.Boons.Lifted * ProtectTheKing.Realms.Squall, ProtectTheKing.Realms.Share);
+        var near = ProtectTheKing.Realms.Near;
+        if (near.Count == 0) return usual;
+        // By its logarithm: what one feels is how far one sees, and that would else shrink nearly at once.
+        float own = Mathf.Log(Mathf.Lerp(0.93f, 1.12f, Bank(eye.x, eye.z)) * ProtectTheKing.Boons.Lifted * ProtectTheKing.Realms.Squall), old = Mathf.Log(usual), sum = old;
+        foreach (var realm in near) sum += (Mathf.Log(realm.Thick) + own - old) * realm.Now * ProtectTheKing.Realms.Evened;
+        return Mathf.Exp(sum);
     }
 
     /// Thick fog catches a little more moonlight.

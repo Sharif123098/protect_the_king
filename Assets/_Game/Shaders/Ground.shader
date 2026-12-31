@@ -85,8 +85,9 @@ Shader "ProtectTheKing/Ground"
             static const half3 LitterDark[6] = { half3(0.085, 0.042, 0.018), half3(0.075, 0.04, 0.02), half3(0.09, 0.088, 0.085), half3(0.028, 0.045, 0.014), half3(0.03, 0.022, 0.015), half3(0.075, 0.075, 0.08) };
             static const half3 LitterBright[6] = { half3(0.42, 0.2, 0.06), half3(0.27, 0.15, 0.07), half3(0.36, 0.34, 0.31), half3(0.13, 0.19, 0.055), half3(0.2, 0.145, 0.095), half3(0.3, 0.29, 0.28) };
 
-            float4 _PtkRealmCover; // what lies upon it there, as snow
-            float4 _PtkRealmSoil; // the colour of the ground in a realm, and how much of it, see Realms.cs
+            // Two pictures of the whole land, see RealmGround.cs: the colour of the ground in the realms, and what lies upon it there, as snow. a: how much
+            TEXTURE2D(_PtkRealmSoil); TEXTURE2D(_PtkRealmCover); SAMPLER(sampler_PtkRealmSoil);
+            float _PtkRealmNear; // 0: none is near, and nobody has to look
 
             half4 Lying(float2 at, float2 dx, float2 dy, float slice) { return SAMPLE_TEXTURE2D_ARRAY_GRAD(_GroundLitter, sampler_GroundLitter, at, slice, dx, dy); }
 
@@ -147,8 +148,18 @@ Shader "ProtectTheKing/Ground"
                     out3 /= even;
                     deep *= smoothstep(0.34, 0.45, even) * (1 - smoothstep(0.56, 0.7, even));
                 }
+                half3 realmSoil = 1; half4 lying = 0;
+                UNITY_BRANCH if (_PtkRealmNear > 0)
+                {
+                    half4 soil = SAMPLE_TEXTURE2D_LOD(_PtkRealmSoil, sampler_PtkRealmSoil, at / PtkMap, 0);
+                    lying = SAMPLE_TEXTURE2D_LOD(_PtkRealmCover, sampler_PtkRealmSoil, at / PtkMap, 0);
+                    // It comes in patches, first a few, then more and larger ones.
+                    half where = saturate(0.55 * far.b + 0.3 * near.b + 0.15 * near.r);
+                    realmSoil = lerp(half3(1, 1, 1), soil.rgb, saturate((soil.a * 1.8 - where) * 1.25));
+                    lying *= saturate((soil.a * 1.3 - where) * 3.4);
+                }
                 half puddle = saturate((wet * 0.9 + far.b * 0.8 + deep * 0.75 - 1.12 + road * 0.22 - paved * 0.3) * 5.0) * flat * saturate(road * 1.4 + wet - 0.35);
-                albedo *= (1 - 0.45 * saturate(deep)) * lerp(half3(1, 1, 1), _PtkRealmSoil.rgb, _PtkRealmSoil.a);
+                albedo *= (1 - 0.45 * saturate(deep)) * realmSoil;
                 half slope = -side * 16.0 * deep * sign(way.x + wander) * (1 - puddle);
                 float3 normal = inputData.normalWS + float3(lean.x, 0, lean.y) * (0.95 * much * (1 - puddle)) - out3 * clamp(slope, -0.9, 0.9);
                 normal = normalize(lerp(normal, float3(0, 1, 0), puddle * 0.92));
@@ -157,8 +168,8 @@ Shader "ProtectTheKing/Ground"
 
                 albedo *= lerp(half3(1, 1, 1), land.rgb * 2.0, 0.85) * (1.0 - 0.45 * max(wet, puddle * 0.9));
                 // Snow, petals, ash: over everything, thinner on the road, and one still sees what is below by its lights and darks.
-                half strewn = _PtkRealmCover.a * saturate(1.05 - 0.5 * road + (far.b - 0.5) * 0.9) * (1 - 0.8 * puddle);
-                albedo = lerp(albedo, _PtkRealmCover.rgb * (0.62 + 1.6 * saturate(dot(albedo, half3(0.3, 0.5, 0.2)))), saturate(strewn));
+                half strewn = lying.a * saturate(1.05 - 0.5 * road + (far.b - 0.5) * 0.9) * (1 - 0.8 * puddle);
+                albedo = lerp(albedo, lying.rgb / max(lying.a, 0.004) * (0.62 + 1.6 * saturate(dot(albedo, half3(0.3, 0.5, 0.2)))), saturate(strewn));
                 smoothness = lerp(smoothness, 0.72, wet * saturate(normal.y * 6.0 - 5.0));
                 smoothness = lerp(smoothness, 0.93, puddle);
                 occlusion *= 1 - 0.35 * saturate(deep) * (1 - puddle);

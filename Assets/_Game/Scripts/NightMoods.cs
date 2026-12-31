@@ -195,17 +195,29 @@ namespace ProtectTheKing
             Disc = Mathf.Lerp(a.Disc, b.Disc, t), Breeze = Mathf.Lerp(a.Breeze, b.Breeze, t), Gusts = Mathf.Lerp(a.Gusts, b.Gusts, t), Storm = Mathf.Lerp(a.Storm, b.Storm, t)
         };
 
-        /// A realm has a light of its own, whatever the night is like. Under a roof nobody sees the lightning.
+        /// Half way between two colours as the eye feels it, not as the lamp counts it: else a dark place would come all at its end, and a bright one all at its beginning.
+        static Color Soft(Color a, Color b, float t)
+        {
+            float One(float x, float y) { x = Mathf.Lerp(Mathf.Sqrt(Mathf.Max(0, x)), Mathf.Sqrt(Mathf.Max(0, y)), t); return x * x; }
+            return new Color(One(a.r, b.r), One(a.g, b.g), One(a.b, b.b));
+        }
+
+        /// A realm has a light of its own, whatever the night is like. Under a roof nobody sees the lightning. Between two realms both are felt a little.
         static Look Within(Look l, ref float flash)
         {
-            var realm = Realms.Here;
-            float share = Realms.Share;
-            if (realm == null || share <= 0) return l;
-            if (realm.Roofed) flash *= 1 - share;
-            var own = l;
-            own.Fog = realm.Fog / Dim; own.Sky = realm.Sky / Dim; own.Side = realm.Side / Dim; own.Ground = realm.Ground / Dim; own.Moon = realm.Moon;
-            own.Light = realm.Light / Dim; own.Stars = realm.Stars; own.Disc = realm.Disc; own.Lamps = 1;
-            return Mix(l, own, share);
+            flash *= 1 - Realms.Roof;
+            float have = 1;
+            foreach (var realm in Realms.Near) have -= realm.Now * Realms.Evened;
+            foreach (var realm in Realms.Near)
+            {
+                float share = realm.Now * Realms.Evened;
+                if (share <= 0) continue;
+                have = Mathf.Max(0, have) + share;
+                float t = share / have;
+                l.Fog = Soft(l.Fog, realm.Fog / Dim, t); l.Sky = Soft(l.Sky, realm.Sky / Dim, t); l.Side = Soft(l.Side, realm.Side / Dim, t); l.Ground = Soft(l.Ground, realm.Ground / Dim, t); l.Moon = Soft(l.Moon, realm.Moon, t);
+                l.Light = Mathf.Lerp(l.Light, realm.Light / Dim, t); l.Stars = Mathf.Lerp(l.Stars, realm.Stars, t); l.Disc = Mathf.Lerp(l.Disc, realm.Disc, t); l.Lamps = Mathf.Lerp(l.Lamps, 1, t);
+            }
+            return l;
         }
 
         void Paint(Look l, float flash)

@@ -5,14 +5,14 @@ namespace ProtectTheKing.EditorTools
     /// Walks the commander along the road by himself and writes down how light, fog and trees change on the way: is there a jump? Plan word: walk from,to,metres a second,metres between two pictures (0: none).
     static class RealmWalk
     {
-        static float at, end, pace, every, nextShot, nextLine, windowAt, worst, worstAt, thinnest;
+        static float at, end, pace, every, nextShot, nextLine, windowAt, worst;
         static Vector4 was;
         static float fogWas;
 
         public static string Begin(string with)
         {
             var p = System.Array.ConvertAll(with.Split(','), w => float.Parse(w, System.Globalization.CultureInfo.InvariantCulture));
-            at = p[0] * 2; end = p[1] * 2; pace = p[2]; every = p[3]; nextShot = nextLine = at; worst = 0; windowAt = -1; thinnest = 1;
+            at = p[0] * 2; end = p[1] * 2; pace = p[2]; every = p[3]; nextShot = nextLine = at; worst = 0; windowAt = -1;
             return "walks " + (end - at) + " m";
         }
 
@@ -36,7 +36,7 @@ namespace ProtectTheKing.EditorTools
             else if (Time.time > windowAt + 0.5f)
             {
                 float change = ((now - was).magnitude + Mathf.Abs(thick - fogWas) * 0.3f) / (Time.time - windowAt);
-                if (change > worst) { worst = change; worstAt = at; }
+                worst = Mathf.Max(worst, change);
                 windowAt = Time.time; was = now; fogWas = thick;
             }
             string words = null;

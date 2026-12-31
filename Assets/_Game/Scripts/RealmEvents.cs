@@ -21,10 +21,12 @@ namespace ProtectTheKing
             if (Time.time < looksAt || King.Instance == null || Camera.main == null || RoyalPath.Instance == null) return;
             looksAt = Time.time + 0.4f;
             var realm = Realms.Here;
-            if (realm == null || Realms.Share < 0.55f || Campaign.Phase != Phase.Road) { inside = null; return; }
-            if (inside != realm) { inside = realm; waitsUntil = Time.time + 6; soundsAt = Time.time + 1.5f; }
-            if (greeted.Add(realm)) AdventureScreen.Tell(realm.Greeting, 4);
-            if (Time.time > soundsAt) { soundsAt = Time.time + Random.Range(4f, 9.5f); Murmur(realm); }
+            if (realm == null || Realms.Share < 0.08f || Campaign.Phase != Phase.Road) { inside = null; return; }
+            // It is heard long before one is there: seldom, softly, and from where it lies.
+            if (Time.time > soundsAt) { soundsAt = Time.time + Random.Range(4f, 9.5f) * Mathf.Lerp(1.8f, 1, Realms.Share); Murmur(realm, Realms.Share); }
+            if (realm.Off > 7) { if (realm.Off > 20) inside = null; return; }
+            if (inside != realm) { inside = realm; waitsUntil = Time.time + 6; }
+            if (Realms.Share > 0.75f && greeted.Add(realm)) AdventureScreen.Tell(realm.Greeting, 4);
             // Only when the king himself is well inside and nothing else is going on.
             if (busy || happened.Contains(realm) || Time.time < waitsUntil || !Adventures.Calm || realm.Away(King.Instance.Position) > 6) return;
             int from = RoyalPath.Instance.Nearest(realm.Line[0]), to = RoyalPath.Instance.Nearest(realm.Line[realm.Line.Length - 1]), first = Mathf.Min(from, to), last = Mathf.Max(from, to);
@@ -43,7 +45,7 @@ namespace ProtectTheKing
             return at;
         }
 
-        static void Murmur(Realm realm)
+        static void Murmur(Realm realm, float share)
         {
             Noise one; float loud = 0.6f;
             switch (realm.Kind)
@@ -63,7 +65,14 @@ namespace ProtectTheKing
                 case RealmKind.Cathedral: one = Random.value < 0.5f ? Noise.Choir : Random.value < 0.5f ? Noise.Bell : Noise.Whisper; loud = 0.6f; break;
                 default: one = Random.value < 0.4f ? Noise.TwigSnap : Random.value < 0.5f ? Noise.Breath : Noise.Whisper; loud = 0.8f; break;
             }
-            Sounds.Play(one, Beside(7, 18), loud);
+            var from = Beside(7, 18);
+            if (realm.Off > 18)
+            {
+                Vector3 eye = Camera.main.transform.position, way = realm.Line[0] - eye, other = realm.Line[realm.Line.Length - 1] - eye;
+                if (other.sqrMagnitude < way.sqrMagnitude) way = other;
+                from = eye + Vector3.ClampMagnitude(way, 20) + Vector3.up;
+            }
+            Sounds.Play(one, from, loud * Mathf.Lerp(0.3f, 1, share));
         }
 
         static void Startle(Vector3 at, float share = 0.8f)

@@ -189,14 +189,14 @@ namespace ProtectTheKing
                     bool wide = what == Growth.BlossomWide; float high = wide ? 3.7f : 5.4f, reach = wide ? 2.5f : 1.55f;
                     Vector3 mid = V(0.45f, high * 0.5f, -0.2f), top = V(-0.1f, high, 0.2f);
                     Bow(V(0, -0.4f, 0), mid, top, 0.42f, 0.15f, 6, sides, Shaded(Bark, 1.3f), Bark);
-                    for (int i = 0; i < 4; i++) Bow(V(0, 0.4f, 0), Round(i * 1.57f, 0.5f, 0.2f), Round(i * 1.57f + 0.2f, 0.95f, -0.15f), 0.2f, 0.06f, 2, 4, Bark, Bark);
+                    if (!far) for (int i = 0; i < 4; i++) Bow(V(0, 0.4f, 0), Round(i * 1.57f, 0.5f, 0.2f), Round(i * 1.57f + 0.2f, 0.95f, -0.15f), 0.2f, 0.06f, 2, 4, Bark, Bark);
                     int clouds = wide ? 7 : 6;
                     for (int i = 0; i < clouds; i++)
                     {
                         float a = i * 2.4f + 0.5f, r = i == 0 ? 0 : reach * R(0.65f, 1), b = R(0.75f, 1.1f) * (wide ? 1.1f : 1); var at = Round(a, r, high + (i == 0 ? 0.85f : R(-0.1f, 0.6f))); var size = V(b * 1.2f, b * 0.62f, b * 1.1f);
-                        Bow(Vector3.Lerp(mid, top, 0.5f + 0.5f * R(0, 1)), Vector3.Lerp(top, at, 0.55f), at, 0.12f, 0.04f, 3, 4, Bark, Bark);
+                        Bow(Vector3.Lerp(mid, top, 0.5f + 0.5f * R(0, 1)), Vector3.Lerp(top, at, 0.55f), at, 0.12f, 0.04f, far ? 1 : 3, far ? 3 : 4, Bark, Bark);
                         Lump(at, size, far ? 6 : 8, far ? 3 : 5, 0.14f, PetalDark, Petal);
-                        Flakes(at, size, far ? 14 : 46, far ? 0.26f : 0.17f, Petal, PetalPale);
+                        Flakes(at, size, far ? 9 : 46, far ? 0.30f : 0.17f, Petal, PetalPale);
                     }
                     break;
                 }
@@ -207,7 +207,7 @@ namespace ProtectTheKing
                     Prism(V(0, 1.18f, 0), V(0, 1.24f, 0), 0.42f, 0.38f, 6, 0.26f, SlabDark, Slab, 0);
                     break;
                 case Growth.BlossomBush:
-                    for (int i = 0; i < 3; i++) { var at = Round(i * 2.1f, 0.33f, 0.28f); var size = Vector3.one * R(0.28f, 0.42f); Lump(at, size, 6, 3, 0.15f, Leaf, PetalDark); Flakes(at, size, far ? 12 : 34, 0.10f, Petal, PetalPale); }
+                    for (int i = 0; i < 3; i++) { var at = Round(i * 2.1f, 0.33f, 0.28f); var size = Vector3.one * R(0.28f, 0.42f); Lump(at, size, 6, 3, 0.15f, Leaf, PetalDark); Flakes(at, size, far ? 7 : 34, far ? 0.13f : 0.10f, Petal, PetalPale); }
                     break;
 
                 // Where the dragons lie

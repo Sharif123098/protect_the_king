@@ -43,6 +43,7 @@ Shader "ProtectTheKing/Realm"
             TEXTURE2D_ARRAY(_GrainMap); SAMPLER(sampler_GrainMap);
             float4 _PtkRealmDark; // a place that swallows light, and its reach
             float _PtkRealmGlow;
+            TEXTURE2D(_PtkRealmSoil); SAMPLER(sampler_PtkRealmSoil); // a: how much of a realm is there, see RealmGround.cs
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -73,7 +74,7 @@ Shader "ProtectTheKing/Realm"
                 float beside = 1 + _Near * exp(-dot(off, off) / 70.0);
                 float3 dark = o.world - _PtkRealmDark.xyz;
                 float left = _PtkRealmDark.w > 0.01 ? lerp(0.03, 1.0, smoothstep(_PtkRealmDark.w * 0.7, _PtkRealmDark.w, length(dark))) : 1;
-                o.more.x = _Glow * breath * beside * left * max(_PtkRealmGlow, 0);
+                o.more.x = _Glow * breath * beside * left * max(_PtkRealmGlow, 0) * lerp(0.4, 1.0, SAMPLE_TEXTURE2D_LOD(_PtkRealmSoil, sampler_PtkRealmSoil, o.world.xz / 2000.0, 0).a); // the first ones in the old jungle are still weak
                 #if defined(_FOG_FRAGMENT)
                 o.more.y = 0;
                 #else

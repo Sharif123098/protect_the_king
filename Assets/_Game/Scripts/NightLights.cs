@@ -126,7 +126,7 @@ public class NightLights : MonoBehaviour
             if (Application.isPlaying && Realms.At(places[i], out float away) is Realm realm)
             {
                 // In a realm the lamps burn in its colour, weaker, or not at all.
-                float grip = Realms.Grip(away);
+                float grip = realm.Grip(away);
                 strength[i] *= Mathf.Lerp(1, realm.Lamps, grip);
                 lights[i].color = Color.Lerp(lights[i].color, realm.LampColour, realm.LampShare * grip);
             }

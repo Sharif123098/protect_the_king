@@ -63,6 +63,7 @@ public class MistField : MonoBehaviour
 
     void Overhead(Vector3 eye, Camera only)
     {
+        if (ProtectTheKing.Realms.Roof > 0.99f) return; // under a roof of rock there are no treetops
         if (veil == null)
         {
             var shader = Resources.Load<Shader>("Veil"); // there, so that a finished game has it too

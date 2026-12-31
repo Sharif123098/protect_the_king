@@ -47,8 +47,6 @@ namespace ProtectTheKing
         {
             drawnFrom = from;
             Array.Clear(counts, 0, counts.Length);
-            var realm = Realms.Here; // where the ground burns, and under stone, nothing green grows
-            bool barren = realm != null && realm.Barren;
             float near = QualitySettings.GetQualityLevel() == 0 ? 0.65f : 1;
             int x0 = Mathf.Max(0, (int)((from.x - Far) / Square)), x1 = Mathf.Min(all.across - 1, (int)((from.x + Far) / Square)), z0 = Mathf.Max(0, (int)((from.z - Far) / Square)), z1 = Mathf.Min(all.across - 1, (int)((from.z + Far) / Square));
             for (int z = z0; z <= z1; z++)
@@ -59,7 +57,7 @@ namespace ProtectTheKing
                         int kind = Mathf.Clamp((int)s.w, 0, counts.Length - 1);
                         float dx = s.x - from.x, dz = s.z - from.z, d = dx * dx + dz * dz, far = (all.stands[k].x * all.meshes[kind].bounds.size.y > 0.3f ? Far : FarSmall) * near;
                         if (d > far * far) continue;
-                        if (barren && Green((RoadsideShape.Kind)kind) && realm.Away(s) < Realms.AllTrees) continue;
+                        if (Green((RoadsideShape.Kind)kind) && RealmGround.Bare(s) > (s.w - (int)s.w) * 0.85f + 0.02f) continue; // where the ground burns, and under stone, nothing green grows
                         if (counts[kind] == ready[kind].Length) Array.Resize(ref ready[kind], counts[kind] * 2);
                         var stand = all.stands[k];
                         var up = new Vector3(stand.y, 1, stand.z);

@@ -38,12 +38,12 @@ namespace ProtectTheKing
             {
                 looksAt = Time.time + 0.25f;
                 if (eye == null && Camera.main != null) eye = Camera.main.transform;
-                if (eye != null) to = Mathf.InverseLerp(7, -3, Off(new Vector2(eye.position.x, eye.position.z))) * (CastleLife.Raided ? 0.55f : 1);
+                if (eye != null) to = Mathf.InverseLerp(17, -5, Off(new Vector2(eye.position.x, eye.position.z))) * (CastleLife.Raided ? 0.55f : 1);
                 var land = Terrain.activeTerrain;
                 high = eye != null && to > 0 && land != null && eye.position.y - land.SampleHeight(eye.position) - land.transform.position.y > 9.5f && !Physics.Raycast(eye.position, Vector3.up, 7, ~4, QueryTriggerInteraction.Ignore) ? 1 : 0;
             }
             High = Mathf.MoveTowards(High, high, Time.deltaTime * 0.4f);
-            Now = Mathf.MoveTowards(Now, to, Time.deltaTime * 0.5f);
+            Now = Mathf.MoveTowards(Now, to, Time.deltaTime * (to > Now ? 0.5f : 0.15f)); // out of the gate the eye gets used to the dark slowly
         }
 
         /// Metres to the walls, below 0 inside.

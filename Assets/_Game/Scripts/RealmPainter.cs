@@ -10,9 +10,11 @@ namespace ProtectTheKing
     [DefaultExecutionOrder(500)]
     public sealed class RealmPainter : MonoBehaviour
     {
-        const float Near = 17, Step = 3, Glows = 9;
+        const float Near = 17, Step = 3, Glows = 9, FarLow = 30, Shining = 27;
 
-        struct Plant { public Matrix4x4 stand; public Vector3 at; public float size; public Growth kind; }
+        struct Plant { public Matrix4x4 stand; public Vector3 at; public float size, off; public Growth kind; public Realm realm; }
+        sealed class Nearer : IComparer<Plant> { public int Compare(Plant a, Plant b) => a.off.CompareTo(b.off); }
+        static readonly Nearer nearer = new Nearer();
 
         static readonly Dictionary<Realm, List<Plant>> grown = new Dictionary<Realm, List<Plant>>();
         static bool vaulted;
@@ -29,7 +31,8 @@ namespace ProtectTheKing
         readonly List<NightLights.FarGlow> glows = new List<NightLights.FarGlow>();
         readonly Plane[] planes = new Plane[6];
         Vector3 chosenFrom = Vector3.one * 1e6f;
-        Realm aired;
+        readonly MaterialPropertyBlock[] drifting = new MaterialPropertyBlock[3];
+        static readonly int Size = Shader.PropertyToID("_Size"), Rise = Shader.PropertyToID("_Rise"), Many = Shader.PropertyToID("_Share"), Tint = Shader.PropertyToID("_Tint");
         readonly HashSet<Realm> asked = new HashSet<Realm>();
 
         /// The forest is being sorted anew.
@@ -37,42 +40,75 @@ namespace ProtectTheKing
 
         static float Chance(Vector3 at, float which) => Mathf.Repeat(Mathf.Sin(at.x * 12.9898f + at.z * 78.233f + which * 37.719f) * 43758.5453f, 1);
 
+        /// How many of the trees at a place have turned into something else: all in the realm, then fewer and fewer, in groves and gaps, never up to a line.
+        static float Turned(Realm realm, Vector3 at, float away, out float out01)
+        {
+            float groves = Mathf.PerlinNoise(at.x * 0.052f + 300, at.z * 0.052f + 300) - 0.5f;
+            out01 = Mathf.InverseLerp(Realms.AllTrees, Mathf.Lerp(Realms.AllTrees, Realms.SomeTrees, realm.Reach), away + groves * Mathf.Lerp(0, 46, Mathf.InverseLerp(8, 60, away)));
+            return Mathf.Pow(1 - out01, 2.6f);
+        }
+
         /// A tree or bush of the forest: true if something else stands there.
         internal static bool Takes(Vector3 at, bool trunk, float wide, float high, float turn)
         {
             var realm = Realms.At(at, out float away);
-            if (realm == null || !realm.Changes || away > Realms.SomeTrees) return false;
-            if (Chance(at, 1) < Mathf.InverseLerp(Realms.AllTrees, Realms.SomeTrees, away)) return false;
-            float dice = Chance(at, 2);
+            if (realm == null || !realm.Changes) return false;
+            float many = Turned(realm, at, away, out float outside), one = Chance(at, 1), dice = Chance(at, 2);
+            if (one >= many)
+            {
+                // The forest is still the old one, but at the foot of a tree here and there something small has come up that does not belong to it.
+                if (trunk && outside < 1 && one < many + 0.13f * (1 - outside)) Sprout(realm, at, wide, turn, outside);
+                return false;
+            }
             Growth kind;
             float w = Mathf.Clamp(wide, 0.4f, 1.35f), h = Mathf.Clamp(high, 0.4f, 1.4f) * Mathf.Lerp(0.85f, 1.2f, Chance(at, 3));
             if (trunk)
             {
-                kind = away < 4.5f || dice < 0.5f ? realm.Slim : realm.Wide;
+                float road = Mathf.Min(away, RealmGround.Road(at));
+                kind = road < 4.5f || dice < Mathf.Lerp(0.5f, 0.75f, outside) ? realm.Slim : realm.Wide;
+                if (realm.Roofed && away > 21) kind = realm.Wide; // nothing to carry out here
+                float smaller = Mathf.Lerp(1, 0.6f, outside);
                 if (kind == Growth.Column) h = Mathf.Lerp(0.95f, 1.1f, Chance(at, 3)); // these carry the roof
-                else if (away < 8) h = Mathf.Max(h, 0.95f); // no cap or crown in the riders' faces
+                else if (road < 8) h = Mathf.Max(h, 0.95f); // no cap or crown in the riders' faces
+                else h *= smaller;
+                w = Mathf.Max(0.4f, w * smaller);
             }
             else
             {
                 if (dice > 0.72f) return true; // some spots stay bare
-                w = h = Mathf.Lerp(0.65f, 1.5f, Chance(at, 4));
+                w = h = Mathf.Lerp(0.65f, 1.5f, Chance(at, 4)) * Mathf.Lerp(1, 0.55f, outside);
                 kind = realm.Low[dice < 0.32f ? 0 : 1];
-                if (kind == Growth.Fissure || kind == Growth.Rift || kind == Growth.SlimePool) h = 1;
+                if (Flat(kind)) h = 1;
             }
-            var stand = Quaternion.Euler(0, turn * Mathf.Rad2Deg, 0);
-            if (!trunk && Terrain.activeTerrain != null) // what is low lies on the slope
-            {
-                var land = Terrain.activeTerrain; var data = land.terrainData; var p = at - land.transform.position;
-                stand = Quaternion.FromToRotation(Vector3.up, data.GetInterpolatedNormal(p.x / data.size.x, p.z / data.size.z)) * stand;
-            }
-            Add(realm, kind, at, stand, new Vector3(w, h, w));
+            Add(realm, kind, at, Stand(at, turn, !trunk), new Vector3(w, h, w));
             return true;
+        }
+
+        static bool Flat(Growth kind) => kind == Growth.Fissure || kind == Growth.Rift || kind == Growth.SlimePool;
+
+        static Quaternion Stand(Vector3 at, float turn, bool low)
+        {
+            var stand = Quaternion.Euler(0, turn * Mathf.Rad2Deg, 0);
+            var land = Terrain.activeTerrain;
+            if (!low || land == null) return stand; // what is low lies on the slope
+            var data = land.terrainData; var p = at - land.transform.position;
+            return Quaternion.FromToRotation(Vector3.up, data.GetInterpolatedNormal(p.x / data.size.x, p.z / data.size.z)) * stand;
+        }
+
+        static void Sprout(Realm realm, Vector3 at, float wide, float turn, float outside)
+        {
+            float a = Chance(at, 11) * 6.283f, size = Mathf.Lerp(0.62f, 0.34f, outside) * Mathf.Lerp(0.8f, 1.25f, Chance(at, 12));
+            at += new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * (0.45f * wide + 0.75f * size);
+            if (RealmGround.Road(at) < 3.5f) return;
+            if (Terrain.activeTerrain != null) at.y = Terrain.activeTerrain.SampleHeight(at) + Terrain.activeTerrain.transform.position.y;
+            var kind = realm.Low[Chance(at, 13) < 0.5f ? 0 : 1];
+            Add(realm, kind, at, Stand(at, turn, true), new Vector3(size, Flat(kind) ? 1 : size, size));
         }
 
         static void Add(Realm realm, Growth kind, Vector3 at, Quaternion stand, Vector3 size)
         {
             if (!grown.TryGetValue(realm, out var list)) grown[realm] = list = new List<Plant>();
-            list.Add(new Plant { stand = Matrix4x4.TRS(at, stand, size), at = at, size = (Tall(kind) ? 7 : 1.6f) * Mathf.Max(size.x, size.y), kind = kind });
+            list.Add(new Plant { stand = Matrix4x4.TRS(at, stand, size), at = at, size = (Tall(kind) ? 7 : 1.6f) * Mathf.Max(size.x, size.y), kind = kind, realm = realm });
         }
 
         /// Which of them stand on the trunks of trees, see Realms.
@@ -125,6 +161,7 @@ namespace ProtectTheKing
         void OnDestroy()
         {
             foreach (var one in glows) NightLights.Far.Remove(one);
+            NightLights.Far.Remove(dawn);
             foreach (var roof in roofs) if (roof != null) Destroy(roof.GetComponent<MeshFilter>().sharedMesh);
             if (shapes != null) foreach (var shape in shapes) if (shape != null) Destroy(shape);
             Destroy(motes); Destroy(solid); Destroy(vault); Destroy(air);
@@ -138,6 +175,7 @@ namespace ProtectTheKing
             if ((from - chosenFrom).sqrMagnitude > Step * Step) Choose(from);
             // One shape in a frame, long before the fog lets anybody see it.
             if (wanted.Count > 0) { int k = wanted.Dequeue(); if (shapes[k] == null) shapes[k] = RealmShape.Make((Growth)(k / 2), k % 2 == 1); }
+            Gleam(from);
             Draw(eye);
         }
 
@@ -154,28 +192,57 @@ namespace ProtectTheKing
             {
                 if (realm.Around.SqrDistance(new Vector3(from.x, realm.Around.center.y, from.z)) > far * far) continue; // its box is wider than its trees
                 if (!asked.Contains(realm)) { asked.Add(realm); if (realm.Roofed) { Want(Growth.Spike); Want(Growth.Cluster); } Want(realm.Wide); Want(realm.Slim); foreach (var low in realm.Low) Want(low); }
-                foreach (var plant in list) { float dx = plant.at.x - from.x, dz = plant.at.z - from.z; if (dx * dx + dz * dz < far * far) around.Add(plant); }
+                for (int i = 0; i < list.Count; i++) { var plant = list[i]; float dx = plant.at.x - from.x, dz = plant.at.z - from.z; plant.off = dx * dx + dz * dz; if (plant.off < far * far) around.Add(plant); }
             }
+            around.Sort(nearer); // what is near is painted first, and hides the rest before it costs anything
             Shine(from);
         }
 
         /// The nearest of the great glowing ones throw a little of their light into the fog.
         void Shine(Vector3 from)
         {
-            foreach (var one in glows) NightLights.Far.Remove(one);
-            if (Realms.Here == null || !Realms.Here.Changes) return;
-            var here = Realms.Here;
-            int n = 0;
+            for (int i = 0; i < shining; i++) NightLights.Far.Remove(glows[i]);
+            shining = 0; shinesTo = Shining;
             foreach (var plant in around)
             {
-                if (n == glows.Count) break;
-                if (plant.kind != here.Shines || (plant.at - from).sqrMagnitude > 28 * 28 || Chance(plant.at, 9) > 0.45f) continue;
-                var one = glows[n++];
+                if (plant.off > Shining * Shining) break; // they come in order
+                if (plant.kind != plant.realm.Shines || Chance(plant.at, 9) > 0.45f) continue;
+                if (shining == glows.Count) { shinesTo = Mathf.Sqrt(plant.off); break; } // the first that finds no place any more: up to there the others have faded out
+                var one = glows[shining++];
                 bool hangs = plant.stand.m11 < 0;
-                one.place = plant.at + Vector3.up * (hangs ? -1.2f : here.GleamHigh * plant.stand.m11); one.radius = 4.5f; one.bright = 0.13f; one.colour = here.Gleam;
+                one.place = plant.at + Vector3.up * (hangs ? -1.2f : plant.realm.GleamHigh * plant.stand.m11); one.radius = 4.5f; one.bright = 0; one.colour = plant.realm.Gleam;
+                strong[shining - 1] = Mathf.Clamp01(Mathf.Abs(plant.stand.m11)) * plant.realm.Grip(plant.realm.Away(plant.at));
                 NightLights.Far.Add(one);
             }
         }
+        int shining;
+        float shinesTo;
+        readonly float[] strong = new float[(int)Glows];
+
+        /// They grow brighter as one comes nearer: none is lit all at once. And far ahead the fog already has a little of the colour of the realm that comes next.
+        void Gleam(Vector3 from)
+        {
+            for (int i = 0; i < shining; i++) { float dx = glows[i].place.x - from.x, dz = glows[i].place.z - from.z; glows[i].bright = 0.13f * strong[i] * Mathf.Clamp01((shinesTo - Mathf.Sqrt(dx * dx + dz * dz)) / 10); }
+            Realm next = null;
+            foreach (var realm in Realms.Near) if (realm.Airs > 0 && (next == null || Hint(realm) > Hint(next))) next = realm;
+            float to = next == null ? 0 : Hint(next);
+            if (next != hinted && dawn.bright > 0.0005f) { next = null; to = 0; } // the old one goes out first
+            else if (next != null && hinted != next) { hinted = next; float big = next.Gleam.maxColorComponent > 0 ? 1 / next.Gleam.maxColorComponent : 1 / next.Fog.maxColorComponent; var c = next.Gleam.maxColorComponent > 0 ? next.Gleam : next.Fog; dawn.colour = new Color(c.r * big, c.g * big, c.b * big); }
+            dawn.bright = Mathf.MoveTowards(dawn.bright, to, Time.deltaTime * 0.03f);
+            if (hinted != null && dawn.bright > 0.0005f)
+            {
+                Vector3 best = hinted.Line[0]; float least = float.MaxValue;
+                foreach (var p in hinted.Line) { float dx = p.x - from.x, dz = p.z - from.z, d = dx * dx + dz * dz; if (d < least) { least = d; best = p; } }
+                Vector3 way = best + Vector3.up * 3 - from;
+                dawn.place = from + Vector3.ClampMagnitude(way, FogWeather.VisibleDistance + 8);
+                if (!dawns) { NightLights.Far.Insert(0, dawn); dawns = true; }
+            }
+            else if (dawns) { NightLights.Far.Remove(dawn); dawns = false; }
+        }
+        static float Hint(Realm realm) => realm.Torches < 0.5f ? 0 : 0.16f * Mathf.Clamp01(realm.Airs * 5) * Mathf.InverseLerp(26, 62, realm.Off); // a dark wood has no light to send
+        readonly NightLights.FarGlow dawn = new NightLights.FarGlow { radius = 13 };
+        Realm hinted;
+        bool dawns;
 
         void Draw(Camera eye)
         {
@@ -186,14 +253,23 @@ namespace ProtectTheKing
                 var from = eye.transform.position;
                 float far = FogWeather.VisibleDistance + 5;
                 GeometryUtility.CalculateFrustumPlanes(eye, planes);
-                foreach (var plant in around)
+                float low = Mathf.Min(far, FarLow), past = (far + Step) * (far + Step);
+                for (int i = 0; i < around.Count; i++)
                 {
-                    float dx = plant.at.x - from.x, dz = plant.at.z - from.z, d = dx * dx + dz * dz, reach = plant.size < 3 ? Mathf.Min(far, 30) : far;
+                    var plant = around[i];
+                    if (plant.off > past) break; // in order, so all the others are farther still
+                    float dx = plant.at.x - from.x, dz = plant.at.z - from.z, d = dx * dx + dz * dz, reach = plant.size < 3 ? low : far;
                     if (d > reach * reach) continue;
                     // The two sides of the view are enough; hardly anything stands above or below it.
                     if (planes[0].GetDistanceToPoint(plant.at) < -plant.size || planes[1].GetDistanceToPoint(plant.at) < -plant.size || planes[4].GetDistanceToPoint(plant.at) < -plant.size) continue;
                     int k = (int)plant.kind * 2 + (d > Near * Near ? 1 : 0);
                     if (counts[k] == ready[k].Length) Array.Resize(ref ready[k], counts[k] * 2);
+                    if (reach == low && d > (low - 7) * (low - 7)) // the low ones grow out of the ground as one comes nearer, instead of popping up
+                    {
+                        float grown = 0.05f + 0.95f * Mathf.SmoothStep(0, 1, (low - Mathf.Sqrt(d)) / 7);
+                        ref var m = ref plant.stand;
+                        m.m00 *= grown; m.m01 *= grown; m.m02 *= grown; m.m10 *= grown; m.m11 *= grown; m.m12 *= grown; m.m20 *= grown; m.m21 *= grown; m.m22 *= grown;
+                    }
                     ready[k][counts[k]++] = plant.stand;
                     all++;
                 }
@@ -201,12 +277,14 @@ namespace ProtectTheKing
                 var look = new RenderParams(solid) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = box };
                 for (int k = 0; k < counts.Length; k++) if (shapes[k] != null) for (int at = 0; at < counts[k]; at += 500) Graphics.RenderMeshInstanced(look, shapes[k], 0, ready[k], Mathf.Min(500, counts[k] - at), at);
             }
-            var here = Realms.Here;
-            if (here != null && here.MoteShare > 0 && Realms.Share > 0.15f)
+            // First a few of them drift by, then more: that is how one hears of a realm before one sees it.
+            int airs = 0;
+            foreach (var realm in Realms.Near)
             {
-                if (aired != here) { aired = here; air.SetFloat("_Size", here.MoteSize); air.SetFloat("_Rise", here.MoteRise); air.SetFloat("_Share", here.MoteShare); }
-                air.SetColor("_Tint", here.Motes * (Realms.Share * Realms.Flare));
-                Graphics.RenderMesh(new RenderParams(air) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = new Bounds(eye.transform.position, Vector3.one * 30) }, motes, 0, Matrix4x4.identity);
+                if (realm.MoteShare <= 0 || realm.Airs < 0.03f || airs == drifting.Length) continue;
+                var own = drifting[airs++] ??= new MaterialPropertyBlock();
+                own.SetFloat(Size, realm.MoteSize); own.SetFloat(Rise, realm.MoteRise); own.SetFloat(Many, realm.MoteShare * realm.Airs); own.SetColor(Tint, realm.Motes * (Mathf.Lerp(0.45f, 1, realm.Airs) * Realms.Flare));
+                Graphics.RenderMesh(new RenderParams(air) { matProps = own, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = new Bounds(eye.transform.position, Vector3.one * 30) }, motes, 0, Matrix4x4.identity);
             }
 #if UNITY_EDITOR
             if (Time.frameCount % 30 == 0) drawn = "drawn " + all + " of " + around.Count + " near, points " + Points();

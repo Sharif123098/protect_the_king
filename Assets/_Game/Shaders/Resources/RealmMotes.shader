@@ -39,7 +39,7 @@ Shader "ProtectTheKing/Realm Motes"
                 // Wraps round the eye, so it is always the same few cards.
                 float3 off = frac((at - _WorldSpaceCameraPos) / box) * box - box * 0.5;
                 float away = length(off);
-                float seen = smoothstep(0.5, 1.6, away) * (1 - smoothstep(6.5, 10.5, away)) * (1 - smoothstep(3.0, 4.4, abs(off.y))) * step(input.own.x, _Share);
+                float seen = smoothstep(0.5, 1.6, away) * (1 - smoothstep(6.5, 10.5, away)) * (1 - smoothstep(3.0, 4.4, abs(off.y))) * saturate((_Share * 1.1 - input.own.x) * 9);
                 float3 view = mul((float3x3)UNITY_MATRIX_V, off);
                 view.xy += (input.uv * 2 - 1) * (_Size * (0.6 + input.own.y) * (1 + away * 0.05) * step(0.001, seen));
                 o.positionCS = mul(UNITY_MATRIX_P, float4(view, 1));
