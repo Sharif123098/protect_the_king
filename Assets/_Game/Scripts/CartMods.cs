@@ -13,6 +13,7 @@ namespace ProtectTheKing
         bool told;
         Goods hubs, roof, aboard;
         CartFittings fittings;
+        internal static int Cuts, Bolts, Mended; // for tests
         Threat aimsAt;
 
         /// Takes over what is worn now.
@@ -58,6 +59,7 @@ namespace ProtectTheKing
                 if (!t.ScaresKing || t.Hidden || off.sqrMagnitude > 30 || Mathf.Abs(off.y) > 1.6f || Off(transform, t.Position, CartBody.Side, CartBody.Rear - 0.9f, CartBody.Front + 0.8f) > 1 + t.Girth * 0.5f) continue;
                 Vector3 local = transform.InverseTransformPoint(t.Position), wheel = transform.TransformPoint(new Vector3(local.x > 0 ? CartBody.Half : -CartBody.Half, 0.6f, local.z > 0 ? CartBody.Front : CartBody.Rear));
                 t.TakeHit(bite, wheel);
+                Cuts++;
                 Sounds.Play(Noise.Slash, wheel, 0.6f);
             }
         }
@@ -70,7 +72,7 @@ namespace ProtectTheKing
             for (int i = Life.All.Count - 1; i >= 0; i--)
             {
                 var one = Life.All[i];
-                if (one.Who != Who.King && one.Standing && one.Share < 1 && (one.Position - here).sqrMagnitude < Near * Near) one.Heal(one.Full * aboard.Mend);
+                if (one.Who != Who.King && one.Standing && one.Share < 1 && (one.Position - here).sqrMagnitude < Near * Near) { one.Heal(one.Full * aboard.Mend); Mended++; }
             }
         }
 
@@ -100,6 +102,7 @@ namespace ProtectTheKing
             if (!aims || now < nextBolt || Quaternion.Angle(bow.rotation, to) > 4 || Volley.Instance == null) return;
             nextBolt = now + BoltEvery * Random.Range(0.85f, 1.15f);
             Volley.Instance.Bolt(from + bow.forward * 0.6f, Volley.Aim(from, at + Random.insideUnitSphere * 0.25f, BoltSpeed), roof.Bolt);
+            Bolts++;
             bow.rotation *= Quaternion.Euler(-9, 0, 0); // it kicks
         }
 
@@ -119,7 +122,7 @@ namespace ProtectTheKing
             return best;
         }
 
-        /// From up there it shoots over the heads of the men: only those close before the enemy are in the way.
+        /// From up there it shoots over the heads of the men: only those whom the bolt would meet lower than their hats are in the way.
         static bool FreeLine(Vector3 from, Vector3 to)
         {
             Vector3 way = Walker.Flat(to - from);
@@ -131,12 +134,12 @@ namespace ProtectTheKing
                 if (one.Who == Who.King) continue;
                 Vector3 off = Walker.Flat(one.Position - from);
                 float along = Vector3.Dot(off, way);
-                if (along > far * 0.4f && along < far + 0.5f && (off - way * along).sqrMagnitude < 0.45f) return false;
+                if (along > 0 && along < far + 0.4f && (off - way * along).sqrMagnitude < 0.3f && Mathf.Lerp(from.y, to.y + 0.6f, along / far) < one.Position.y + 1.95f) return false;
             }
             return true;
         }
 
         /// For tests.
-        internal string TellMods() => "firm " + firm + ", shakes " + shakes + ", swift " + swift + ", even " + even + ", lamp " + lamp.intensity.ToString("0.0") + " over " + lamp.range.ToString("0.0") + " m, speed " + speed.ToString("0.00") + ", bite " + (hubs != null ? hubs.Bite : 0) + ", aims at " + (aimsAt != null ? aimsAt.name + " " + (aimsAt.Position - transform.position).magnitude.ToString("0") + " m" : "nobody") + ", next bolt in " + (nextBolt - Time.time).ToString("0.0");
+        internal string TellMods() => "cuts " + Cuts + ", bolts " + Bolts + ", mended " + Mended + ", firm " + firm + ", shakes " + shakes + ", swift " + swift + ", even " + even + ", lamp " + lamp.intensity.ToString("0.0") + " over " + lamp.range.ToString("0.0") + " m, speed " + speed.ToString("0.00") + ", bite " + (hubs != null ? hubs.Bite : 0) + ", aims at " + (aimsAt != null ? aimsAt.name + " " + (aimsAt.Position - transform.position).magnitude.ToString("0") + " m" : "nobody") + ", next bolt in " + (nextBolt - Time.time).ToString("0.0");
     }
 }

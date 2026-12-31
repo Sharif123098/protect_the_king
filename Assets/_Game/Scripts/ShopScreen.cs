@@ -15,15 +15,28 @@ namespace ProtectTheKing
         /// The frame in which it was closed: its key means nothing to others then.
         internal static int Left { get; private set; } = -1;
 
-        const int Supplies = 0, CellWide = 192, CellHigh = 96, Across = 4, Down = 4;
-        const float Wide = 812, High = 690, TabWide = 158, RowHigh = 70, RowGap = 6;
-        static readonly Crest[] signs = { Crest.Flask, Crest.Crown, Crest.Aim, Crest.Horn, Crest.Wheel, Crest.Shield, Crest.Moon, Crest.Picture, Crest.Banner };
+        const int Supplies = 0, CellWide = 192, CellHigh = 96, Across = 4, Down = 8;
+        const float Wide = 812, High = 690, TabWide = 158, RowHigh = 72, RowGap = 6, Bar = 12;
+        /// The tabs on the left. Everything about the carriage lies under one of them, and there one chooses the part of it. 0: supplies, otherwise a shelf and one more.
+        static readonly (string name, Crest sign, int[] shelves)[] groups =
+        {
+            ("Supplies", Crest.Flask, new[] { 0 }), ("Blades", Crest.Crown, On(Shelf.Blades)), ("Bows", Crest.Aim, On(Shelf.Bows)), ("Guns", Crest.Horn, On(Shelf.Guns)),
+            ("Carriage", Crest.Wheel, On(Shelf.Wheels, Shelf.Springs, Shelf.Hubs, Shelf.Front, Shelf.Roof, Shelf.Aboard, Shelf.Walls, Shelf.Paint)), ("Lamps", Crest.Moon, On(Shelf.Lamps)), ("Torches", Crest.Picture, On(Shelf.Torches)), ("Uniforms", Crest.Banner, On(Shelf.Coats))
+        };
+        static int[] On(params Shelf[] shelves) => Array.ConvertAll(shelves, s => (int)s + 1);
+
+        /// One thing on the shelf that is open.
+        sealed class Line { public Goods Ware; public Image Back; public Text Name; public MenuButton Button; public ScoreTable Scores; public int State = -1; }
 
         static int shelf = 1; // the one that was open last
         Action closed;
         RectTransform goods;
-        readonly MenuButton[] tabs = new MenuButton[Goods.ShelfNames.Length + 1];
-        Text coins, note;
+        readonly MenuButton[] tabs = new MenuButton[groups.Length], parts = new MenuButton[8];
+        readonly List<Line> lines = new List<Line>();
+        readonly List<Score10> scores = new List<Score10>(), worn = new List<Score10>();
+        ScrollRect list;
+        RectTransform window;
+        Text coins, note, potions;
         RenderTexture pictures;
         Material paint;
         bool inWorld;
@@ -57,26 +70,28 @@ namespace ProtectTheKing
             for (int i = 0; i < tabs.Length; i++)
             {
                 int which = i;
-                tabs[i] = MenuKit.Button(i == Supplies ? "Supplies" : Goods.ShelfNames[i - 1], board, topLeft, new Vector2(14, -70 - i * 60), new Vector2(TabWide, 54), 19, () => Turn(which)).Dress(Worth.Small, signs[i]);
+                tabs[i] = MenuKit.Button(groups[i].name, board, topLeft, new Vector2(14, -70 - i * 66), new Vector2(TabWide, 58), 19, () => Turn(groups[which].shelves[0])).Dress(Worth.Small, groups[i].sign);
             }
-            goods = new GameObject("Goods", typeof(RectTransform)).GetComponent<RectTransform>();
-            goods.SetParent(board, false);
-            goods.anchorMin = goods.anchorMax = goods.pivot = topLeft;
-            goods.anchoredPosition = new Vector2(14 + TabWide + 12, -70);
-            goods.sizeDelta = new Vector2(Wide - TabWide - 40, 540);
+            float from = 14 + TabWide + 12, room = Wide - from - 14, part = (room - 18) / 4;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int which = groups[4].shelves[i];
+                parts[i] = MenuKit.Button(Goods.ShelfNames[which - 1], board, topLeft, new Vector2(from + i % 4 * (part + 6), -70 - i / 4 * 60), new Vector2(part, 54), 18, () => Turn(which), TextAnchor.MiddleCenter).Dress(Worth.Small);
+            }
+            Shelves(board, from, room);
             Vector2 low = Vector2.zero, lowRight = new Vector2(1, 0);
             FilmButton.Make(board, low, new Vector2(14, 12), new Vector2(330, 60), 21, "WATCH AD: +" + Purse.PerFilm + " COINS", "", "+" + Purse.PerFilm + " coins", Earned);
             note = MenuKit.Label("Note", board, low, new Vector2(358, 12), new Vector2(270, 60), 16, TextAnchor.MiddleLeft, MenuKit.Dim, "", false, true);
             MenuKit.Button("Back", board, lowRight, new Vector2(-14, 12), new Vector2(150, 60), 22, Close, TextAnchor.MiddleCenter).Dress(Worth.Usual, Crest.Door);
             Say("");
             Paint();
-            Purse.Changed += Fill;
+            Purse.Changed += Refresh;
             Turn(shelf);
         }
 
         void OnDestroy()
         {
-            Purse.Changed -= Fill;
+            Purse.Changed -= Refresh;
             if (pictures != null) { pictures.Release(); Destroy(pictures); }
             if (paint != null) Destroy(paint);
             if (Now != this) return;
@@ -88,6 +103,7 @@ namespace ProtectTheKing
         {
             if (pictures != null && !pictures.IsCreated()) Paint(); // a phone forgets them while another app is in front
             if (!Films.Asking && Controls.Down(Act.Cancel)) Close();
+            Follow();
         }
 
         internal void Close()
@@ -100,7 +116,7 @@ namespace ProtectTheKing
             closed?.Invoke();
         }
 
-        void Say(string words) => note.text = words.Length > 0 ? words : "Every mission pays " + Purse.LeastPay + " to " + Purse.MostPay + " coins: the more men come home, the more.";
+        void Say(string words) => note.text = words.Length > 0 ? words : "Every mission pays " + Purse.LeastPay + " to " + Purse.MostPay + " coins: the more men come home, the more." + (Purse.Tribute > 0 ? " +" + Purse.Tribute + " for its fine looks." : "");
 
         void Earned(bool earned)
         {
@@ -112,44 +128,154 @@ namespace ProtectTheKing
 
         internal void Turn(int to)
         {
-            shelf = Mathf.Clamp(to, 0, tabs.Length - 1);
+            shelf = Mathf.Clamp(to, 0, Goods.ShelfNames.Length);
             Say("");
             Fill();
-            if (!Controls.Touch) tabs[shelf].Select();
+            if (!Controls.Touch) tabs[Group].Select();
         }
 
         // ---- The goods
 
+        static int Group => Mathf.Max(0, Array.FindIndex(groups, g => Array.IndexOf(g.shelves, shelf) >= 0));
+
+        /// The window in which they stand. What does not fit is reached with a finger, the wheel or the keys.
+        void Shelves(Transform board, float from, float room)
+        {
+            Vector2 topLeft = new Vector2(0, 1), topRight = Vector2.one;
+            var box = MenuKit.Box("Shelves", board, topLeft, new Vector2(from, -70), new Vector2(room, 540), new Color(0, 0, 0, 0.01f));
+            box.raycastTarget = true; // the gaps can be dragged, too
+            box.gameObject.AddComponent<RectMask2D>();
+            window = box.rectTransform;
+            goods = new GameObject("Goods", typeof(RectTransform)).GetComponent<RectTransform>();
+            goods.SetParent(window, false);
+            goods.anchorMin = goods.anchorMax = goods.pivot = topLeft;
+            var track = MenuKit.Box("Bar", window, topRight, Vector2.zero, new Vector2(Bar - 4, 0), new Color(1, 1, 1, 0.08f));
+            track.rectTransform.anchorMin = new Vector2(1, 0);
+            var handle = MenuKit.Box("Handle", track.transform, Vector2.zero, Vector2.zero, Vector2.zero, MenuKit.Gold);
+            var bar = track.gameObject.AddComponent<Scrollbar>();
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.handleRect = handle.rectTransform;
+            bar.navigation = new Navigation { mode = Navigation.Mode.None };
+            list = window.gameObject.AddComponent<ScrollRect>();
+            list.viewport = window;
+            list.content = goods;
+            list.horizontal = false;
+            list.elasticity = 0.08f;
+            list.decelerationRate = 0.1f;
+            list.scrollSensitivity = 45;
+            list.verticalScrollbar = bar;
+            list.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        }
+
+        /// With keys: what is chosen comes into sight.
+        GameObject followed;
+        void Follow()
+        {
+            var now = Controls.Touch || EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
+            if (now == followed) return;
+            followed = now;
+            if (now == null) return;
+            foreach (var line in lines)
+            {
+                if (line.Button == null || line.Button.gameObject != now) continue;
+                var row = line.Back.rectTransform;
+                float top = -row.anchoredPosition.y, seen = window.rect.height;
+                goods.anchoredPosition = new Vector2(0, Mathf.Clamp(goods.anchoredPosition.y, Mathf.Max(0, top + row.sizeDelta.y - seen), top));
+            }
+        }
+
+        /// Another shelf: all of it anew.
         void Fill()
         {
-            coins.text = Purse.Coins.ToString();
-            for (int i = 0; i < tabs.Length; i++) { tabs[i].Usual = i == shelf ? MenuKit.Gold : MenuKit.Bone; tabs[i].Small = i != shelf; tabs[i].Paint(); }
+            int group = Group;
+            for (int i = 0; i < tabs.Length; i++) { tabs[i].Usual = i == group ? MenuKit.Gold : MenuKit.Bone; tabs[i].Small = i != group; tabs[i].Paint(); }
+            bool carriage = groups[group].shelves.Length > 1;
+            for (int i = 0; i < parts.Length; i++) { bool here = groups[4].shelves[i] == shelf; parts[i].gameObject.SetActive(carriage); parts[i].Usual = here ? MenuKit.Gold : MenuKit.Bone; parts[i].Small = !here; parts[i].Paint(); }
+            window.anchoredPosition = new Vector2(window.anchoredPosition.x, carriage ? -194 : -70);
+            window.sizeDelta = new Vector2(window.sizeDelta.x, carriage ? 416 : 540);
             for (int i = goods.childCount - 1; i >= 0; i--) { var old = goods.GetChild(i).gameObject; old.SetActive(false); Destroy(old); }
-            if (shelf == Supplies)
+            lines.Clear();
+            potions = null;
+            list.velocity = Vector2.zero;
+            goods.anchoredPosition = Vector2.zero;
+            goods.sizeDelta = new Vector2(window.sizeDelta.x - Bar, 0);
+            float y = 0;
+            if (shelf == Supplies) Show(Row(null, ref y), Cell(null));
+            else foreach (var ware in Goods.All) if ((int)ware.Shelf == shelf - 1) Picture(Row(ware, ref y), ware);
+            goods.sizeDelta = new Vector2(goods.sizeDelta.x, y - RowGap);
+            Refresh();
+        }
+
+        static void Picture(Transform picture, Goods ware)
+        {
+            var middle = Vector2.one * 0.5f;
+            if (ware.Shelf == Shelf.Paint || ware.Shelf == Shelf.Coats)
             {
-                Row(0, "Healing potion", "Hold it to the lips of a fallen man, and he stands up as good as new. You carry " + Purse.Potions + ".", out var picture, Purse.PotionPrice, false, false, BuyPotion);
-                Show(picture, Cell(null));
-                return;
+                bool lacquer = ware.Shelf == Shelf.Paint;
+                MenuKit.Box("Main", picture, middle, new Vector2(0, lacquer ? 3 : 0), new Vector2(78, lacquer ? 40 : 46), ware.Main * 1.25f + new Color(0, 0, 0, 1));
+                if (lacquer) MenuKit.Box("Second", picture, middle, new Vector2(0, -20), new Vector2(78, 7), ware.Second);
             }
-            int row = 0;
-            foreach (var ware in Goods.All)
+            else if (ware.Shelf == Shelf.Walls) MenuKit.Box("Sign", picture, middle, Vector2.zero, Vector2.one * 46, ware.Number == 0 ? new Color(0.62f, 0.42f, 0.25f) : ware.Number == 1 ? new Color(0.55f, 0.58f, 0.62f) : new Color(0.85f, 0.9f, 0.97f), MenuArt.Of(Crest.Shield));
+            else if (ware.Mixed) for (int i = 0; i < 4; i++) Glow(picture, new Vector2(-33 + i * 22, 0), 34, Paints.Feast(i));
+            else if (ware.Shelf == Shelf.Lamps || ware.Shelf == Shelf.Torches) Glow(picture, Vector2.zero, 58, ware.Glow);
+            else if (Drawn(ware)) Now.Show(picture, Cell(ware));
+            else MenuKit.Box("Sign", picture, middle, Vector2.zero, Vector2.one * 46, ware.Shelf == Shelf.Roof ? MenuKit.Gold : new Color(0.4f, 0.42f, 0.46f), MenuArt.Of(ware.Shelf == Shelf.Roof ? Crest.Crown : ware.Shelf == Shelf.Front ? Crest.Moon : ware.Shelf == Shelf.Aboard ? Crest.Door : Crest.Wheel));
+        }
+
+        /// Prices, scores and what is in use. Nothing is built anew but a button that says something else.
+        void Refresh()
+        {
+            coins.text = Purse.Coins.ToString();
+            if (potions != null) potions.text = PotionWords;
+            foreach (var line in lines)
             {
-                if ((int)ware.Shelf != shelf - 1) continue;
-                var mine = ware;
-                bool owned = Purse.Owns(ware), worn = Purse.Worn(ware.Shelf) == ware;
-                Row(row++, ware.Name, ware.Words, out var picture, ware.Price, owned, worn, () => Press(mine));
-                if (ware.Shelf <= Shelf.Guns) Show(picture, Cell(ware));
-                else if (ware.Shelf == Shelf.Paint || ware.Shelf == Shelf.Coats)
+                var ware = line.Ware;
+                bool owned = ware != null && Purse.Owns(ware), used = ware != null && Purse.Worn(ware.Shelf) == ware;
+                int price = ware == null ? Purse.PotionPrice : ware.Price, state = used ? 0 : owned ? 1 : Purse.Coins >= price ? 2 : 3;
+                if (ware != null)
                 {
-                    var middle = Vector2.one * 0.5f;
-                    bool lacquer = ware.Shelf == Shelf.Paint;
-                    MenuKit.Box("Main", picture, middle, new Vector2(0, lacquer ? 3 : 0), new Vector2(78, lacquer ? 40 : 46), ware.Main * 1.25f + new Color(0, 0, 0, 1));
-                    if (lacquer) MenuKit.Box("Second", picture, middle, new Vector2(0, -20), new Vector2(78, 7), ware.Second);
+                    Scores.Of(ware, scores);
+                    if (!used) Scores.Of(Purse.Worn(ware.Shelf), worn);
+                    line.Scores.Set(scores, used ? null : worn);
                 }
-                else if (ware.Shelf == Shelf.Walls) MenuKit.Box("Sign", picture, Vector2.one * 0.5f, Vector2.zero, Vector2.one * 46, ware.Number == 0 ? new Color(0.62f, 0.42f, 0.25f) : ware.Number == 1 ? new Color(0.55f, 0.58f, 0.62f) : new Color(0.85f, 0.9f, 0.97f), MenuArt.Of(Crest.Shield));
-                else if (ware.Mixed) for (int i = 0; i < 4; i++) Glow(picture, new Vector2(-33 + i * 22, 0), 34, Paints.Feast(i));
-                else Glow(picture, Vector2.zero, 58, ware.Glow);
+                if (state == line.State) continue;
+                line.State = state;
+                line.Back.color = used ? new Color(0.3f, 0.23f, 0.11f, 0.75f) : new Color(1, 1, 1, 0.045f);
+                line.Name.color = used ? MenuKit.Gold : MenuKit.Bone;
+                bool chosen = false;
+                if (line.Button != null)
+                {
+                    chosen = EventSystem.current != null && EventSystem.current.currentSelectedGameObject == line.Button.gameObject;
+                    line.Button.gameObject.SetActive(false);
+                    Destroy(line.Button.gameObject);
+                }
+                line.Button = MenuKit.Button(used ? "In use" : owned ? "Use" : price.ToString(), line.Back.transform, Vector2.one, new Vector2(-6, -8), new Vector2(122, 56), 21, () => Press(ware), TextAnchor.MiddleCenter);
+                line.Button.Dress(Worth.Usual, used ? Crest.Tick : owned ? Crest.None : Crest.Coin);
+                if (state == 2) { line.Button.Golden = true; line.Button.Paint(); }
+                if (used) line.Button.Allow(false);
+                else if (chosen && !Controls.Touch) line.Button.Select();
             }
+        }
+
+        static string PotionWords => "Hold it to the lips of a fallen man, and he stands up as good as new. You carry " + Purse.Potions + ".";
+
+        /// ware: null for the potion. Gives the place for its picture.
+        Transform Row(Goods ware, ref float y)
+        {
+            var topLeft = new Vector2(0, 1);
+            float wide = goods.sizeDelta.x, room = wide - 136 - 134;
+            if (ware != null) Scores.Of(ware, scores); else scores.Clear();
+            float high = RowHigh + (scores.Count + 1) / 2 * ScoreTable.Line + (scores.Count > 0 ? 6 : 0);
+            var line = new Line { Ware = ware, Back = MenuKit.Box("Row", goods, topLeft, new Vector2(0, -y), new Vector2(wide, high), Color.clear) };
+            var row = line.Back.transform;
+            y += high + RowGap;
+            var picture = MenuKit.Box("Picture", row, topLeft, new Vector2(6, -6), new Vector2(120, 60), new Color(0.03f, 0.04f, 0.06f, 0.9f)).transform;
+            line.Name = MenuKit.Label("Name", row, topLeft, new Vector2(136, -5), new Vector2(room, 24), 20, TextAnchor.MiddleLeft, MenuKit.Bone, ware == null ? "Healing potion" : ware.Name, true);
+            var words = MenuKit.Label("Words", row, topLeft, new Vector2(136, -30), new Vector2(room, 40), 16, TextAnchor.UpperLeft, new Color(0.78f, 0.79f, 0.81f), ware == null ? PotionWords : ware.Tribute > 0 ? ware.Words + " +" + ware.Tribute + (ware.Tribute == 1 ? " coin" : " coins") + " after every mission." : ware.Words, false, true);
+            if (ware == null) potions = words;
+            else line.Scores = ScoreTable.Make(row, new Vector2(12, -RowHigh), wide - 20, 2, scores.Count, outOf: true);
+            lines.Add(line);
+            return picture;
         }
 
         static void Glow(Transform on, Vector2 at, float size, Color colour)
@@ -161,24 +287,10 @@ namespace ProtectTheKing
         static Sprite light_;
         static Sprite Light { get { if (light_ == null) light_ = MenuKit.Paint(48, 48, (x, y) => { float k = Mathf.Clamp01(1.15f - Mathf.Sqrt(x * x + y * y) * 1.15f); return k * k * (3 - 2 * k); }); return light_; } }
 
-        void Row(int place, string name, string words, out Transform picture, int price, bool owned, bool worn, Action press)
-        {
-            Vector2 topLeft = new Vector2(0, 1), left = new Vector2(0, 0.5f), right = new Vector2(1, 0.5f);
-            float wide = goods.sizeDelta.x;
-            var row = MenuKit.Box("Row", goods, topLeft, new Vector2(0, -place * (RowHigh + RowGap)), new Vector2(wide, RowHigh), worn ? new Color(0.3f, 0.23f, 0.11f, 0.75f) : new Color(1, 1, 1, 0.045f)).transform;
-            picture = MenuKit.Box("Picture", row, left, new Vector2(6, 0), new Vector2(120, 60), new Color(0.03f, 0.04f, 0.06f, 0.9f)).transform;
-            float room = wide - 136 - 134;
-            MenuKit.Label("Name", row, topLeft, new Vector2(136, -5), new Vector2(room, 24), 19, TextAnchor.MiddleLeft, worn ? MenuKit.Gold : MenuKit.Bone, name, true);
-            MenuKit.Label("Words", row, topLeft, new Vector2(136, -30), new Vector2(room, 38), 15, TextAnchor.UpperLeft, new Color(0.74f, 0.75f, 0.77f), words, false, true);
-            var button = MenuKit.Button(worn ? "In use" : owned ? "Use" : price.ToString(), row, right, new Vector2(-6, 0), new Vector2(122, 54), 21, press, TextAnchor.MiddleCenter);
-            button.Dress(Worth.Usual, worn ? Crest.Tick : owned ? Crest.None : Crest.Coin);
-            if (!owned && Purse.Coins >= price) { button.Golden = true; button.Paint(); }
-            if (worn) button.Allow(false);
-        }
-
         void Press(Goods ware)
         {
-            if (Purse.Owns(ware)) { Purse.Wear(ware); Say(ware.Name + ": in use now."); }
+            if (ware == null) BuyPotion();
+            else if (Purse.Owns(ware)) { Purse.Wear(ware); Say(ware.Name + ": in use now."); }
             else if (Purse.Buy(ware)) { Sounds.Play(Noise.Coins, 0.7f); Say(ware.Name + " is yours."); }
             else Missing(ware.Price);
         }
@@ -191,13 +303,15 @@ namespace ProtectTheKing
 
         void Missing(int price) => Say(price > Purse.Coins ? "You need " + (price - Purse.Coins) + " more coins. An ad brings " + Purse.PerFilm + "." : "You cannot carry more.");
 
-        // ---- Their pictures: every weapon is drawn once into one small sheet
+        // ---- Their pictures: everything that has a shape is drawn once into one small sheet
+
+        static bool Drawn(Goods ware) => ware.Shelf <= Shelf.Guns || ware.Shelf >= Shelf.Wheels && Goods.Shaped(ware) != null;
 
         static int Cell(Goods ware)
         {
             if (ware == null) return Across * Down - 1;
             int before = 0;
-            foreach (var one in Goods.All) { if (one == ware) return before; if (one.Shelf <= Shelf.Guns) before++; }
+            foreach (var one in Goods.All) { if (one == ware) return before; if (Drawn(one)) before++; }
             return 0;
         }
 
@@ -222,19 +336,32 @@ namespace ProtectTheKing
             var draw = new CommandBuffer { name = "Shop Pictures" };
             draw.SetRenderTarget(pictures);
             draw.ClearRenderTarget(true, true, Color.clear);
-            foreach (var ware in Goods.All) if (ware.Shelf <= Shelf.Guns) Draw(Cell(ware), Goods.Shaped(ware), ware.Shelf == Shelf.Blades ? Quaternion.LookRotation(new Vector3(0.97f, 0.22f, 0), new Vector3(-0.22f, 0.97f, 0)) : ware.Shelf == Shelf.Bows ? Quaternion.LookRotation(Vector3.up, Vector3.right) : Quaternion.LookRotation(new Vector3(0.98f, 0.17f, 0), Vector3.up));
+            foreach (var ware in Goods.All) if (Drawn(ware)) Draw(Cell(ware), Goods.Shaped(ware), ware.Shelf >= Shelf.Wheels ? Turned(ware) : ware.Shelf == Shelf.Blades ? Quaternion.LookRotation(new Vector3(0.97f, 0.22f, 0), new Vector3(-0.22f, 0.97f, 0)) : ware.Shelf == Shelf.Bows ? Quaternion.LookRotation(Vector3.up, Vector3.right) : Quaternion.LookRotation(new Vector3(0.98f, 0.17f, 0), Vector3.up), ware.Shelf >= Shelf.Wheels ? CartShape.Look(ware.Shelf, Goods.Shaped(ware)) : (Bounds?)null);
             Draw(Cell(null), models.potion, Quaternion.identity);
             Graphics.ExecuteCommandBuffer(draw);
             draw.Release();
 
-            void Draw(int cell, Mesh mesh, Quaternion turn)
+            void Draw(int cell, Mesh mesh, Quaternion turn, Bounds? part = null)
             {
                 if (mesh == null) return;
-                Vector3 size = mesh.bounds.extents, x = turn * new Vector3(size.x, 0, 0), y = turn * new Vector3(0, size.y, 0), z = turn * new Vector3(0, 0, size.z);
-                float wide = Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), high = Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), half = Mathf.Max(high, wide * CellHigh / CellWide) * 1.08f;
+                var look = part ?? mesh.bounds;
+                Vector3 size = look.extents, x = turn * new Vector3(size.x, 0, 0), y = turn * new Vector3(0, size.y, 0), z = turn * new Vector3(0, 0, size.z);
+                float deep = Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z) + 0.05f, wide = Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), high = Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), half = Mathf.Max(high, wide * CellHigh / CellWide) * 1.08f;
                 draw.SetViewport(new Rect(cell % Across * CellWide, cell / Across * CellHigh, CellWide, CellHigh));
-                draw.SetViewProjectionMatrices(Matrix4x4.Scale(new Vector3(1, 1, -1)) * Matrix4x4.Translate(new Vector3(0, 0, 5)), Matrix4x4.Ortho(-half * 2, half * 2, -half, half, 0.1f, 10));
-                draw.DrawMesh(mesh, Matrix4x4.Rotate(turn) * Matrix4x4.Translate(-mesh.bounds.center), paint, 0, 1);
+                draw.SetViewProjectionMatrices(Matrix4x4.Scale(new Vector3(1, 1, -1)) * Matrix4x4.Translate(new Vector3(0, 0, 5)), Matrix4x4.Ortho(-half * 2, half * 2, -half, half, Mathf.Max(0.1f, 5 - deep), 5 + deep));
+                draw.DrawMesh(mesh, Matrix4x4.Rotate(turn) * Matrix4x4.Translate(-look.center), paint, 0, 1);
+            }
+        }
+
+        /// From where one sees best what it is.
+        static Quaternion Turned(Goods ware)
+        {
+            switch (ware.Shelf)
+            {
+                case Shelf.Wheels: case Shelf.Hubs: return Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, ware.Shelf == Shelf.Hubs ? 48 : 62, 0);
+                case Shelf.Roof: return ware.Bolt > 0 ? Quaternion.Euler(-42, 0, 0) * Quaternion.Euler(0, 68, 0) : Quaternion.Euler(0, 165, 0);
+                case Shelf.Aboard: return ware.Rings ? Quaternion.Euler(-8, 160, 0) : Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, 68, 0);
+                default: return Quaternion.Euler(-10, 0, 0) * Quaternion.Euler(0, 120, 0);
             }
         }
     }

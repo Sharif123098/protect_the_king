@@ -160,6 +160,8 @@ namespace ProtectTheKing.EditorTools
                 case "flames": foreach (var l in CarriedLight.All) Note(l.TellFlame()); break;
                 case "lives": foreach (var g in UnityEngine.Object.FindObjectsByType<Guard>(FindObjectsSortMode.None)) Note("life of " + g.name + " " + g.GetComponent<Life>().Share.ToString("0.00")); break;
                 case "strengths": Note(Guard.TellStrengths()); break;
+                case "scores": Note(Scores.Tell()); break;
+                case "mods": Note(cart.TellMods()); break; // what is fixed to the carriage, and what it does just now
                 case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
                 case "film": Note("film finished: " + TestFilm.Finish(with != "early")); break;
                 case "shop": if (with == "close") ShopScreen.Now?.Close(); else if (ShopScreen.Now != null) ShopScreen.Now.Turn(int.Parse(with)); else ShopScreen.Open(null); break;

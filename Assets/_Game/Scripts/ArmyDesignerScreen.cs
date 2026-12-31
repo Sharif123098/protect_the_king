@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -76,7 +77,7 @@ namespace ProtectTheKing
         /// In which order they stand in the list: first those who serve from the beginning.
         static readonly Duty[] shownAs = { Duty.Outer, Duty.Torch, Duty.Shield, Duty.Archer, Duty.Scout, Duty.Axeman, Duty.Gunner, Duty.Banner, Duty.Rider, Duty.Monk, Duty.Crossbow, Duty.Halberd, Duty.Hound, Duty.Drummer, Duty.Alchemist };
 
-        const float RowHigh = 134, RowGap = 8;
+        const float RowHigh = 186, RowGap = 8, ListHigh = 472;
 
         Canvas screen;
         CanvasGroup fade;
@@ -90,7 +91,10 @@ namespace ProtectTheKing
         readonly Sprite[] heads = new Sprite[ArmyPlan.Kinds];
         MenuButton undo, done, back;
         FilmButton slot;
-        Text total, told;
+        Text total, told, rating;
+        ScoreTable whole;
+        readonly ScoreTable[] worths = new ScoreTable[ArmyPlan.Kinds];
+        readonly List<Score10> scores = new List<Score10>(), was = new List<Score10>();
         Sprite bolt;
 
         static readonly Color Clear = new Color(0.97f, 0.96f, 0.93f), Soft1 = new Color(0.8f, 0.82f, 0.84f), Row = new Color(0.085f, 0.105f, 0.14f, 1), RowShut = new Color(0.05f, 0.06f, 0.08f, 1);
@@ -123,6 +127,12 @@ namespace ProtectTheKing
                 unlock[i].gameObject.SetActive(!serves);
                 locks[i].SetActive(!serves);
             }
+            Scores.Of(ArmyPlan.Now, was);
+            Scores.Of(plan, scores);
+            int by = scores[0].Points - was[0].Points;
+            rating.text = scores[0].Points + " / 10" + (by == 0 ? "" : by > 0 ? "  <color=#74d97e>+" + by + "</color>" : "  <color=#f0705f>" + by + "</color>");
+            scores.RemoveAt(0); was.RemoveAt(0);
+            whole.Set(scores, was);
             int over = made.Length - ArmyPlan.Slots;
             total.text = over > 0 ? over + " too many" : made.Length + " of " + ArmyPlan.Slots + " soldiers";
             total.color = over > 0 ? MenuKit.Red : over < 0 ? MenuKit.Gold : Clear;
@@ -146,6 +156,12 @@ namespace ProtectTheKing
             MenuKit.Label("Title", left, topLeft, new Vector2(16, -8), new Vector2(200, 42), 27, TextAnchor.MiddleLeft, Clear, "Your escort", true);
             total = MenuKit.Label("Total", left, topRight, new Vector2(-16, -8), new Vector2(200, 42), 21, TextAnchor.MiddleRight, Clear);
             total.fontStyle = FontStyle.Bold;
+            var strip = MenuKit.Box("Rating", left, topLeft, new Vector2(8, -52), new Vector2(372, 72), new Color(0.3f, 0.23f, 0.11f, 0.55f)).transform;
+            MenuKit.Label("Words", strip, topLeft, new Vector2(10, -3), new Vector2(210, 24), 18, TextAnchor.MiddleLeft, MenuKit.Gold, "Rating of the escort").fontStyle = FontStyle.Bold;
+            rating = MenuKit.Label("Points", strip, topRight, new Vector2(-10, -3), new Vector2(150, 24), 20, TextAnchor.MiddleRight, Clear);
+            rating.fontStyle = FontStyle.Bold;
+            rating.supportRichText = true;
+            whole = ScoreTable.Make(strip, new Vector2(10, -27), 358, 2, 4, 76, 14);
             BuildList();
             slot = FilmButton.Make(left, low, new Vector2(0, 8), new Vector2(372, 74), 22, "WATCH AD: +1 SOLDIER", "", "One more soldier for the escort", won => { if (won) Win(Slot); });
 
@@ -179,14 +195,14 @@ namespace ProtectTheKing
         void BuildList()
         {
             Vector2 topLeft = new Vector2(0, 1), topRight = Vector2.one;
-            var window = MenuKit.Box("List", left, topLeft, new Vector2(8, -54), new Vector2(372, 548), new Color(0, 0, 0, 0.01f));
+            var window = MenuKit.Box("List", left, topLeft, new Vector2(8, -130), new Vector2(372, ListHigh), new Color(0, 0, 0, 0.01f));
             window.raycastTarget = true; // the gaps can be dragged, too
             window.gameObject.AddComponent<RectMask2D>();
             var content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
             content.SetParent(window.transform, false);
             content.anchorMin = content.anchorMax = content.pivot = topLeft;
             content.sizeDelta = new Vector2(354, shownAs.Length * (RowHigh + RowGap) - RowGap);
-            var track = MenuKit.Box("Bar", window.transform, topRight, Vector2.zero, new Vector2(12, 548), new Color(1, 1, 1, 0.08f));
+            var track = MenuKit.Box("Bar", window.transform, topRight, Vector2.zero, new Vector2(12, ListHigh), new Color(1, 1, 1, 0.08f));
             track.raycastTarget = true;
             var handle = MenuKit.Box("Handle", track.transform, Vector2.zero, Vector2.zero, Vector2.zero, MenuKit.Gold);
             handle.raycastTarget = true;
@@ -223,6 +239,9 @@ namespace ProtectTheKing
             counts[kind] = MenuKit.Label("Count", row.transform, topLeft, new Vector2(x + 68, -78), new Vector2(room - 136, 50), 22, TextAnchor.MiddleCenter, Clear);
             counts[kind].fontStyle = FontStyle.Bold;
             more[kind] = MenuKit.Button("+", row.transform, topLeft, new Vector2(x + room - 68, -78), new Vector2(68, 50), 34, () => More(kind), TextAnchor.MiddleCenter);
+            worths[kind] = ScoreTable.Make(row.transform, new Vector2(12, -136), 342, 2, 4, 78, 14);
+            Scores.Of((Duty)kind, scores);
+            worths[kind].Set(scores);
             if ((Duty)kind == Duty.Outer || (Duty)kind == Duty.Torch) return;
             locks[kind] = MenuKit.Box("Lock", row.transform, topLeft, new Vector2(12 + 44 - 25, -38), new Vector2(50, 50), MenuKit.Gold, bolt).gameObject;
             unlock[kind] = FilmButton.Make(row.transform, topLeft, new Vector2(x, -74), new Vector2(room, 54), 17, "WATCH AD - UNLOCK", "", "Unlock: " + ArmyPlan.KindOf((Duty)kind), won => { if (won) Win(kind); });

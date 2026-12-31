@@ -182,7 +182,7 @@ namespace ProtectTheKing
             // What matters most comes first, and is golden.
             bool goes = Game.CanContinue;
             if (goes) goOn = Next("Continue", Crest.Crown, Worth.Main, 92, 34, () => Leave(Game.Continue), Game.ContinueWords);
-            else begin = Next("New journey", Crest.Crown, Worth.Main, 92, 34, Begin, "An evening in the castle, before the first errand");
+            else begin = Next("New journey", Crest.Crown, Worth.Main, 92, 34, Begin, "Straight into the first story");
             design = Next("Design the escort", Crest.Shield, Worth.Usual, 76, 27, Design, "");
             shop = Next("Shop", Crest.Coin, Worth.Usual, 62, 24, () => ShopScreen.Open(() => { Write(); if (!Controls.Touch) shop.Select(); }), "");
             if (goes) begin = Next("New journey", Crest.Banner, Worth.Usual, 62, 24, Begin);
@@ -227,8 +227,8 @@ namespace ProtectTheKing
         {
             sure = false;
             begin.Text = "New journey";
-            shop.Below = Purse.Coins + " coins. Weapons, carriage, lights, uniforms";
-            design.Below = ArmyPlan.Now.Length + " soldiers march with the king";
+            shop.Below = Purse.Coins + " coins. Weapons, lights, and more for the carriage";
+            design.Below = ArmyPlan.Now.Length + " soldiers march with the king.  Rating " + Scores.Rating(ArmyPlan.Now) + " / 10";
             night.Text = Game.LongNight ? "Night: long" : "Night: short";
             night.Below = Game.LongNight ? "every stretch of the road" : "some stretches left out";
             speed.text = MenuKit.Number(Phone.Feeling);
