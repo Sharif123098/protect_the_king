@@ -6,55 +6,102 @@ using UnityEngine;
 
 namespace ProtectTheKing.EditorTools
 {
-    /// Measures how much the men care for a fight: how long until the first acts, and what those do who are near an enemy. Words: fight begin, fight tell.
+    /// Measures how the men take a fight: how long until the first acts, who stays with the king, how many go for one enemy, and what those do who are near one. Words: fight begin, fight tell. For whole rows of fights see FightSeries.
     static class FightProbe
     {
+        const float Beat = 0.1f, AtKing = 6; // metres from the wall of the carriage: so near he is with the king
+
         static readonly Dictionary<string, float> does = new Dictionary<string, float>();
-        static float began = -1, seenAt, actedAt, all, acts, ready, looksAway, strolls, pressed, pressedMen, reacted, reactions, next;
-        static int hurts, dead, downs;
+        static float began = -1, all, acts, ready, covers, idles, pressed, pressedMen, reacted, next;
+        static float fought, home, crowd, moods, sides;
+        static int reactions, hurts, dead, downs, leastHome, mostOn;
         static float harm, least;
 
         static FightProbe() { Life.Hurt += OnHurt; Life.Fell += who => { if (began >= 0 && who.Who == Who.Guard) downs++; }; }
         static void OnHurt(Life who, float much, Vector3 from) { if (began < 0 || who.Who != Who.Guard) return; hurts++; harm += much; least = Mathf.Min(least, who.Share); }
         static readonly List<Threat> foes = new List<Threat>();
         static readonly Dictionary<Threat, float> seen = new Dictionary<Threat, float>();
+        static readonly HashSet<string> atOnce = new HashSet<string>();
+
+        /// The numbers of the last fight, for the averages of a row. In the order of Names.
+        internal static readonly string[] Names = { "first man on it s", "at the king least", "at the king mean", "sides held of 4", "on one enemy most", "on one enemy mean", "kinds of reaction", "at one moment", "fights %", "ready %", "covers %", "idle %", "struck", "harm", "men down" };
+        internal static float[] Numbers()
+        {
+            float of = Mathf.Max(0.01f, all) / 100, time = Mathf.Max(0.01f, fought);
+            return new[] { reacted / Mathf.Max(1, reactions), leastHome, home / time, sides / time, mostOn, crowd / time, does.Count(p => p.Value > 0.5f), moods / time, acts / of, ready / of, covers / of, idles / of, hurts, harm, downs };
+        }
+
+        internal static float Fought => fought;
+
+        static string N(float v, string f = "0.0") => v.ToString(f, CultureInfo.InvariantCulture);
+
+        internal static void Begin()
+        {
+            does.Clear(); seen.Clear(); foes.Clear();
+            began = Time.time;
+            all = acts = ready = covers = idles = pressed = pressedMen = reacted = fought = home = crowd = moods = sides = harm = 0;
+            reactions = hurts = dead = downs = mostOn = 0;
+            leastHome = 99; least = 1;
+        }
 
         public static string Do(string what)
         {
-            if (what == "begin") { does.Clear(); seen.Clear(); foes.Clear(); began = Time.time; seenAt = actedAt = 0; all = acts = ready = looksAway = strolls = pressed = pressedMen = reacted = reactions = 0; hurts = dead = downs = 0; harm = 0; least = 1; return "watching the fight"; }
-            string N(float v, string f = "0.0") => v.ToString(f, CultureInfo.InvariantCulture);
-            float of = Mathf.Max(0.01f, all) / 100;
-            return new StringBuilder("FIGHTCARE ").Append(N(all, "0")).Append(" man-seconds within 22 m of an enemy: fights or shoots ").Append(N(acts / of, "0")).Append("%, ready and facing it ").Append(N(ready / of, "0")).Append("%, looks away ").Append(N(looksAway / of, "0")).Append("%, strolls ").Append(N(strolls / of, "0"))
-                .Append("%; from being seen to the first man on it ").Append(N(reacted / Mathf.Max(1, reactions))).Append(" s (").Append(reactions).Append("); while one is at the king ").Append(N(pressedMen / Mathf.Max(0.01f, pressed))).Append(" men on it over ").Append(N(pressed)).Append(" s\n   the men were struck ").Append(hurts).Append(" times for ").Append(N(harm, "0")).Append(", worst ").Append(N(least * 100, "0")).Append("%, struck down ").Append(downs).Append(", they killed ").Append(dead).Append("\n   ")
-                .Append(string.Join(", ", does.OrderByDescending(p => p.Value).Take(16).Select(p => p.Key + " " + N(p.Value / of, "0") + "%"))).ToString();
+            if (what == "begin") { Begin(); return "watching the fight"; }
+            if (what.StartsWith("series")) return FightSeries.Start(what);
+            var numbers = Numbers();
+            return "FIGHTCARE " + string.Join(", ", Names.Select((n, i) => n + " " + N(numbers[i]))) + "\n   " + N(fought) + " s of fighting, " + N(all, "0") + " man-seconds within 22 m; while one is at the king " + N(pressedMen / Mathf.Max(0.01f, pressed)) + " men on it over " + N(pressed) + " s; worst man " + N(least * 100, "0") + "%, they killed " + dead + "\n   " + Doings(18);
         }
 
-        public static void Frame()
+        internal static string Doings(int most) => string.Join(", ", does.OrderByDescending(p => p.Value).Take(most).Select(p => p.Key + " " + N(p.Value / Mathf.Max(0.01f, all) * 100, "0") + "%"));
+
+        /// Every frame of a test. A word for the log, or null.
+        public static string Frame()
         {
-            if (began < 0 || Time.time < next) return;
-            const float beat = 0.1f;
-            next = Time.time + beat;
+            string told = FightSeries.Frame();
+            if (began < 0 || Time.time < next) return told;
+            next = Time.time + Beat;
             var king = King.Instance;
             for (int i = foes.Count - 1; i >= 0; i--) if (foes[i] == null || !foes[i].Alive) { foes.RemoveAt(i); dead++; }
+            int busiest = 0, awake = 0;
             foreach (var t in Threat.All)
             {
-                if (t.ScaresKing && !t.Hidden && !foes.Contains(t)) foes.Add(t);
                 if (!t.ScaresKing || t.Hidden) continue;
-                int on = Guard.All.Count(g => g.TestFoe == t);
+                awake++;
+                if (!foes.Contains(t)) foes.Add(t);
+                int on = Guard.All.Count(g => g.TestFoe == t), about = Guard.All.Count(g => g.TestFoe == t || g.TestMinds == t);
+                busiest = Mathf.Max(busiest, about);
                 if (!seen.TryGetValue(t, out float at)) seen[t] = at = Time.time;
                 if (at > 0 && on > 0) { reacted += Time.time - at; reactions++; seen[t] = -1; }
-                if (king != null && (king.Rides ? Cart.Gap(t.Position) : (t.Position - king.Position).magnitude) < 2.5f) { pressed += beat; pressedMen += on * beat; }
+                if (king != null && (king.Rides ? Cart.Gap(t.Position) : (t.Position - king.Position).magnitude) < 2.5f) { pressed += Beat; pressedMen += on * Beat; }
             }
+            if (awake == 0 || king == null) return told;
+            fought += Beat;
+            mostOn = Mathf.Max(mostOn, busiest);
+            crowd += busiest * Beat;
+            int with = 0, held = 0;
+            atOnce.Clear();
             foreach (var g in Guard.All)
             {
+                Vector3 off = Walker.Flat(g.Position - king.Position);
+                float gap = king.Rides ? Cart.Gap(g.Position) : off.magnitude;
+                if (gap < AtKing) with++;
+                if (gap < AtKing + 3) held |= 1 << Mathf.RoundToInt(Mathf.Repeat(Vector3.SignedAngle(king.Heading, off, Vector3.up), 360) / 90) % 4;
                 var near = Threat.Nearest(g.Position, 22, true);
                 if (near == null) continue;
-                all += beat;
-                does[g.Doing] = (does.TryGetValue(g.Doing, out float d) ? d : 0) + beat;
-                if (g.TestFoe != null) { acts += beat; continue; }
-                bool faces = Threat.All.Any(t => t.ScaresKing && !t.Hidden && (t.Position - g.Position).sqrMagnitude < 484 && Vector3.Angle(Walker.Flat(t.Position - g.Position), g.transform.forward) < 45);
-                if (faces) ready += beat; else if (g.GetComponent<Walker>().Velocity.magnitude > 0.5f) strolls += beat; else looksAway += beat;
+                all += Beat;
+                does[g.Doing] = (does.TryGetValue(g.Doing, out float d) ? d : 0) + Beat;
+                atOnce.Add(g.Doing);
+                if (g.TestFoe != null) { acts += Beat; continue; }
+                // Weapon up and eyes on it, or weapon up and his back to the king: both are at work. Whoever does neither is idle.
+                bool faces = Threat.All.Any(t => t.ScaresKing && !t.Hidden && (t.Position - g.Position).sqrMagnitude < 484 && Vector3.Angle(Walker.Flat(t.Position - g.Position), g.transform.forward) < 45), outward = Vector3.Angle(off, g.transform.forward) < 75;
+                if (!g.TestTense) idles += Beat; else if (faces) ready += Beat; else if (outward) covers += Beat; else idles += Beat;
             }
+            // In the first two seconds nobody can be where he wants to be.
+            if (fought > 2) leastHome = Mathf.Min(leastHome, with);
+            home += with * Beat;
+            for (int i = 0; i < 4; i++) if ((held & 1 << i) != 0) sides += Beat;
+            moods += atOnce.Count * Beat;
+            return told;
         }
     }
 }

@@ -138,7 +138,7 @@ namespace ProtectTheKing.EditorTools
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); FightProbe.Frame(); }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
             if (GlareProbe.Frame() is string steady) Note(steady);
             if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
             if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); File.WriteAllText("Temp/ptk_play_part.txt", log.ToString()); }
