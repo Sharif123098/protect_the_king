@@ -9,7 +9,7 @@ namespace ProtectTheKing
         const string Key = "ptk.advice"; // men lost, and 1 when the night was lost: until he has looked at his escort
 
         static bool straight; // the menu opens the designer at once
-        static float saidAt;
+        static float saidAt, downAt;
         static int downs, saidOn = -1;
         static bool fought;
 
@@ -21,7 +21,7 @@ namespace ProtectTheKing
             Guard.StruckDown -= OnDown; Guard.StruckDown += OnDown;
         }
 
-        static void OnDown(Guard man) { downs++; fought = true; }
+        static void OnDown(Guard man) { downs++; fought = true; downAt = Time.time; }
 
         static void OnEnded(Outcome how)
         {
@@ -38,7 +38,7 @@ namespace ProtectTheKing
         /// Called now and then on the road: when a fight that cost several men is over, one of the men says it. Once for each stretch.
         internal static void AfterFight()
         {
-            if (!fought || Guard.Alarmed || Journey.Over || Story.Plays) return;
+            if (!fought || Time.time < downAt + 5 || Guard.Alarmed || Journey.Over || Story.Plays) return;
             fought = false;
             int many = downs;
             downs = 0;
