@@ -38,6 +38,10 @@ namespace ProtectTheKing
             EndErrand();
             spied = null;
             Unhorsed(Position + transform.forward * 3);
+            drinksTill = 0;
+            sunkDown = false;
+            if (figure != null) figure.Sinks = false;
+            DropFlask();
             down = true;
             getUpAt = evadeAt = 0;
             minds = joined = null;

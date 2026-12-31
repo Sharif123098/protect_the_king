@@ -66,6 +66,7 @@ namespace ProtectTheKing.EditorTools
                 Purse.Again();
                 File.Delete(KeptPurse);
             }
+            PlayerPrefs.DeleteKey("ptk.advice");
             PlayerPrefs.Save();
             SessionState.SetBool("ptk.touch", false);
             File.Delete(Kept);
@@ -276,6 +277,12 @@ namespace ProtectTheKing.EditorTools
                 case "army": Note(ArmyProbe.Do(with)); break; // army hurt, army tally: see ArmyProbe
                 case "mood": UnityEngine.Object.FindFirstObjectByType<NightMoods>().Begin((NightMood)Enum.Parse(typeof(NightMood), with)); break;
                 case "slip": Note(MotionShots.Watch(with == "on")); break; // how fast standing feet slide
+                case "wound": // wound Outer,0.2: so little is left of the nearest one
+                    var mark = with.Split(',');
+                    var ailing = Guard.All.Where(g => g.Duty.ToString() == mark[0]).OrderBy(g => (g.Position - Commander.Instance.transform.position).sqrMagnitude).First();
+                    float keeps = float.Parse(mark[1], CultureInfo.InvariantCulture) * ailing.Life.Full;
+                    for (int i = 0; i < 9 && ailing.Life.Health > keeps + 1; i++) ailing.Life.TakeHit((ailing.Life.Health - keeps) / 1.6f, ailing.Position + ailing.transform.forward);
+                    Note(ailing.Title + " has " + ailing.Life.Share.ToString("0.00")); break;
                 case "kill": var guard = Guard.All.First(g => g.Duty.ToString() == with); guard.Life.TakeHit(9999, guard.Position + Vector3.forward); break;
                 default: Note(EscortProbe.Do(what, with) ?? "unknown word " + what); return;
             }
@@ -394,6 +401,16 @@ namespace ProtectTheKing.EditorTools
                     for (int i = 0; i < 16 && Physics.Raycast(eyes + off.normalized * 0.7f, off, off.magnitude - 0.5f, ~(1 << 2), QueryTriggerInteraction.Ignore); i++) main.transform.position = eyes + Quaternion.Euler(0, (i % 2 == 0 ? 1 : -1) * (i / 2 + 1) * 22, 0) * off; // nothing before the picture
                     main.transform.LookAt(eyes);
                     Note(wanted + " by " + busy.name + ", " + (Cart.Instance == null ? "" : "seen from the carriage at " + Cart.Instance.transform.InverseTransformPoint(his.position).ToString("0.0")));
+                }
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from == "hurt" || from == "duel") // the nearest man who needs help, or who fights
+            {
+                var him = Guard.Fallen.Concat(Guard.All).Where(g => from == "duel" ? g.Doing == "Fighting" : g.Life.Share < 0.3f || g.Doing == "Drinking" || g.Doing == "Thrown down" || g.Doing == "Fallen").OrderBy(g => (g.Position - at).sqrMagnitude).FirstOrDefault();
+                if (him != null)
+                {
+                    main.transform.position = him.Middle + him.transform.right * (from == "duel" ? 3.6f : 2.2f) + him.transform.forward * 1.3f + Vector3.up * 1.7f;
+                    main.transform.LookAt(him.Middle + Vector3.up * 0.8f + (from == "duel" ? him.transform.forward * 0.8f : Vector3.zero));
                 }
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }

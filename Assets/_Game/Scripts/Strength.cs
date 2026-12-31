@@ -53,7 +53,7 @@ namespace ProtectTheKing
         }
 
         /// What a creature's blow takes from a man on foot in the dark: more than its nature says, so that nobody shrugs it off.
-        const float Toll = 1.25f;
+        const float Toll = 1.15f;
 
         float Bears(float hurt, Vector3 from)
         {

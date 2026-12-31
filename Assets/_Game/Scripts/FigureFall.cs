@@ -18,6 +18,15 @@ namespace ProtectTheKing
         public void Meet(float strong) => motion?.Meet(strong);
         public void Flinch() { if (dead) return; Ready(); motion?.Flinch(); }
 
+        /// Closes the hand that is free around a flask.
+        public void Grasp(Transform flask)
+        {
+            if (motion == null) return;
+            flask.SetParent(bones[motion.DrinksRight ? Bone.HandR : Bone.HandL], false);
+            flask.localPosition = new Vector3(0, -Bone.Grip, 0);
+            flask.localRotation = Quaternion.Euler(90, 0, 0);
+        }
+
         /// 0 to 1, how much his arms and breath have had to do lately.
         public float Tired { get; set; }
         /// Down on one knee because he can no longer stand.
@@ -54,7 +63,7 @@ namespace ProtectTheKing
         {
             if (dead) return;
             Ready();
-            if (motion == null || sits || bones.Length <= Bone.FootR || Away() > FallsFor || (tumble = Tumble.Take()) == null) { Drop(); return; }
+            if (motion == null || sits || bones.Length <= Bone.FootR || Application.isPlaying && Away() > FallsFor || (tumble = Tumble.Take()) == null) { Drop(); return; }
             dead = true;
             settled = playing = false;
             fall = Fall.Watched;

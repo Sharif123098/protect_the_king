@@ -165,6 +165,7 @@ namespace ProtectTheKing
             }
 
             Sparring();
+            if (drinksTill > 0) { Drinks(now); if (drinksTill <= 0) DropFlask(); }
             if (blockAt > 0 && now >= blockAt) { Block(now); return; }
             if (wards) { if (now < blockUntil && Standing(blocks)) figure.Ward(Claw(blocks), false); else wards = false; }
             if (evadeAt > 0 && now >= evadeAt) { evadeAt = 0; if (Standing(evades)) Evade(evades); }
@@ -202,7 +203,7 @@ namespace ProtectTheKing
             Spy(king);
             walker.Strafes = false;
 
-            if (!Covering() && !Spying() && !Bless() && !Tend() && (opponent != null || rides || !StepAside()))
+            if (!Sags(king) && !Covering() && !Spying() && !Bless() && !Tend() && (opponent != null || rides || !StepAside()))
                 switch (Order)
                 {
                     case Order.ProtectKing: Protect(king); break;

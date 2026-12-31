@@ -17,7 +17,7 @@ namespace ProtectTheKing
         bool waits; // until the key is let go
 
         void Awake() => Instance = this;
-        void Start() => WorkHands.Prepare();
+        void Start() { WorkHands.Prepare(); WoundedCall.Make(gameObject); }
 
         void Update()
         {

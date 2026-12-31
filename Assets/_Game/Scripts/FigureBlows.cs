@@ -209,5 +209,19 @@ namespace ProtectTheKing
             else if (!Holds) { p.touch = new Vector3(0.17f, 0.1f, 0.44f); p.touchAim = new Vector3(0, 0.15f, 1); p.touching = Mathf.Max(p.touching, k); }
             if (Holds && !shielded && !bearer) p.left.To(new Arm(0.05f, -0.19f, 0.18f, -1, -0.4f, 0.1f), k);
         }
+
+        internal bool DrinksRight => bearer;
+
+        /// Reaches out for the flask, sets it to his lips, head back, three deep draughts, and wipes his mouth.
+        void Quaff(ref Pose p, float t, float l)
+        {
+            float k = Ease(0, 0.2f, t) * (1 - Ease(l - 0.35f, l, t)), up = Ease(0.25f, 0.6f, t) * (1 - Ease(l - 0.7f, l - 0.35f, t)), gulp = up * Mathf.Max(0, Mathf.Sin((t - 0.6f) * 7.5f)), side = DrinksRight ? 1 : -1;
+            var arm = Arm3(new Arm(0.16f * side, 0.06f, 0.4f, side, -0.6f, 0, 0, 1, 0.15f), new Arm(0.035f * side, 0.33f, 0.235f, side, -0.25f, 0.25f, 0.02f * side, 0.35f + 0.12f * gulp, -1), up);
+            if (DrinksRight) p.right.To(arm, k); else { p.left.To(arm, k); p.shield *= 1 - 0.6f * k; }
+            p.neck.x -= (24 + 5 * gulp) * up;
+            p.spine.x -= 7 * up;
+            p.shrug += 0.012f * gulp;
+            p.look = new Vector2(0, -4); p.looking = Mathf.Max(p.looking, up);
+        }
     }
 }

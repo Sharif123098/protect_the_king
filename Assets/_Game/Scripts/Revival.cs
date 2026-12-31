@@ -103,6 +103,7 @@ namespace ProtectTheKing
         static void Earned(bool earned) { if (earned && Journey.Instance != null) Journey.Instance.Revive(); }
 
         void Restart() { if (!Films.Asking && !Early) Journey.Instance.TryAgain(); }
+        void Army() { if (!Films.Asking && !Early) ArmyAdvice.ToDesigner(); }
         void ToMenu() { if (!Films.Asking && !Early) { Choices.Open = false; Game.ToMenu(); } }
 
         void Close()
@@ -126,7 +127,9 @@ namespace ProtectTheKing
             Vector2 middle = Vector2.one * 0.5f;
             film = FilmButton.Make(root, middle, new Vector2(0, -112), new Vector2(560, 80), 27, kings ? "WATCH AD - THE KING LIVES" : "WATCH AD - GET UP AGAIN", "", Why, Earned);
             again = MenuKit.Button("Restart", root, middle, new Vector2(0, -204), new Vector2(560, 62), 24, Restart, TextAnchor.MiddleCenter).Dress(Worth.Usual, Crest.Again);
-            menu = MenuKit.Button("To the menu", root, middle, new Vector2(0, -278), new Vector2(560, 54), 21, ToMenu, TextAnchor.MiddleCenter).Dress(Worth.Small, Crest.Tower);
+            // The way to a better escort stands right beside the way to the menu.
+            MenuKit.Button("Stronger escort", root, middle, new Vector2(-142, -280), new Vector2(276, 58), 20, Army, TextAnchor.MiddleCenter).Dress(Worth.Small, Crest.Shield);
+            menu = MenuKit.Button("To the menu", root, middle, new Vector2(142, -280), new Vector2(276, 58), 20, ToMenu, TextAnchor.MiddleCenter).Dress(Worth.Small, Crest.Tower);
         }
     }
 }

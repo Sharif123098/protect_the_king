@@ -69,7 +69,8 @@ namespace ProtectTheKing
             Build();
             Write();
             Look(0);
-            if (!Controls.Touch) events.firstSelectedGameObject = (goOn != null ? goOn : begin).gameObject;
+            if (ArmyAdvice.Straight()) Design();
+            else if (!Controls.Touch) events.firstSelectedGameObject = (goOn != null ? goOn : begin).gameObject;
         }
 
         void OnDestroy()
@@ -228,7 +229,7 @@ namespace ProtectTheKing
             sure = false;
             begin.Text = "New journey";
             shop.Below = Purse.Coins + " coins. Weapons, lights, and more for the carriage";
-            design.Below = ArmyPlan.Now.Length + " soldiers march with the king.  Rating " + Scores.Rating(ArmyPlan.Now) + " / 10";
+            design.Below = ArmyAdvice.Under(ArmyPlan.Now.Length + " soldiers march with the king.  Rating " + Scores.Rating(ArmyPlan.Now) + " / 10");
             night.Text = Game.LongNight ? "Night: long" : "Night: short";
             night.Below = Game.LongNight ? "every stretch of the road" : "some stretches left out";
             speed.text = MenuKit.Number(Phone.Feeling);
@@ -251,6 +252,7 @@ namespace ProtectTheKing
 
         void Design()
         {
+            ArmyAdvice.Heard();
             events.sendNavigationEvents = false; // there the arrows move the men
             events.SetSelectedGameObject(null);
             designer.Begin();

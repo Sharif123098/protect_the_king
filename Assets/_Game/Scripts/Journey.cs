@@ -182,6 +182,9 @@ namespace ProtectTheKing
             Doze(king);
         }
 
+        /// Away from the last screen.
+        internal void Go(Action where) { if (Leaving) return; Leaving = true; Films.Break(where); }
+
         /// The king stands before his throne again.
         internal void Win()
         {

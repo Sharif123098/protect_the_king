@@ -12,7 +12,9 @@ namespace ProtectTheKing
         // Takes a bite of what he has in his right hand.
         Eat,
         // In a fight, around the enemy. Keep these three together.
-        Feint, Taunt, Dodge }
+        Feint, Taunt, Dodge,
+        // Drinks from a flask that was thrown to him.
+        Quaff }
     public enum Stance { Easy, Wary, Crouched }
     public enum Role { King, Guard, Enemy, Dummy, Coachman, Queen, Lady, Worker, Villager, Peasant, Healer, Elder, Child, Patient }
     /// What somebody carries in his right hand.
@@ -233,6 +235,7 @@ namespace ProtectTheKing
                 case Gesture.Eat: return 2.6f;
                 case Gesture.Throw: return 1.45f;
                 case Gesture.Bless: return 3.2f;
+                case Gesture.Quaff: return 3.1f;
                 default: return 3; // RaiseLight
             }
         }
@@ -251,7 +254,7 @@ namespace ProtectTheKing
         public Vector3 Waist(Vector3 at) => bones == null || bones.Length <= Bone.Hips ? transform.position + Vector3.up : bones[Bone.Hips].TransformPoint(at);
 
         /// One step of the movement without the game running, for pictures.
-        public void Rehearse(float dt) { fallen = Mathf.MoveTowards(fallen, dead ? 1 : 0, dt / Length(Gesture.Die)); Ready(); Suffer(); motion.Step(dt, fallen, 0); }
+        public void Rehearse(float dt) { if (fall != Fall.None && fall != Fall.Rising && Falls(dt)) return; fallen = Mathf.MoveTowards(fallen, dead ? 1 : 0, dt / Length(Gesture.Die)); Ready(); Suffer(); motion.Step(dt, fallen, 0); }
 
         void Awake() => turn = count++;
 

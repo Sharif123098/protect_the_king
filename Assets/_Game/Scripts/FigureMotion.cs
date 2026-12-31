@@ -611,6 +611,7 @@ namespace ProtectTheKing
                 case (int)Gesture.Feint: Feint(ref p, t, l); break;
                 case (int)Gesture.Taunt: Taunt(ref p, t, l); break;
                 case (int)Gesture.Dodge: Dodge(ref p, t, l); break;
+                case (int)Gesture.Quaff: Quaff(ref p, t, l); break;
 
                 case (int)Gesture.Point:
                 {
@@ -1030,7 +1031,7 @@ namespace ProtectTheKing
             if (sheathed)
             {
                 bool strike = act == (int)Gesture.Attack || act == (int)Gesture.Block;
-                bool want = fallen <= 0 && (strike || !king && !alchemist && !monk && wary > 0.45f && crouch < 0.5f || inHand && act != None && act < OverShoulder && act < (int)Gesture.Throw) && (strike || toil == Labour.None);
+                bool want = fallen <= 0 && (strike || !king && !alchemist && !monk && wary > 0.45f && act != (int)Gesture.Quaff && crouch < 0.5f || inHand && act != None && act < OverShoulder && act < (int)Gesture.Throw) && (strike || toil == Labour.None);
                 if (strike) drawn = Mathf.Max(drawn, 0.98f);
                 drawn = Mathf.MoveTowards(drawn, want ? 1 : 0, dt * 2.2f);
                 bool now = drawn > 0.5f;

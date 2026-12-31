@@ -27,7 +27,9 @@ namespace ProtectTheKing.EditorTools
                 (Duty.Banner, "from the left at the belly", 0.09f, f => f.Strike(At(f, -0.1f, 1.05f, 1.1f), -80, false, 0.42f, 1)), (Duty.Axeman, "axe, over the shoulder", 0.11f, f => f.Strike(At(f, 0, 1.3f, 1.1f), 45, false, 0.6f, 1.8f)),
                 (Duty.Outer, "stab from above", 0.09f, f => f.Strike(At(f, 0, 0.5f, 1.9f), 1, true, 0.4f, 1)), (Duty.Outer, "stab at the chest", 0.09f, f => f.Strike(At(f, 0.1f, 1.3f, 1.9f), 0.4f, true, 0.4f, 1)),
                 (Duty.Shield, "wards a claw from above", 0.09f, f => { f.Ward(At(f, 0.2f, 2.2f, 1), true, 0.9f); f.Meet(1.6f); }), (Duty.Banner, "wards one from the left", 0.09f, f => { f.Ward(At(f, -0.9f, 1.4f, 0.7f), true, 0.9f); f.Meet(1.2f); }),
-                (Duty.Outer, "tired and hurt", 0.2f, f => { f.Tired = 1; f.Sinks = true; })
+                (Duty.Outer, "tired and hurt", 0.2f, f => { f.Tired = 1; f.Sinks = true; }),
+                (Duty.Outer, "drinks", 0.3f, f => { f.Sinks = true; f.Play(Gesture.Quaff); }), (Duty.Torch, "drinks with the other hand", 0.3f, f => { f.Sinks = true; f.Play(Gesture.Quaff); }),
+                (Duty.Outer, "struck down running", 0.14f, f => f.Topple(f.transform.forward * 3.5f, At(f, 0.1f, 0.5f, 0.1f), -f.transform.forward, 3, false)), (Duty.Shield, "thrown back", 0.14f, f => f.Topple(Vector3.zero, At(f, 0.1f, 1.4f, 0.1f), -f.transform.forward, 4, true))
             };
             return Film("Temp/ptk_aimfilm.png", what.Select((w, i) => Still(w.name, w.every, i % 2 == 0 ? 60 : 110)).ToArray(), (put, palette, i) => Acting(put, palette, what[i].man, i, (f, n) => what[i].does(f), 1));
         }

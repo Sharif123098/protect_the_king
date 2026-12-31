@@ -14,7 +14,7 @@ namespace ProtectTheKing
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Gold = new Color(0.92f, 0.72f, 0.36f), Night = new Color(0.02f, 0.03f, 0.045f, 0.42f);
 
-        enum Part { None, Stick, Look, Strike, Guard, Jump, Sneak, Swap, Use, Wheel, Order, Pause, Menu }
+        enum Part { None, Stick, Look, Strike, Guard, Jump, Sneak, Swap, Use, Wheel, Order, Pause, Menu, Heal }
 
         sealed class Button
         {
@@ -91,7 +91,7 @@ namespace ProtectTheKing
         {
             for (int i = 0; i < Fingers; i++) { fingers[i].On = Part.None; touched[i] = false; }
             if (buttons != null) foreach (var b in buttons) { b.Pressed = false; Controls.Press(b.Act, false); }
-            Controls.Press(Act.Run, false); Controls.Press(Act.Faster, false); Controls.Press(Act.Slower, false); Controls.Press(Act.Confirm, false);
+            Controls.Press(Act.Run, false); Controls.Press(Act.Faster, false); Controls.Press(Act.Slower, false); Controls.Press(Act.Confirm, false); Controls.Press(Act.Heal, false);
             Controls.PadMove = Controls.PadLook = Vector2.zero;
         }
 
@@ -119,7 +119,7 @@ namespace ProtectTheKing
             Show();
         }
 
-        bool AnyFinger() { foreach (bool t in touched) if (t) return true; return false; }
+        bool AnyFinger() { for (int i = 0; i < Fingers; i++) if (touched[i] && !AdviceButton.Under(fingers[i].At * unit)) return true; return false; }
 
         void Feel(int id, Vector2 pixel)
         {
@@ -151,6 +151,7 @@ namespace ProtectTheKing
         {
             if (menuOpen || Journey.Over || Story.Plays || Choices.Open) return Part.Menu;
             if (Commander.Instance != null && Commander.Instance.WheelOpen) return Part.Wheel;
+            if (WoundedCall.Hit(at * unit)) return Part.Heal;
             Button best = null;
             float closest = 1;
             foreach (var b in buttons)
@@ -173,6 +174,7 @@ namespace ProtectTheKing
                     f.From = Rest; // the stick itself never moves
                     Stick(ref f);
                     return;
+                case Part.Heal: Controls.Press(Act.Heal, true); return;
                 case Part.Pause: OpenMenu(true); return;
                 case Part.Sneak: sneaks = !sneaks; Controls.Press(Act.Sneak, sneaks); return;
                 case Part.Guard when weapon != Weapon.Sword: aims = !aims; Controls.Press(Act.Guard, aims); return;
@@ -210,6 +212,7 @@ namespace ProtectTheKing
                     if (wheelByDrag && f.Way < 40) return;
                     commander.CloseByTouch();
                     return;
+                case Part.Heal: Controls.Press(Act.Heal, false); return;
                 case Part.Sneak: case Part.Pause: case Part.Look: case Part.Menu: return;
                 case Part.Guard when weapon != Weapon.Sword: return;
             }
