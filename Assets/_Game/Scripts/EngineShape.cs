@@ -12,6 +12,8 @@ namespace ProtectTheKing
         internal static readonly Vector3 Driver = V(0, Big, 3.2f), Runner = V(0, Small, 1.5f), Chimney = V(0, 3.38f, 3.72f), Cock = V(0.9f, 0.95f, 2.1f), Whistle = V(-0.2f, 2.25f, 2.3f);
         /// The driver sits on the left of the cab, the commander stands on the right when he drives.
         internal static readonly Vector3 Seat = V(-0.42f, CartBody.CoachSeat.y, 1.4f), Stand = V(0.46f, Deck + 1, 1.55f);
+        /// While he drives he leans out on the right, before the end of the roof: from the cab chimney and dome would stand in the middle of the road.
+        internal static readonly Vector3 Lean = V(1.12f, Deck + 1, 2.2f);
         /// Out of the cylinder, towards the axle.
         internal static readonly Vector3 Pushes = V(0, -0.669f, 0.743f);
 
@@ -128,11 +130,11 @@ namespace ProtectTheKing
             for (int i = 0; i < 12; i++) { float a = i * Mathf.PI / 6; s.Ball(V(Mathf.Sin(a) * 0.405f, High + Mathf.Cos(a) * 0.405f, 3.93f), V(0.016f, 0.016f, 0.012f), Ink.Steel, -90, 6, 3); }
             s.Group = 7;
             float z0 = Chimney.z;
-            s.Loft(14, Ink.Iron, new[] { new Ring(1.86f, 0.2f, 0.2f, 0.2f, z0), new Ring(1.95f, 0.14f, 0.14f, 0.14f, z0), new Ring(2.1f, 0.115f, 0.115f, 0.115f, z0), new Ring(2.72f, 0.115f, 0.115f, 0.115f, z0), new Ring(3, 0.225f, 0.225f, 0.225f, z0), new Ring(3.2f, 0.245f, 0.245f, 0.245f, z0), new Ring(3.32f, 0.17f, 0.17f, 0.17f, z0), new Ring(3.325f, 0.14f, 0.14f, 0.14f, z0, -0.3f), new Ring(3.25f, 0.02f, 0.02f, 0.02f, z0, -0.4f) });
-            foreach (float y in new[] { 2.12f, 2.7f }) s.Loft(14, Ink.Gold, new[] { new Ring(y - 0.025f, 0.118f, 0.118f, 0.118f, z0), new Ring(y, 0.132f, 0.132f, 0.132f, z0), new Ring(y + 0.025f, 0.118f, 0.118f, 0.118f, z0) });
+            s.Loft(14, Ink.Iron, new[] { new Ring(1.86f, 0.19f, 0.19f, 0.19f, z0), new Ring(1.95f, 0.125f, 0.125f, 0.125f, z0), new Ring(2.1f, 0.095f, 0.095f, 0.095f, z0), new Ring(2.72f, 0.095f, 0.095f, 0.095f, z0), new Ring(3, 0.18f, 0.18f, 0.18f, z0), new Ring(3.2f, 0.195f, 0.195f, 0.195f, z0), new Ring(3.32f, 0.14f, 0.14f, 0.14f, z0), new Ring(3.325f, 0.115f, 0.115f, 0.115f, z0, -0.3f), new Ring(3.25f, 0.02f, 0.02f, 0.02f, z0, -0.4f) });
+            foreach (float y in new[] { 2.12f, 2.7f }) s.Loft(14, Ink.Gold, new[] { new Ring(y - 0.025f, 0.098f, 0.098f, 0.098f, z0), new Ring(y, 0.111f, 0.111f, 0.111f, z0), new Ring(y + 0.025f, 0.098f, 0.098f, 0.098f, z0) });
             // The dome where the driest steam gathers, and pipes from it to the cylinders.
             const float dome = 2.92f;
-            s.Loft(12, Ink.Gold, new[] { new Ring(1.86f, 0.2f, 0.2f, 0.2f, dome), new Ring(1.93f, 0.15f, 0.15f, 0.15f, dome), new Ring(2.1f, 0.145f, 0.145f, 0.145f, dome), new Ring(2.2f, 0.1f, 0.1f, 0.1f, dome), new Ring(2.24f, 0.01f, 0.01f, 0.01f, dome) });
+            s.Loft(12, Ink.Gold, new[] { new Ring(1.86f, 0.19f, 0.19f, 0.19f, dome), new Ring(1.93f, 0.13f, 0.13f, 0.13f, dome), new Ring(2.05f, 0.125f, 0.125f, 0.125f, dome), new Ring(2.14f, 0.085f, 0.085f, 0.085f, dome), new Ring(2.17f, 0.01f, 0.01f, 0.01f, dome) });
             for (int side = -1; side <= 1; side += 2)
                 s.Tube(Ink.Gold, 7, new[] { V(side * 0.1f, 2.02f, dome - 0.05f), V(side * 0.3f, 1.98f, dome - 0.15f), V(side * 0.55f, 1.86f, dome - 0.36f), V(side * 0.72f, 1.78f, 2.36f), V(side * Aside, 1.7f, 2.27f) }, new[] { 0.03f, 0.03f, 0.03f, 0.03f, 0.034f });
             // The lamp on the smoke box.

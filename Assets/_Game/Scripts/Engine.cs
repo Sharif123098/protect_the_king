@@ -12,7 +12,7 @@ namespace ProtectTheKing
         MeshFilter body;
         Mesh usual; // of the carriage, with the bench of the coachman
         ParticleSystem sparks;
-        float turned, wheeled, puffAt, jetUntil, jetAt;
+        float turned, wheeled, puffAt, push, jetUntil, jetAt; // push: how hard the last beat still drives the smoke
         int beat;
 
         /// It stands on the body of the carriage, see CartFittings.
@@ -95,21 +95,23 @@ namespace ProtectTheKing
             Turns = Mathf.Lerp(Turns, by * EngineShape.Big / dt, 1 - Mathf.Exp(-8 * dt));
             if (by != 0) Turn(turned + by);
             float now = Time.time;
-            if (now < jetUntil && now > jetAt) { jetAt = now + 0.09f; int side = beat++ % 2 * 2 - 1; Vector3 cock = EngineShape.Cock; cock.x *= side; MistField.Smoke(root.TransformPoint(cock), root.TransformDirection(new Vector3(side * 2.2f, -0.2f, 0.5f)), 0.8f, 1.2f, 4.5f, 2.2f); }
+            if (now < jetUntil && now > jetAt) { jetAt = now + 0.09f; int side = beat++ % 2 * 2 - 1; Vector3 cock = EngineShape.Cock; cock.x *= side; MistField.Smoke(root.TransformPoint(cock), root.TransformDirection(new Vector3(side * 2.2f, -0.2f, 0.5f)), 0.8f, 1.2f, 5.9f, 2.2f); }
             if (fire <= 0) return false;
+            // The smoke never stops: one puff overlaps the next, and each beat throws up a thicker one. Fast ones are sooner gone, so that there are never many at once.
+            float hard = Mathf.Clamp01(Mathf.Abs(Turns) / 4.5f);
+            push *= Mathf.Exp(-3.5f * dt);
             int quarter = Mathf.FloorToInt(turned / (Mathf.PI * 0.5f));
-            if (quarter != last)
+            bool beats = quarter != last;
+            if (beats) { last = quarter; push = 1; if (Random.value < 0.3f + 0.4f * hard) Spark(1 + (int)(hard * 2.5f)); }
+            else if (now > puffAt && Random.value < 0.06f * fire) Spark(1);
+            if (now > puffAt || beats && now > puffAt - 0.12f)
             {
-                last = quarter;
-                // Each beat throws up a cloud. Fast ones are smaller, so that there are never many at once.
-                float hard = Mathf.Clamp01(Mathf.Abs(Turns) / 4.5f);
-                Blow(Mathf.Lerp(1.5f, 1.3f, hard), 1.6f + hard, Mathf.Lerp(3.2f, 2.2f, hard));
-                if (Random.value < 0.3f + 0.4f * hard) Spark(1 + (int)(hard * 2.5f));
-                puffAt = now + 1.1f;
-                return true;
+                bool rests = Mathf.Abs(Turns) < 0.3f;
+                puffAt = now + (rests ? 0.5f : Mathf.Lerp(0.3f, 0.125f, hard)) * Random.Range(0.8f, 1.2f);
+                Vector3 way = Vector3.up * (0.8f + 1.1f * push) + root.forward * Turns * 0.55f + Random.insideUnitSphere * 0.22f;
+                MistField.Plume(root.TransformPoint(EngineShape.Chimney), way, (1.15f + 0.3f * push) * Mathf.Lerp(0.5f, 1, fire), Mathf.Lerp(3.1f, 1.7f, hard), 2.1f + 0.9f * push);
             }
-            if (now > puffAt) { puffAt = now + Random.Range(0.8f, 1.3f) / Mathf.Max(0.3f, fire); Blow(1.1f * fire, 0.9f, 3); if (Random.value < 0.25f * fire) Spark(1); } // it only breathes
-            return false;
+            return beats;
         }
         int last;
 
@@ -118,14 +120,6 @@ namespace ProtectTheKing
             turned = Mathf.Repeat(to, Mathf.PI * 2);
             great.localRotation = Quaternion.Euler(turned * Mathf.Rad2Deg, 0, 0);
             for (int i = 0; i < 2; i++) { EngineShape.Lay(i * 2 - 1, turned, out var at, out var way); rods[i].SetLocalPositionAndRotation(at, way); }
-        }
-
-        /// Two lumps of smoke, so that no two clouds look alike.
-        void Blow(float size, float up, float lasts)
-        {
-            Vector3 from = root.TransformPoint(EngineShape.Chimney), way = Vector3.up * up + root.forward * Turns * 0.5f;
-            MistField.Smoke(from, way, size, lasts, 2.6f, 2.6f);
-            MistField.Smoke(from + Random.insideUnitSphere * 0.12f, way * Random.Range(0.6f, 0.85f) + Random.insideUnitSphere * 0.3f, size * 0.7f, lasts * 0.85f, 2.2f, 2.6f);
         }
 
         /// Steam hisses out below, on both sides.

@@ -72,7 +72,15 @@ namespace ProtectTheKing
             if (now < lungeFrom) return;
             Vector3 to = Walker.Flat(opponent.Position - Position);
             if (lunge > 0 && to.magnitude < opponent.Girth + 0.8f) return;
-            walker.Nudge(to.normalized * (lunge * Time.deltaTime));
+            Dash(to.normalized * (lunge * Time.deltaTime));
+        }
+
+        /// A quick step in a fight, but never into the carriage or what pulls it.
+        void Dash(Vector3 step)
+        {
+            float gap = Cart.Gap(Position + step);
+            if (gap < 0.3f && gap <= Cart.Gap(Position)) return;
+            walker.Nudge(step);
         }
 
         /// The blade is there. False: only air.
@@ -116,7 +124,7 @@ namespace ProtectTheKing
             if (sparring == Vector3.zero && sparPace == Vector3.zero) return;
             sparPace = Vector3.Lerp(sparPace, sparring, 1 - Mathf.Exp(-8 * Time.deltaTime));
             if (sparring == Vector3.zero && sparPace.sqrMagnitude < 0.0025f) { sparPace = Vector3.zero; return; }
-            walker.Nudge(sparPace * Time.deltaTime);
+            Dash(sparPace * Time.deltaTime);
         }
 
         void CatchBreath()

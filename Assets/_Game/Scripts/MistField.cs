@@ -77,7 +77,7 @@ public class MistField : MonoBehaviour
 
     // ---- Breath in the cold
 
-    struct Breath { public Vector3 at, way; public float age, life, size, seed, pale, thick; public Color light; }
+    struct Breath { public Vector3 at, way; public float age, life, size, seed, pale, thick, rise; public Color light, falls; } // light: what shows of the lamps now, falls: what falls on it
     static readonly Breath[] breaths = new Breath[44];
     static int newest;
     static float lastBreath = -9;
@@ -85,15 +85,22 @@ public class MistField : MonoBehaviour
     Material breathing;
 
     /// A small cloud of breath. Call it only for people and animals near the camera.
-    public static void Puff(Vector3 at, Vector3 way, float size) => Smoke(at, way, size, Random.Range(0.9f, 1.5f), 5, 1.5f);
+    public static void Puff(Vector3 at, Vector3 way, float size) => Smoke(at, way, size, Random.Range(0.9f, 1.5f), 6.4f, 1.5f);
 
-    /// The same from a chimney or a valve: greater, it stays for some seconds and rises. pale: how much lighter than the fog, 5 is steam, less is smoke. thick: how little one sees through it.
-    public static void Smoke(Vector3 at, Vector3 way, float size, float lasts, float pale, float thick)
+    /// The same from a valve: greater. pale: how much lighter than the fog, 6 is steam. thick: how little one sees through it.
+    public static void Smoke(Vector3 at, Vector3 way, float size, float lasts, float pale, float thick) => Add(at, way, size, lasts, pale, thick, 0.05f, 0.077f);
+
+    /// Smoke of wood from a chimney: dark as the night, it goes on rising, and only lamps that it passes brighten it.
+    public static void Plume(Vector3 at, Vector3 way, float size, float lasts, float thick) => Add(at, way, size, lasts, 1.5f, thick, PlumeLit, 0.45f);
+
+    const float PlumeLit = 0.016f; // how much of the lamps' light it catches
+
+    static void Add(Vector3 at, Vector3 way, float size, float lasts, float pale, float thick, float catches, float rise)
     {
         newest = (newest + 1) % breaths.Length;
         var light = Color.black;
         if (NightLights.Instance != null) NightLights.Instance.Warm(at, 1, ref light);
-        breaths[newest] = new Breath { at = at, way = way, life = lasts, pale = pale, thick = thick, size = size * Random.Range(0.8f, 1.25f), seed = Random.value, light = light * 0.05f };
+        breaths[newest] = new Breath { at = at, way = way, life = lasts, pale = pale, thick = thick, size = size * Random.Range(0.8f, 1.25f), seed = Random.value, rise = rise, light = light * catches, falls = light * catches };
         lastBreath = Time.time;
     }
 
@@ -115,15 +122,24 @@ public class MistField : MonoBehaviour
             breathing = new Material(material) { name = "Breath" };
             breathing.SetFloat("_Near", 0.35f);
             breathing.SetFloat("_Soft", 9);
+            breathing.SetFloat("_Brighten", 0.4f); // smoke is darker than mist; what is pale says so itself
             if (lump == null) lump = Lump();
         }
         int n = 0;
-        var wind = new Vector3(FogWeather.Wind.x, 0.35f, FogWeather.Wind.y) * 0.22f;
+        var wind = new Vector3(FogWeather.Wind.x, 0, FogWeather.Wind.y) * 0.22f;
+        var lamps = NightLights.Instance;
+        int turn = Time.frameCount % 12;
         for (int i = 0; i < breaths.Length; i++)
         {
             ref var b = ref breaths[i];
             if (b.life <= 0 || (b.age += dt) > b.life) { b.life = 0; continue; }
             float t = b.age / b.life;
+            if (b.rise > 0.1f) // smoke drifts from lamp to lamp; a look at them every twelfth frame is enough
+            {
+                if (i % 12 == turn && lamps != null) { b.falls = Color.black; lamps.Warm(b.at, 1, ref b.falls); b.falls *= PlumeLit; }
+                b.light = Color.Lerp(b.light, b.falls, 6 * dt);
+            }
+            wind.y = b.rise;
             b.way = Vector3.Lerp(b.way, wind, 1 - Mathf.Exp(-3.2f * dt));
             b.at += b.way * dt;
             var m = Matrix4x4.zero;

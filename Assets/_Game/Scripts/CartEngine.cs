@@ -75,7 +75,7 @@ namespace ProtectTheKing
             whistleAt = Time.time + 6;
             Vector3 at = engine.Root.TransformPoint(EngineShape.Whistle);
             Sounds.Play(Noise.Whistle, at, loud);
-            MistField.Smoke(at, Vector3.up * 2.6f, 0.7f, 1.2f, 4.5f, 2.2f);
+            MistField.Smoke(at, Vector3.up * 2.6f, 0.7f, 1.2f, 5.9f, 2.2f);
             if (Carries) Creature.Heard(at, WhistleHeard);
         }
 

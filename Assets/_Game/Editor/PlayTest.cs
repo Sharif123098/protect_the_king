@@ -164,7 +164,7 @@ namespace ProtectTheKing.EditorTools
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
             if (GlareProbe.Frame() is string steady) Note(steady);
             if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
             if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); File.WriteAllText("Temp/ptk_play_part.txt", log.ToString()); }
@@ -310,6 +310,7 @@ namespace ProtectTheKing.EditorTools
                     his.enabled = false; him.position = lies.Middle - lies.transform.right * 1.1f + Vector3.up * 1.1f; his.enabled = true; Look(lies.Middle); break;
                 case "torment": cart.Torment(); break; // as by claws among the horses, or at the engine
                 case "stick": Note("gets stuck: " + cart.Stick()); break;
+                case "hull": Note(HullProbe.Do(with)); break; // hull begin ... hull tell: did anybody walk through the carriage or what pulls it?
                 case "work": Note(cart.TellWork()); break; // who pushes, and how far his hands are from the wood
                 case "every": what4 = float.Parse(with, CultureInfo.InvariantCulture); break;
                 case "march": Note(MarchProbe.Do()); break; // from the second time on: how the men have walked since the last time
@@ -414,7 +415,8 @@ namespace ProtectTheKing.EditorTools
         /// me: what the commander sees. Otherwise from outside: front, side, back or above of the king; enemy.
         static void Shoot(string from)
         {
-            const int w = 960, h = 540;
+            const int h = 540;
+            int w = from.EndsWith("wide") ? 1200 : 960; // as on a long phone
             var main = Camera.main;
             var target = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var wide = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.DefaultHDR); // painted straight into an ordinary picture, all light above white is cut off before the glow
@@ -511,7 +513,7 @@ namespace ProtectTheKing.EditorTools
                 main.transform.LookAt(burns + Vector3.up * 0.5f);
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
-            else if (from != "me")
+            else if (!from.StartsWith("me"))
             {
                 Vector3 ahead = king.Heading, right = new Vector3(ahead.z, 0, -ahead.x), middle = king.Position + ahead * 1.2f + Vector3.up * 1.2f;
                 var enemy = from == "enemy" ? Threat.Nearest(king.Position, 50, true) : null;
