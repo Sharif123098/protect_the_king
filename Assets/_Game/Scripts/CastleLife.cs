@@ -236,9 +236,13 @@ namespace ProtectTheKing
             if (queen != null) queen.GoTo(queen.Home, 1.5f);
             var master = Take("Stablemaster");
             var groom = Take("Stable boy") ?? Take("Groom") ?? Take("Stable hand");
-            if (master != null) Speech.Say("Stablemaster", master.Position, "The king travels! Horses to the carriage!", 0.9f);
-            StartCoroutine(Harness(0, master, 0.6f));
-            StartCoroutine(Harness(1, groom, 4));
+            if (master != null) Speech.Say("Stablemaster", master.Position, cart.Steams ? "The king travels! Light the fire, give her steam!" : "The king travels! Horses to the carriage!", 0.9f);
+            if (cart.Steams) StartCoroutine(Stoke(master ?? groom));
+            else
+            {
+                StartCoroutine(Harness(0, master, 0.6f));
+                StartCoroutine(Harness(1, groom, 4));
+            }
             var hands = Nearest(3, cart.transform.position, false);
             for (int i = 0; i < hands.Count; i++) StartCoroutine(Load(hands[i], i));
             toLoad = Nth(Nook.Load, 0) < 0 ? 0 : hands.Count;
@@ -253,7 +257,7 @@ namespace ProtectTheKing
             {
                 yield return null;
                 float passed = Time.time - began;
-                if (!cart.Loose(0) && !cart.Loose(1)) { cart.ClimbUp(); if (passed > 6) cart.LightUp(); }
+                if (cart.Pulled) { cart.ClimbUp(); if (passed > 6) cart.LightUp(); }
                 if (passed < Least) continue;
                 int away = 0;
                 foreach (var guard in Guard.All) if (!guard.InPlace) away++;
@@ -264,7 +268,8 @@ namespace ProtectTheKing
             foreach (var guard in Guard.All) if (!guard.InPlace) guard.FallIn();
             if (King.Instance != null && !King.Instance.AtCart) King.Instance.ToCartNow();
             foreach (var one in lookers) if (one != null) one.Play(Random.value < 0.6f ? Gesture.Wave : Gesture.Bow);
-            Speech.Say("Coachman", cart.transform.position + Vector3.up * 2, "All is ready, Captain. The horses want to go, and I want to be back.", 0.8f);
+            Speech.Say("Coachman", cart.transform.position + Vector3.up * 2, cart.Steams ? "All is ready, Captain. She has steam, and I want to be back." : "All is ready, Captain. The horses want to go, and I want to be back.", 0.8f);
+            cart.Whistle(1.2f);
             yield return new WaitForSeconds(3.2f);
             Done();
         }
@@ -299,6 +304,27 @@ namespace ProtectTheKing
             who.GoTo(place, pace);
             float until = Time.time + longest;
             while (Time.time < until && !who.Arrived) yield return null;
+        }
+
+        /// With the steam engine nobody fetches horses: a man goes to the fire box, lays wood on, and lights it.
+        IEnumerator Stoke(Townsman man)
+        {
+            var cart = Cart.Instance;
+            yield return new WaitForSeconds(1);
+            if (man != null)
+            {
+                Vector3 beside = cart.transform.TransformPoint(new Vector3(1.75f, 0, CartBody.Hitch + 1.8f));
+                if ((man.Position - beside).sqrMagnitude > 30 * 30) man.Warp(cart.transform.TransformPoint(new Vector3(12, 0, 8)), -cart.transform.right);
+                yield return Go(man, beside, 2, 16);
+                man.Face(-cart.transform.right);
+                man.Play(Gesture.Fork);
+                yield return new WaitForSeconds(2);
+            }
+            cart.Stoke();
+            if (man == null) yield break;
+            yield return new WaitForSeconds(5);
+            yield return Go(man, cart.transform.TransformPoint(new Vector3(4.4f, 0, 6.5f)), 1.2f, 8);
+            man.Face(cart.transform.position - man.Position);
         }
 
         /// A stable hand fetches one of the horses at the rail, leads it up to the carriage, and buckles it in.

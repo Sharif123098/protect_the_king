@@ -256,17 +256,17 @@ namespace ProtectTheKing
             fleeing = false;
             Pose(afraid ? Threat.Nearest(Position, Close, true) != null || Time.time < life.HurtAt + 3 ? Stance.Crouched : Stance.Wary : Stance.Easy);
             if (hindered != null) { Stand(KingState.Waiting, hindered); return; }
-            if (gear == 0) { Stand(afraid ? KingState.Afraid : KingState.Waiting, "You hold the horses"); return; }
+            if (gear == 0) { Stand(afraid ? KingState.Afraid : KingState.Waiting, cart.Steams ? "You hold the engine" : "You hold the horses"); return; }
             started = true;
             Halted = false;
             State = afraid ? KingState.Afraid : KingState.Walking;
-            Doing = !cart.Driving ? "The horses run!" : gear == 2 ? "You drive at a trot" : "You drive";
+            Doing = !cart.Driving ? cart.Steams ? "Full steam!" : "The horses run!" : gear == 2 ? "You drive at a trot" : "You drive";
             int aim = Mathf.Min(PathIndex + Ahead, path.Count - 1);
             walker.Face(Vector3.zero);
             walker.GoTo(path[aim] + Aside(aim), (gear == 2 ? 4.4f : 2.1f) * Mathf.Lerp(1, Ground, 0.7f));
         }
 
-        /// Ducks behind the boards. When something comes too near, the horse may bolt a stretch along the road.
+        /// Ducks behind the boards. When something comes too near, the horse may bolt a stretch along the road; an engine does not.
         void CowerInCart(RoyalPath path)
         {
             float now = Time.time;
@@ -284,7 +284,7 @@ namespace ProtectTheKing
             }
             if (attacked) cart.Scare();
             // Only where the road ahead is free, and not away from everybody.
-            if (attacked && now >= nextBolt && !Halted && hindered == null && PathIndex < cart.LastStop - 12)
+            if (attacked && !cart.Steams && now >= nextBolt && !Halted && hindered == null && PathIndex < cart.LastStop - 12)
             {
                 nextBolt = now + Random.Range(9f, 20f);
                 bool free = true;

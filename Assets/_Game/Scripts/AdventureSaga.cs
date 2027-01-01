@@ -228,7 +228,9 @@ namespace ProtectTheKing
             var lines = Game.Homeward ? Campaign.Now.OnTheWayHome : Campaign.Now.OnTheWay;
             int n = page.rests / 2, own = (n + page.told) % 3;
             if (own != 0) return "King: \"" + lines[(page.told + n) % lines.Length] + "\"";
-            return "King: \"" + Thoughts[(page.told * 7 + n) % Thoughts.Length] + "\"";
+            string thought = Thoughts[(page.told * 7 + n) % Thoughts.Length];
+            if (Cart.Instance != null && Cart.Instance.Steams && thought.StartsWith("The horses")) thought = "This engine has a name. I asked the coachman. She is called Duchess, after my sister. She smokes as well.";
+            return "King: \"" + thought + "\"";
         }
 
         static readonly string[] Thoughts =

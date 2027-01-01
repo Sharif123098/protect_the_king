@@ -84,7 +84,7 @@ namespace ProtectTheKing
                 Sounds.Play(Noise.HugeStep, at, 1.8f);
                 Feel.Shake(0.1f + 0.16f * share);
                 if (steps % 5 == 2) { Startle(at, 40); Remark(at, "There! Did you see that?", "It is walking around us.", "That was no horse.", "Close up! Close up!", "It is counting us."); }
-                if (steps % 6 == 3 && Cart.Instance != null) { Cart.Instance.Scare(); Sounds.Play(Noise.HorseCall, King.Position + Vector3.up * 2, 1); }
+                if (steps % 6 == 3 && Cart.Instance != null) Cart.Instance.Fright();
             }
             Place = at;
             Vector3 eyes = at + Vector3.up * 2.5f;
@@ -528,7 +528,7 @@ namespace ProtectTheKing
         public override void Clear() { Off(); base.Clear(); }
     }
 
-    /// Too many come from behind. The horses run.
+    /// Too many come from behind. The horses run, or the engine does.
     sealed class Chase : Moment
     {
         const int Pack = 7;
@@ -549,7 +549,7 @@ namespace ProtectTheKing
             AdventureScreen.Aim("Keep up with the carriage");
             Sounds.Play(Noise.StalkerCall, Behind(gap), 3);
             Boons.Cast(Power.Swift, 1.15f, 45);
-            Remark(Behind(20), "Run! There are dozens of them!", "Behind us! Whip the horses!");
+            Remark(Behind(20), "Run! There are dozens of them!", Cart.Instance.Steams ? "Behind us! More wood on the fire!" : "Behind us! Whip the horses!");
             return true;
         }
 
@@ -565,8 +565,8 @@ namespace ProtectTheKing
                 runs = true;
                 stopAt = King.PathIndex;
                 startAt = now;
-                Sounds.Play(Noise.HorseCall, King.Position + Vector3.up * 2 + King.Heading * 4, 1.6f);
-                CommandScreen.Say("The horses run!");
+                if (Cart.Instance.Steams) Cart.Instance.Whistle(); else Sounds.Play(Noise.HorseCall, King.Position + Vector3.up * 2 + King.Heading * 4, 1.6f);
+                CommandScreen.Say(Cart.Instance.Steams ? "Full steam!" : "The horses run!");
             }
             if (!drives) { ours = true; King.Drive(true); King.Rein(2, 0); } else ours = false;
             float pace = King.Velocity.magnitude;
@@ -604,7 +604,7 @@ namespace ProtectTheKing
                 return;
             }
             Renown.Earn(30, "Outran them");
-            AdventureScreen.Tell("They fall back. The horses steam.", 3.4f);
+            AdventureScreen.Tell(Cart.Instance.Steams ? "They fall back. The boiler glows." : "They fall back. The horses steam.", 3.4f);
             if (Dice(0.5f) && Ambushes.Instance != null) Ambushes.Instance.Launch(Kind.Thief, 2, true); // two were faster than the rest
         }
 

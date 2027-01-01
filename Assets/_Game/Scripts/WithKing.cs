@@ -247,7 +247,7 @@ namespace ProtectTheKing
             if ((cart.transform.position - halted).sqrMagnitude > 0.01f) { halted = cart.transform.position; stoodSince = now; return; }
             if (now < stoodSince + 2.5f) return;
             if ((halted - fedAt).sqrMagnitude > 3600) { fedAt = halted; given.Clear(); fed[0] = fed[1] = false; } // the next rest
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 2 && !cart.Steams; i++)
             {
                 if (fed[i]) continue;
                 var horse = cart.HorseOf(i);

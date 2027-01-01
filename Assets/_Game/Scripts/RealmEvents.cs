@@ -147,7 +147,7 @@ namespace ProtectTheKing
                     Realms.Flare = 1;
                     Startle(at);
                     if (Cart.Instance != null) Cart.Instance.Scare();
-                    Say("Off the cracks! Keep off the cracks!", "Something is under us!", "The horses! Hold the horses!");
+                    Say("Off the cracks! Keep off the cracks!", "Something is under us!", Cart.Instance != null && Cart.Instance.Steams ? "The engine! Stop the engine!" : "The horses! Hold the horses!");
                     Attack(Ambushes.Sort.Gang, Ambushes.Sort.Pack);
                     break;
                 }

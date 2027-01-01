@@ -190,7 +190,7 @@ namespace ProtectTheKing
                 step = Step.Waits;
                 next = float.MaxValue;
                 if (rider != null) { rider.Play(Gesture.Salute); rider.Acting = false; }
-                Speech.Say("Messenger", there, Random.value < 0.5f ? "I will wake the stables!" : "I will tell the king. And the horses!", 0.95f);
+                Speech.Say("Messenger", there, Random.value < 0.5f ? "I will wake the stables!" : Purse.Worn(Shelf.Pull).Number > 0 ? "I will tell the king. And the stoker!" : "I will tell the king. And the horses!", 0.95f);
                 Journey.Instance.Prepare();
                 return;
             }

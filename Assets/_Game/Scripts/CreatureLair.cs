@@ -187,7 +187,7 @@ namespace ProtectTheKing
                 away = Mathf.Sqrt(away);
                 float shows = 1, heard = 4.5f;
                 if (him) { Regard(life); shows = seen; heard = (life.Position - lastSeen).sqrMagnitude > 0.01f ? loud : 0; lastSeen = life.Position; }
-                else if (life.Who == Who.King) heard = 14;
+                else if (life.Who == Who.King) heard = Cart.Instance != null && Cart.Instance.Carries ? Cart.Instance.Loud : 14;
                 float ahead = away > 0.1f ? Vector3.Dot(transform.forward, to) / away : 1, reach = sight * shows * (ahead > 0.35f ? 1 : ahead > -0.35f ? 0.45f : 0.07f), more = 0;
                 if (away < reach && (away < 1.5f || !Physics.Linecast(Position + Vector3.up * 1.2f, life.Position + Vector3.up * 1.3f - to * (0.6f / Mathf.Max(away, 0.6f)), 1, QueryTriggerInteraction.Ignore))) more += (1 - away / reach) * 2.3f;
                 if (away < heard * ears) more += (1 - away / (heard * ears)) * 1.1f;
