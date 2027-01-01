@@ -68,8 +68,14 @@ namespace ProtectTheKing
 
         /// Each thing begins at its own distance, so that one is told of a realm long before one is in it: first what drifts in the air, then the ground and what grows, last light and fog.
         static float Ease(float near, float far, float away) => 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(near, far, away));
-        internal float Grip(float away) => Ease(5, 122 * Reach, away);
-        internal float Seeps(float away) => Ease(8, 142 * Reach, away);
+        internal float Grip(float away)
+        {
+            // Even nearly all the way and round only at both ends: so a short border is hardly quicker anywhere than a long one that is steep in its middle.
+            const float Round = 0.12f, Steep = 1 / (1 - Round);
+            float t = Mathf.InverseLerp(5, 83 * Reach, away);
+            return 1 - (t < Round ? Steep * t * t / (2 * Round) : t > 1 - Round ? 1 - Steep * (1 - t) * (1 - t) / (2 * Round) : Steep * (t - Round / 2));
+        }
+        internal float Seeps(float away) => Ease(8, 97 * Reach, away);
         internal float Drifts(float away) => Ease(15, Realms.Farthest, away);
 
         /// Metres to its stretch of road, seen from above.
@@ -93,9 +99,9 @@ namespace ProtectTheKing
     public sealed partial class Realms : MonoBehaviour
     {
         /// Metres from its road where the first sign of a realm is met.
-        internal const float Farthest = 170;
+        internal const float Farthest = 125;
         /// Its trees: up to the first all of them, up to the second fewer and fewer.
-        internal const float AllTrees = 22, SomeTrees = 158;
+        internal const float AllTrees = 22, SomeTrees = 106;
 
         static Color C(float r, float g, float b, float a = 1) => new Color(r, g, b, a);
 
@@ -306,8 +312,16 @@ namespace ProtectTheKing
             var all = path.Everything;
             if (all.Length < 1500) return false; // a small test world
             Woods.Grow(Seed);
-            var spots = Choose(path);
-            book = new Realm[spots.Count];
+            book = Lay(Choose(path), path);
+            RealmGround.Paint(book, all);
+            readyFor = path;
+            return true;
+        }
+
+        /// The chosen places as they lie on the land: their points, how far each reaches, and where the gate is.
+        static Realm[] Lay(List<Spot> spots, RoyalPath path)
+        {
+            var all = path.Everything; var book = new Realm[spots.Count];
             for (int s = 0; s < book.Length; s++)
             {
                 var realm = book[s] = spots[s].realm;
@@ -333,11 +347,9 @@ namespace ProtectTheKing
             {
                 float gap = float.MaxValue;
                 foreach (var other in book) if (other != realm) for (int i = 0; i < other.Line.Length; i += 3) gap = Mathf.Min(gap, realm.Away(other.Line[i]));
-                realm.Reach = Mathf.Clamp(gap * 0.0042f, 0.55f, 1);
+                realm.Reach = Mathf.Clamp(gap * 0.0062f, 0.55f, 1);
             }
-            RealmGround.Paint(book, all);
-            readyFor = path;
-            return true;
+            return book;
         }
 
         static float Flat(Vector3 v) => v.x * v.x + v.z * v.z;

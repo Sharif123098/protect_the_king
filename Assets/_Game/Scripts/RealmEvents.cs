@@ -31,7 +31,7 @@ namespace ProtectTheKing
             if (busy || happened.Contains(realm) || Time.time < waitsUntil || !Adventures.Calm || realm.Away(King.Instance.Position) > 6) return;
             int from = RoyalPath.Instance.Nearest(realm.Line[0]), to = RoyalPath.Instance.Nearest(realm.Line[realm.Line.Length - 1]), first = Mathf.Min(from, to), last = Mathf.Max(from, to);
             float way = Mathf.InverseLerp(first, last, King.Instance.PathIndex);
-            if (way < 0.3f || way > 0.85f) return;
+            if (way < 0.2f || way > 0.88f) return;
             Happen(realm);
         }
 
@@ -103,7 +103,7 @@ namespace ProtectTheKing
             {
                 case RealmKind.Crystal: // something walks towards them, and where it walks the crystals go out
                 {
-                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), at = king.Position + way * 40;
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), at = king.Position + way * 32;
                     Realms.DarkPlace = at;
                     AdventureScreen.Tell("The crystals ahead are going out. One after the other.", 3.5f);
                     for (float t = 0; t < 1; t += Time.deltaTime / 11)
@@ -274,7 +274,7 @@ namespace ProtectTheKing
                 }
                 case RealmKind.Cathedral: // the choir sings, and row after row the candles go out behind them
                 {
-                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), from = king.Position - way * 34;
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), from = king.Position - way * 26;
                     Sounds.Play(Noise.Choir, king.Position + way * 12 + Vector3.up * 5, 1.4f);
                     AdventureScreen.Tell("A choir. The benches are empty.", 3.5f);
                     for (float t = 0; t < 1; t += Time.deltaTime / 12)
@@ -328,7 +328,7 @@ namespace ProtectTheKing
                 }
                 case RealmKind.Lanterns: // music far away; then from ahead one lantern after the other goes out, and all of them burn again at once
                 {
-                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), from = king.Position + way * 38;
+                    Vector3 way = RoyalPath.Instance.Direction(king.PathIndex), from = king.Position + way * 32;
                     Sounds.Play(Noise.Song, king.Position + way * 16, 1);
                     AdventureScreen.Tell("Music. The bowls on the tables are still warm.", 4);
                     yield return new WaitForSeconds(4);
@@ -370,6 +370,9 @@ namespace ProtectTheKing
             for (float t = 0; t < 1; t += Time.deltaTime / seconds) { Realms.Flare = Mathf.Lerp(from, to, Mathf.SmoothStep(0, 1, t)); yield return null; }
             Realms.Flare = to;
         }
+
+        /// What has happened by itself so far, for tests.
+        public static string Tell() { var words = "events:"; if (instance != null) foreach (var realm in instance.happened) words += " " + realm.Kind + (instance.busy ? " (going on)" : ""); return words; }
 
         /// Lets it happen at once, for tests.
         public static bool Test()

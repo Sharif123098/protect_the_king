@@ -84,10 +84,14 @@ namespace ProtectTheKing.EditorTools
             var path = Object.FindFirstObjectByType<RoyalPath>();
             if (path == null) return "ERROR open the world first";
             var words = new StringBuilder(); var gaps = new System.Collections.Generic.List<float>(); var watch = System.Diagnostics.Stopwatch.StartNew();
-            for (int seed = 0; seed < 200; seed++) { var plan = Realms.Plan(path, seed == 0 ? 0 : seed * 7919 + 1, gaps); if (seed < 3) words.Append(plan); }
+            int places = 0; for (int seed = 0; seed < 200; seed++) { var plan = Realms.Plan(path, seed == 0 ? 0 : seed * 7919 + 1, gaps); places += int.Parse(plan.Split(' ')[2]); if (seed < 3) words.Append(plan); }
             gaps.Sort();
-            return words + "200 journeys: metres between two places: least " + gaps[0] + ", a tenth below " + gaps[gaps.Count / 10] + ", half below " + gaps[gaps.Count / 2] + ", a tenth above " + gaps[gaps.Count * 9 / 10] + ", most " + gaps[gaps.Count - 1] + "; " + watch.ElapsedMilliseconds / 200f + " ms each. Lost for visitors:" + Realms.Lost(path);
+            return words + "200 journeys, " + places / 200f + " places each: metres between two places: least " + gaps[0] + ", a tenth below " + gaps[gaps.Count / 10] + ", half below " + gaps[gaps.Count / 2] + ", a tenth above " + gaps[gaps.Count * 9 / 10] + ", most " + gaps[gaps.Count - 1] + "; " + watch.ElapsedMilliseconds / 200f + " ms each. Lost for visitors:" + Realms.Lost(path);
         }
+
+        /// How long each kind of place is felt on the road.
+        [BridgeCommand("realmfelt")]
+        public static string Felt() { var path = Object.FindFirstObjectByType<RoyalPath>(); return path == null ? "ERROR open the world first" : Realms.Felt(path, false) + "\n" + Realms.Felt(path, true); }
 
         static Vector2 Flat(Vector3 v) => new Vector2(v.x, v.z);
 

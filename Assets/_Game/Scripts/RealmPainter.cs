@@ -239,7 +239,7 @@ namespace ProtectTheKing
             }
             else if (dawns) { NightLights.Far.Remove(dawn); dawns = false; }
         }
-        static float Hint(Realm realm) => realm.Torches < 0.5f ? 0 : 0.16f * Mathf.Clamp01(realm.Airs * 5) * Mathf.InverseLerp(26, 62, realm.Off); // a dark wood has no light to send
+        static float Hint(Realm realm) => realm.Torches < 0.5f ? 0 : 0.16f * Mathf.Clamp01(realm.Airs * 5) * Mathf.InverseLerp(22, 48, realm.Off); // a dark wood has no light to send
         readonly NightLights.FarGlow dawn = new NightLights.FarGlow { radius = 13 };
         Realm hinted;
         bool dawns;

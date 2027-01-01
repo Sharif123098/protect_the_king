@@ -17,6 +17,11 @@ namespace ProtectTheKing
         const float Least = 430, Most = 1100, Aside = 200;
         /// Points of a place, 2 m each.
         const int Longest = 71, Shortest = 50;
+        /// So much of that room a place really takes, in its middle; the rest is jungle again. The room itself stays as large, so a saved journey finds its places where they were.
+        const float Takes = 0.52f;
+        /// What is left of a visited place where it is at home, and points of the one at the gate.
+        const float Visited = 0.6f;
+        const int MostVisited = 42, AtGate = 34;
 
         // Where there is room for a place: enough trees, no water, no village, not too steep. First points of such stretches among all points of the roads, from and to, every tenth.
         // Written by the editor's command "realmsites", which has to be asked again when the roads change.
@@ -74,7 +79,7 @@ namespace ProtectTheKing
             }
             var chosen = new List<Spot> { Home(gate) };
             if (Wish != null) chosen.Add(Home(KindOf(Wish.Value)));
-            if (all.Length != PointsThen) { Debug.LogWarning("The roads have changed: ask realmsites for new rooms"); return chosen; }
+            if (all.Length != PointsThen) { Debug.LogWarning("The roads have changed: ask realmsites for new rooms"); return Shorten(); }
 
             bool Fits(Spot spot, float need)
             {
@@ -126,7 +131,22 @@ namespace ProtectTheKing
                 if (again && take.Again != null) spot.realm.Greeting = take.Again;
             }
             chosen.RemoveAll(s => s.realm == null);
-            return chosen;
+            return Shorten();
+
+            // Those at home keep the end that lies nearer to the castle: there a visit begins, and there is the gate.
+            List<Spot> Shorten()
+            {
+                for (int n = 0; n < chosen.Count; n++)
+                {
+                    var old = chosen[n]; int had = old.to - old.from + 1, from;
+                    bool visit = n > 0 && Wish != null && old.realm.Kind == Wish, home = n == 0 || visit;
+                    int keep = Mathf.Min(had, n == 0 ? AtGate : visit ? Mathf.Min(MostVisited, Mathf.RoundToInt(had * Visited)) : Mathf.RoundToInt(had * Takes));
+                    if (!home) from = old.from + (had - keep) / 2;
+                    else from = numbers[0][old.from] <= numbers[0][old.to] ? old.from : old.to - keep + 1;
+                    var spot = New(from, from + keep - 1); spot.realm = old.realm; chosen[n] = spot;
+                }
+                return chosen;
+            }
 
             Realm Pick(IReadOnlyList<Realm> from, Spot spot)
             {
@@ -171,6 +191,35 @@ namespace ProtectTheKing
                 }
                 words.Append('\n');
             }
+            return words.ToString();
+        }
+
+        /// For tests: how many metres of road each kind is felt, more than a tenth and more than half, over some journeys; with visits: on a visit from the menu.
+        public static string Felt(RoyalPath path, bool visits)
+        {
+            int had = Seed; var wish = Wish;
+            var sums = new SortedDictionary<string, (float own, float tenth, float half, int many)>(); var all = new Vector3[System.Enum.GetValues(typeof(Road)).Length][];
+            for (int r = 0; r < all.Length; r++) all[r] = path.PointsAlong((Road)r);
+            for (int turn = 0; turn < (visits ? kinds.Length : 40); turn++)
+            {
+                Seed = turn * 7919 + 1; Wish = visits ? kinds[turn].Kind : (RealmKind?)null;
+                foreach (var realm in Lay(Choose(path), path))
+                {
+                    if (visits && realm.Kind != Wish) continue;
+                    float tenth = 0, half = 0;
+                    foreach (var road in all)
+                    {
+                        float a = 0, b = 0; // a road that only leads past does not count
+                        foreach (var p in road) { if (!realm.Around.Contains(new Vector3(p.x, realm.Around.center.y, p.z))) continue; float g = realm.Grip(realm.Away(p)); if (g > 0.1f) a += 2; if (g > 0.5f) b += 2; }
+                        if (b > half) (tenth, half) = (a, b);
+                    }
+                    string key = realm.AtGate ? "at the gate" : realm.Kind.ToString(); sums.TryGetValue(key, out var s);
+                    sums[key] = (s.own + realm.Line.Length * 2, s.tenth + tenth, s.half + half, s.many + 1);
+                }
+            }
+            Seed = had; Wish = wish;
+            var words = new System.Text.StringBuilder(visits ? "visits: metres of the place, felt above 0.1, above 0.5" : "40 journeys: metres of the place, felt above 0.1, above 0.5");
+            foreach (var (key, s) in sums) words.Append("\n  ").Append(key).Append(' ').Append((s.own / s.many).ToString("0")).Append(' ').Append((s.tenth / s.many).ToString("0")).Append(' ').Append((s.half / s.many).ToString("0")).Append("  x").Append(s.many);
             return words.ToString();
         }
 
