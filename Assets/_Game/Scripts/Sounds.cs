@@ -12,7 +12,8 @@ namespace ProtectTheKing
         Crunch, Slash, Gnaw, Snore, Scrape,
         Bell, Song, Sob, Choir, ChestOpen, TreeFall, HugeStep, Chime, FireUp, ManTalk, ManShout, Drum, Bark,
         Glass, Coins, Drink,
-        Laugh, Claps
+        Laugh, Claps,
+        Chuff, Whistle, Steam
     }
 
     /// Plays every sound of the game. Anyone may call it at any time; it costs nothing when nobody could hear it.

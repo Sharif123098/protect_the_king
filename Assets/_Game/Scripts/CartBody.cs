@@ -28,20 +28,33 @@ namespace ProtectTheKing
             new Vector4(0.3f, 0.72f, 1.45f, 2.45f), new Vector4(-0.72f, 0.72f, 2.02f, 2.45f), // before the bench
         };
 
-        /// One step on the deck (x to the right, y ahead). Along the walls he slides.
-        public static Vector2 Walk(Vector2 from, Vector2 step)
+        /// The same with the steam engine: no bench, so the whole front is a balcony, and a plate leads from it into the cab. The last ones are seen from the hinge and turn with the engine.
+        const int Within = 5; // so many of Deck are the same with both
+        static readonly Vector4[] Porch = { new Vector4(-0.72f, 0.72f, 1.45f, 2.5f), new Vector4(-0.26f, 0.26f, 2.4f, 2.8f) };
+        static readonly Vector4[] Cab = { new Vector4(-0.24f, 0.24f, 0.1f, 1.2f), new Vector4(-0.12f, 0.42f, 1.1f, 1.8f), new Vector4(0.3f, 0.6f, 1.5f, 1.8f) };
+
+        /// A place on the deck as one sees it from the hinge, looking where the engine looks. turned: how far it is turned against the carriage, in degrees.
+        internal static Vector2 FromHinge(Vector2 at, float turned) => Turn(new Vector2(at.x, at.y - Hitch), -turned);
+        internal static Vector2 ToDeck(Vector2 at, float turned) { var to = Turn(at, turned); to.y += Hitch; return to; }
+        static Vector2 Turn(Vector2 at, float by) { by *= Mathf.Deg2Rad; float s = Mathf.Sin(by), c = Mathf.Cos(by); return new Vector2(at.x * c + at.y * s, at.y * c - at.x * s); }
+
+        /// One step on the deck (x to the right, y ahead). Along the walls he slides. engine: how far the engine is turned, or nothing when horses pull.
+        public static Vector2 Walk(Vector2 from, Vector2 step, float? engine = null)
         {
+            bool OnDeck(Vector2 at) => engine == null ? In(Deck, at, Deck.Length) : In(Deck, at, Within) || In(Porch, at, Porch.Length) || In(Cab, FromHinge(at, engine.Value), Cab.Length);
             if (OnDeck(from + step)) return from + step;
             var x = new Vector2(from.x + step.x, from.y);
             var z = new Vector2(from.x, from.y + step.y);
             if (Mathf.Abs(step.y) > 0.0001f && OnDeck(z)) return z;
             // Before a doorway he is led into it rather than stopped by the post.
-            var led = new Vector2(Mathf.MoveTowards(from.x, DoorSide, Mathf.Abs(step.y)), from.y);
-            if (Mathf.Abs(step.y) > Mathf.Abs(step.x) && Mathf.Abs(from.x - DoorSide) < 0.5f && OnDeck(led)) return led;
+            // The way to the engine lies in the middle.
+            float way = engine != null && from.y > 1.8f ? ToDeck(new Vector2(0, FromHinge(from, engine.Value).y), engine.Value).x : DoorSide;
+            var led = new Vector2(Mathf.MoveTowards(from.x, way, Mathf.Abs(step.y)), from.y);
+            if (Mathf.Abs(step.y) > Mathf.Abs(step.x) && Mathf.Abs(from.x - way) < 0.55f && OnDeck(led)) return led;
             return OnDeck(x) ? x : from;
         }
 
-        static bool OnDeck(Vector2 at) { foreach (var d in Deck) if (at.x >= d.x && at.x <= d.y && at.y >= d.z && at.y <= d.w) return true; return false; }
+        static bool In(Vector4[] zones, Vector2 at, int first) { for (int i = 0; i < first; i++) { var d = zones[i]; if (at.x >= d.x && at.x <= d.y && at.y >= d.z && at.y <= d.w) return true; } return false; }
 
         public static bool InCabin(float z) => z > CabinBack && z < CabinFront;
         /// 0 to 1: how wide a door stands open for someone who is there.
@@ -49,7 +62,8 @@ namespace ProtectTheKing
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
 
-        public static Mesh Body(string name, bool fine)
+        /// engine: with a balcony in front instead of the bench.
+        public static Mesh Body(string name, bool fine, bool engine = false)
         {
             var s = new Shape(fine) { Group = 1 };
             // Frame, axles and springs.
@@ -68,7 +82,8 @@ namespace ProtectTheKing
             Roof(s);
             Inside(s);
             Balcony(s);
-            CoachBench(s);
+            if (engine) Gangway(s); else CoachBench(s);
+            Lamps(s);
             return s.Finish(name, null);
         }
 
@@ -197,8 +212,29 @@ namespace ProtectTheKing
             // The foot board, and low sides.
             s.Box(V(0, Floor + 0.2f, 2.66f), V(1.8f, 0.46f, 0.06f), Ink.DeepRed, Quaternion.Euler(24, 0, 0)); s.Rod(V(-0.9f, Floor + 0.41f, 2.76f), V(0.9f, Floor + 0.41f, 2.76f), 0.03f, 0.03f, Ink.Gold, 6);
             s.Box(V(-0.92f, Floor + 0.2f, 1.93f), V(0.05f, 0.42f, 1.4f), Ink.DeepRed); s.Rod(V(-0.92f, Floor + 0.42f, CabinFront), V(-0.92f, Floor + 0.42f, 2.64f), 0.026f, 0.026f, Ink.Gold, 6);
-            foreach (float x in new[] { -Half, Half }) s.Box(V(x, FrontWheel * 2 + 0.12f, Front), V(0.2f, 0.04f, 0.8f), Ink.Umber); // mudguards
             s.Box(V(0.98f, Floor - 0.42f, 2.42f), V(0.22f, 0.04f, 0.3f), Ink.Iron); s.Rod(V(0.88f, Floor, 2.42f), V(0.98f, Floor - 0.42f, 2.42f), 0.018f, 0.018f, Ink.Iron, 5); // the step
+        }
+
+        /// Before the cabin when the engine pulls: one walks over it to the cab. A railing around it, in the middle the way ahead, and steps down on both sides behind the lanterns.
+        static void Gangway(Shape s)
+        {
+            s.Group = 7;
+            const float end = 2.62f, high = Floor + 0.92f, open = 0.42f, from = 2.1f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                s.Rod(V(side * 0.9f, high, CabinFront), V(side * 0.9f, high, from), 0.035f, 0.035f, Ink.Umber, 7);
+                for (int i = 0; i < 4; i++) Post(s, V(side * 0.9f, Floor, CabinFront + 0.24f + i * 0.22f), high, i == 3);
+                s.Rod(V(side * 0.9f, high, end), V(side * open, high, end), 0.035f, 0.035f, Ink.Umber, 7);
+                for (int i = 0; i < 3; i++) Post(s, V(side * Mathf.Lerp(open, 0.9f, i * 0.5f), Floor, end), high, i != 1);
+                s.Box(V(side * 0.66f, Floor + 0.14f, end), V(0.46f, 0.24f, 0.03f), Ink.DeepRed);
+                for (int i = 0; i < 3; i++) s.Box(V(side * (0.96f + i * 0.07f), Floor - 0.14f - i * 0.22f, 2.45f), V(0.2f, 0.04f, 0.26f), Ink.Wood, null, i * 0.04f);
+                foreach (float z in new[] { 2.31f, 2.59f }) s.Rod(V(side * 0.88f, Floor - 0.04f, z), V(side * 1.13f, Floor - 0.62f, z), 0.02f, 0.02f, Ink.Iron, 5);
+            }
+        }
+
+        static void Lamps(Shape s)
+        {
+            foreach (float x in new[] { -Half, Half }) s.Box(V(x, FrontWheel * 2 + 0.12f, Front), V(0.2f, 0.04f, 0.8f), Ink.Umber); // mudguards
             foreach (float x in new[] { -Lamp.x, Lamp.x })
             {
                 s.Rod(V(Mathf.Sign(x) * Wall, Lamp.y + 0.12f, CabinFront + 0.02f), V(x, Lamp.y + 0.2f, Lamp.z), 0.02f, 0.016f, Ink.Iron, 5);
@@ -259,10 +295,15 @@ namespace ProtectTheKing
         public static Mesh Wheel(string name, float radius, bool fine, int sort = 0)
         {
             var s = new Shape(fine) { Group = 1 };
-            int spokes = (radius > 0.5f ? 10 : 8) + (sort == 2 ? 6 : 0), parts = fine ? 20 : 12;
+            Round(s, V(0, 1, 0), radius, sort, (radius > 0.5f ? 10 : 8) + (sort == 2 ? 6 : 0));
+            return Moved(s.Finish(name, null), V(0, -1, 0));
+        }
+
+        internal static void Round(Shape s, Vector3 middle, float radius, int sort, int spokes)
+        {
+            int parts = s.Fine ? 20 : 12;
             float deep = sort == 1 ? 0.095f : sort == 2 ? 0.05f : 0.075f, half = sort == 1 ? 0.05f : sort == 2 ? 0.026f : 0.034f, side_ = half - 0.004f, thick = sort == 1 ? 0.032f : sort == 2 ? 0.014f : 0.026f;
             Ink rim = sort == 1 ? Ink.Iron : Ink.Wood;
-            var middle = V(0, 1, 0);
             Vector3 On(float a, float r, float x) => middle + V(x, Mathf.Cos(a) * r, Mathf.Sin(a) * r);
             for (int i = 0; i < parts; i++)
             {
@@ -276,7 +317,6 @@ namespace ProtectTheKing
             for (int i = 0; i < spokes; i++) { float a = (i + 0.5f) * Mathf.PI * 2 / spokes; s.Rod(On(a, 0.05f, 0), On(a, radius - deep + 0.015f, 0), thick, thick * 0.77f, Ink.DeepRed, 5); }
             s.Rod(middle - V(0.08f, 0, 0), middle + V(0.08f, 0, 0), 0.075f, 0.075f, Ink.Wood, 10);
             for (int side = -1; side <= 1; side += 2) s.Rod(middle + V(side * 0.075f, 0, 0), middle + V(side * 0.115f, 0, 0), 0.05f, 0.03f, Ink.Gold, 8);
-            return Moved(s.Finish(name, null), -middle);
         }
 
         internal static Mesh Moved(Mesh mesh, Vector3 by)

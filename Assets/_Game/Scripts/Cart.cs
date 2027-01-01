@@ -8,7 +8,7 @@ namespace ProtectTheKing
     [DefaultExecutionOrder(50)] // after everybody has walked
     public sealed partial class Cart : MonoBehaviour
     {
-        const float Reach = 1.5f, ArrowEvery = 1.5f, ShotEvery = 4, Trail = 1.9f, MostHitch = 24, Climb = 0.6f, Tired = 16;
+        const float Reach = 1.5f, ArrowEvery = 1.5f, ShotEvery = 4, Trail = 1.9f, MostHitch = 24, Climb = 0.6f;
 
         public static Cart Instance { get; private set; }
 
@@ -51,7 +51,7 @@ namespace ProtectTheKing
         public int LastStop => lastStop;
         /// The point of the path where it waits before the journey.
         public int FirstStop { get; private set; }
-        /// 0 to 1: how long the horses can still trot.
+        /// 0 to 1: how long the horses can still trot, or how much steam the engine has.
         public float Wind => wind;
 
         /// A wheel is stuck between roots. The axemen push, and faster with the commander's help.
@@ -71,7 +71,7 @@ namespace ProtectTheKing
             king.Hinder("The carriage is stuck");
             Scare(2);
             Sounds.Play(Noise.WoodHit, transform.position, 1.5f);
-            Sounds.Play(Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, 1);
+            Cry(1);
             if (Seated) Feel.Shake(0.5f);
             return true;
         }
@@ -93,7 +93,7 @@ namespace ProtectTheKing
             king.Hinder("Something holds the wheel");
             Scare(2);
             Sounds.Play(Noise.WoodHit, transform.position, 1.5f);
-            Sounds.Play(Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, 1);
+            Cry(1);
             if (Seated) Feel.Shake(0.5f);
             return true;
         }
@@ -111,8 +111,8 @@ namespace ProtectTheKing
         /// Beside a rear wheel, and beside the horses. side: 1 right, -1 left.
         internal Vector3 Wheel(int side) => transform.TransformPoint(new Vector3(side * (CartBody.Side + 0.55f), 0, CartBody.Rear));
         internal Vector3 Flank(int side) { Vector3 at = shafts.TransformPoint(new Vector3(side * 1.6f, 0, CartBody.HorseAhead - CartBody.Hitch)); at.y = transform.position.y; return at; }
-        /// Claws among the horses.
-        internal void Torment() { Scare(2); Sounds.Play(Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, 1.2f); }
+        /// Claws among the horses, or at the pipes of the engine: then steam is lost.
+        internal void Torment() { Scare(2); Cry(1.2f); if (!Steams) return; wind = Mathf.Max(0, wind - 0.12f); Sounds.Play(Noise.SteelHit, engine.Root.TransformPoint(EngineShape.Cock), 0.8f); }
 
         float lean;
 
@@ -157,7 +157,7 @@ namespace ProtectTheKing
             coachman = man;
             man.transform.SetParent(transform, false);
             man.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            man.Sit(CartBody.CoachSeat, false);
+            Engine.Seat(man);
             if (TryGetComponent<Reins>(out var reins)) reins.Hold(man);
         }
 
@@ -355,7 +355,7 @@ namespace ProtectTheKing
             body.localRotation = lie;
             body.localPosition = new Vector3(0, Mathf.Lerp(body.localPosition.y, high, 1 - Mathf.Exp(-7 * dt)), surge);
             if (Carries && kingFigure != null) kingFigure.Sit(body.localPosition + lie * CartBody.KingSeat, false);
-            if (coachman != null && !onFoot) coachman.Sit(body.localPosition + lie * CartBody.CoachSeat, false);
+            if (coachman != null && !onFoot && !Steams) coachman.Sit(body.localPosition + lie * CartBody.CoachSeat, false);
         }
 
         void Probe(int i, float part)
@@ -382,6 +382,7 @@ namespace ProtectTheKing
             horseYaw = yaw + Mathf.Clamp(Mathf.DeltaAngle(yaw, horseYaw), -MostHitch, MostHitch);
             var turned = Quaternion.Euler(0, horseYaw, 0);
             shafts.rotation = turned * Quaternion.Euler(body.localEulerAngles.x + droop * 11, 0, 0);
+            if (Steams) { Steam(hinge, dt); if (coachman != null && !onFoot) Engine.Seat(coachman); return; }
             for (int i = 0; i < 2; i++)
             {
                 // Each keeps its own small distance: now one is ahead, now the other.
@@ -394,9 +395,9 @@ namespace ProtectTheKing
             }
         }
 
-        /// The horses are frightened by something near.
+        /// The horses are frightened by something near. An engine is not.
         public void Scare() => Scare(3);
-        void Scare(float seconds) { foreach (var h in horses) if (h != null) h.Scare(seconds * Random.Range(0.7f, 1.2f)); }
+        void Scare(float seconds) { if (Steams) return; foreach (var h in horses) if (h != null) h.Scare(seconds * Random.Range(0.7f, 1.2f)); }
 
         void Doors(float dt)
         {
@@ -469,21 +470,21 @@ namespace ProtectTheKing
             bool near = !Seated && Carries && !Journey.Over && !Story.Plays && Time.time > leftAt + 0.6f && Mathf.Abs(there.y - transform.position.y) < 1.6f && Off(transform, there, CartBody.Side, CartBody.Tail, CartBody.Nose) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
             CanSit = near && !Stuck;
             CanPush = near && Stuck && !gripped && Holds(out _, out _, out _, out _);
-            wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / Tired : dt / 22));
+            wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / pull.Lasts : dt / pull.Rest));
             if (Time.timeScale == 0) return;
             bool pressed = Controls.Down(Act.Use);
             if (!Seated) { if (CanSit) { Prompt = Controls.Tell(Act.Use, "climb onto the carriage"); if (Prompts.Offer(Prompt) && pressed) SitDown(); } return; }
             if (!Carries || Journey.Over) { StepOut(); return; }
             Refill();
             if (climbed < 1) return;
-            bool ahead = feet.y > CartBody.FrontHinge.z, behind = feet.y < CartBody.BackHinge.z;
+            bool front = feet.y > CartBody.FrontHinge.z, ahead = front && (!Steams || onEngine), behind = front && !ahead || feet.y < CartBody.BackHinge.z;
             if (Driving)
             {
                 Drive(dt);
-                if (Time.time < droveAt + 8) Prompts.Offer(Controls.Touch ? "Stick: faster, slower, steer    Hand: give back the reins" : "W S: faster, slower    A D: steer    E: give back the reins");
+                if (Time.time < droveAt + 8) Prompts.Offer(Controls.Touch ? "Stick: faster, slower, steer    Hand: " + (Steams ? "leave the levers" : "give back the reins") : "W S: faster, slower    A D: steer    E: " + (Steams ? "leave the levers" : "give back the reins"));
                 if (pressed) LetGo();
             }
-            else if (ahead) { Prompt = Controls.Tell(Act.Use, "take the reins") + "    " + Controls.Tell(Act.Jump, "jump off"); if (pressed) TakeReins(); }
+            else if (ahead) { Prompt = Controls.Tell(Act.Use, Steams ? "drive the engine" : "take the reins") + "    " + Controls.Tell(Act.Jump, "jump off"); if (pressed) TakeReins(); }
             else if (behind) { Prompt = Controls.Tell(Act.Use, "step down"); if (pressed) StepOut(); }
             else if (Vector2.Distance(feet, new Vector2(CartBody.KingSeat.x, CartBody.KingSeat.z)) < 1.15f) { Prompt = Controls.Tell(Act.Use, "speak with the king"); if (pressed) Talk(); }
             if (Prompt != null && Seated && !Driving) Prompts.Offer(Prompt);
@@ -526,6 +527,7 @@ namespace ProtectTheKing
         void Ride(float dt)
         {
             float yaw = transform.eulerAngles.y, turned = Mathf.DeltaAngle(deckYaw, yaw), pace = 0;
+            GoAlong(deckYaw, ref turned);
             deckYaw = yaw;
             player.rotation = Quaternion.Euler(0, player.eulerAngles.y + turned, 0);
             if (climbed >= 1 && !Driving)
@@ -533,22 +535,20 @@ namespace ProtectTheKing
                 var wish = Vector2.ClampMagnitude(Controls.Move + PlayerMovement.TestPush, 1);
                 Vector3 way = Quaternion.Euler(0, player.eulerAngles.y - yaw, 0) * new Vector3(wish.x, 0, wish.y) * (Controls.Held(Act.Run) ? 2.4f : 1.6f);
                 Vector2 before = feet;
-                feet = CartBody.Walk(feet, new Vector2(way.x, way.z) * dt);
+                feet = CartBody.Walk(feet, new Vector2(way.x, way.z) * dt, Steams ? Hitched : (float?)null);
                 pace = (feet - before).magnitude / dt;
             }
             movement.OnDeck(pace, dt);
             sat = Mathf.MoveTowards(sat, Driving ? 1 : 0, dt * 2.5f);
             float s = Mathf.SmoothStep(0, 1, sat);
-            var stand = new Vector3(feet.x, CartBody.Floor + 1, feet.y);
-            var bench = new Vector3(CartBody.GuestSeat.x, CartBody.GuestSeat.y + 0.06f, CartBody.GuestSeat.z);
-            Vector3 at = Vector3.Lerp(stand, bench, s);
+            Vector3 at = Vector3.Lerp(Stands(feet), Steams ? engine.Root.TransformPoint(EngineShape.Stand) : body.TransformPoint(CartBody.GuestSeat + Vector3.up * 0.06f), s);
             if (climbed < 1)
             {
                 climbed = Mathf.Min(1, climbed + dt / Climb);
                 float c = Mathf.SmoothStep(0, 1, climbed);
-                at = Vector3.Lerp(climbFrom, at, c) + Vector3.up * (Mathf.Sin(c * Mathf.PI) * 0.18f);
+                at = Vector3.Lerp(body.TransformPoint(climbFrom), at, c) + Vector3.up * (Mathf.Sin(c * Mathf.PI) * 0.18f);
             }
-            player.position = body.TransformPoint(at);
+            player.position = at;
         }
 
         /// Test and code entrance: stands on the deck at once.
@@ -563,13 +563,13 @@ namespace ProtectTheKing
             if (Sword.Instance != null) Sword.Instance.Drawn = false;
             king.Drive(true);
             king.Rein(gear, 0);
-            Sounds.Play(Noise.HorseCall, horses[1].transform.position + Vector3.up * 2, 0.5f);
+            Cry(0.5f, 1, true);
         }
 
         void LetGo()
         {
             Driving = false;
-            feet = new Vector2(0.4f, 2.2f);
+            feet = Steams ? CartBody.ToDeck(new Vector2(EngineShape.Stand.x, EngineShape.Stand.z), Hitched) : new Vector2(0.4f, 2.2f);
             king.Drive(false);
             if (Sword.Instance != null && (Arsenal.Instance == null || Arsenal.Instance.Weapon == Weapon.Sword)) Sword.Instance.Drawn = true;
         }
@@ -580,7 +580,7 @@ namespace ProtectTheKing
             if (Stuck) return;
             if (Controls.Down(Act.Faster)) Shift(1);
             if (Controls.Down(Act.Slower)) Shift(-1);
-            if (gear == 2 && wind <= 0) { gear = 1; CommandScreen.Say("The horses need a breather"); }
+            if (gear == 2 && wind <= 0) { gear = 1; CommandScreen.Say(Steams ? "The steam is used up. The boiler needs a while" : "The horses need a breather"); }
             lean = Mathf.MoveTowards(lean, Controls.Move.x, dt * 3);
             king.Rein(gear, lean);
         }
@@ -589,10 +589,10 @@ namespace ProtectTheKing
         public void Shift(int by)
         {
             int to = Mathf.Clamp(gear + by, 0, 2);
-            if (to == 2 && wind < 0.25f) { CommandScreen.Say("The horses are tired"); return; }
+            if (to == 2 && wind < 0.25f) { CommandScreen.Say(Steams ? "Not enough steam yet" : "The horses are tired"); return; }
             if (to == gear) return;
             gear = to;
-            Sounds.Play(by > 0 ? Noise.Swing : Noise.HorseCall, horses[0].transform.position + Vector3.up * 2, by > 0 ? 0.6f : 0.4f);
+            if (Steams || by < 0) Cry(by > 0 ? 1 : 0.4f, 0, by > 0); else Sounds.Play(Noise.Swing, horses[0].transform.position + Vector3.up * 2, 0.6f);
         }
 
         static readonly string[] Calm =
@@ -623,7 +623,7 @@ namespace ProtectTheKing
             leftAt = Time.time;
             if (movement == null) return;
             bool front = feet.y > CartBody.FrontHinge.z;
-            Vector3 at = Outside(transform.TransformPoint(front ? new Vector3(1.9f, 0, 2.2f) : new Vector3(0.4f, 0, CartBody.Tail - 0.7f)), 0.5f);
+            Vector3 at = Outside(transform.TransformPoint(front ? new Vector3(onEngine ? 2.2f : 1.9f, 0, onEngine ? CartBody.Hitch + 1.5f : 2.2f) : new Vector3(0.4f, 0, CartBody.Tail - 0.7f)), 0.5f);
             if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 2.5f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
             player.position = at + Vector3.up * 1.1f;
             movement.seated = false;

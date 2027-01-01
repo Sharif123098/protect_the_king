@@ -188,7 +188,7 @@ namespace ProtectTheKing.EditorTools
                 case "lives": foreach (var g in UnityEngine.Object.FindObjectsByType<Guard>(FindObjectsSortMode.None)) Note("life of " + g.name + " " + g.GetComponent<Life>().Share.ToString("0.00")); break;
                 case "strengths": Note(Guard.TellStrengths()); break;
                 case "scores": Note(Scores.Tell()); break;
-                case "mods": Note(cart.TellMods()); break; // what is fixed to the carriage, and what it does just now
+                case "mods": Note(cart.TellMods() + "; " + cart.TellEngine()); break; // what is fixed to the carriage, and what it does just now
                 case "visit": Game.Visit(Array.FindIndex(Game.Places, one => one.name == with.Replace('_', ' '))); break; // visit Silk_Wood: as the button in the menu
                 case "danger": Note(CommandScreen.TellDanger()); break; // where the red lines point
                 case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
@@ -308,6 +308,8 @@ namespace ProtectTheKing.EditorTools
                     if (Guard.Fallen.Count == 0) { Note("nobody is down"); break; }
                     var him = GameObject.FindWithTag("Player").transform; var his = him.GetComponent<CharacterController>(); var lies = Guard.Fallen[0];
                     his.enabled = false; him.position = lies.Middle - lies.transform.right * 1.1f + Vector3.up * 1.1f; his.enabled = true; Look(lies.Middle); break;
+                case "torment": cart.Torment(); break; // as by claws among the horses, or at the engine
+                case "stick": Note("gets stuck: " + cart.Stick()); break;
                 case "work": Note(cart.TellWork()); break; // who pushes, and how far his hands are from the wood
                 case "every": what4 = float.Parse(with, CultureInfo.InvariantCulture); break;
                 case "march": Note(MarchProbe.Do()); break; // from the second time on: how the men have walked since the last time
@@ -480,6 +482,15 @@ namespace ProtectTheKing.EditorTools
                 float side = float.Parse(from.Substring(5), CultureInfo.InvariantCulture);
                 Vector3 middle = hull.TransformPoint(new Vector3(Mathf.Sin(side * Mathf.Deg2Rad) * 1.1f, 1, -2.4f));
                 main.transform.position = middle + hull.rotation * Quaternion.Euler(0, side, 0) * Vector3.forward * 3.1f + Vector3.up * 0.7f;
+                main.transform.LookAt(middle);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from.StartsWith("engine,")) // the same for what pulls it: engine,90,6 is from the right, 6 m away
+            {
+                var parts = from.Split(',');
+                var cart = ProtectTheKing.Cart.Instance;
+                Vector3 middle = cart.HorsePlace(0) * 0.5f + cart.HorsePlace(1) * 0.5f - cart.transform.forward * 1.2f + Vector3.up * 1.4f;
+                main.transform.position = middle + cart.transform.rotation * Quaternion.Euler(0, float.Parse(parts[1], CultureInfo.InvariantCulture), 0) * Vector3.forward * float.Parse(parts[2], CultureInfo.InvariantCulture) + Vector3.up * 0.8f;
                 main.transform.LookAt(middle);
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }

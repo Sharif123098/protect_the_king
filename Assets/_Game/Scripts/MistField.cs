@@ -77,21 +77,34 @@ public class MistField : MonoBehaviour
 
     // ---- Breath in the cold
 
-    struct Breath { public Vector3 at, way; public float age, life, size, seed; public Color light; }
-    static readonly Breath[] breaths = new Breath[28];
+    struct Breath { public Vector3 at, way; public float age, life, size, seed, pale, thick; public Color light; }
+    static readonly Breath[] breaths = new Breath[44];
     static int newest;
     static float lastBreath = -9;
-    readonly Matrix4x4[] clouds = new Matrix4x4[28];
+    readonly Matrix4x4[] clouds = new Matrix4x4[44];
     Material breathing;
 
     /// A small cloud of breath. Call it only for people and animals near the camera.
-    public static void Puff(Vector3 at, Vector3 way, float size)
+    public static void Puff(Vector3 at, Vector3 way, float size) => Smoke(at, way, size, Random.Range(0.9f, 1.5f), 5, 1.5f);
+
+    /// The same from a chimney or a valve: greater, it stays for some seconds and rises. pale: how much lighter than the fog, 5 is steam, less is smoke. thick: how little one sees through it.
+    public static void Smoke(Vector3 at, Vector3 way, float size, float lasts, float pale, float thick)
     {
         newest = (newest + 1) % breaths.Length;
         var light = Color.black;
         if (NightLights.Instance != null) NightLights.Instance.Warm(at, 1, ref light);
-        breaths[newest] = new Breath { at = at, way = way, life = Random.Range(0.9f, 1.5f), size = size * Random.Range(0.8f, 1.25f), seed = Random.value, light = light * 0.05f };
+        breaths[newest] = new Breath { at = at, way = way, life = lasts, pale = pale, thick = thick, size = size * Random.Range(0.8f, 1.25f), seed = Random.value, light = light * 0.05f };
         lastBreath = Time.time;
+    }
+
+    /// Patches of ground fog are flat; breath and smoke are round. See Mist.shader: every corner lies in the middle, the first numbers are width and height.
+    static Mesh lump;
+    static Mesh Lump()
+    {
+        var mesh = new Mesh { name = "Breath", vertices = new Vector3[4], uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right }, triangles = new[] { 0, 1, 2, 0, 2, 3 }, hideFlags = HideFlags.HideAndDontSave };
+        var card = new Vector4(1, 0.9f, 0, 1);
+        mesh.SetUVs(1, new[] { card, card, card, card });
+        return mesh;
     }
 
     void Breathe(Vector3 eye, float dt)
@@ -102,6 +115,7 @@ public class MistField : MonoBehaviour
             breathing = new Material(material) { name = "Breath" };
             breathing.SetFloat("_Near", 0.35f);
             breathing.SetFloat("_Soft", 9);
+            if (lump == null) lump = Lump();
         }
         int n = 0;
         var wind = new Vector3(FogWeather.Wind.x, 0.35f, FogWeather.Wind.y) * 0.22f;
@@ -115,14 +129,14 @@ public class MistField : MonoBehaviour
             var m = Matrix4x4.zero;
             m.m00 = b.size * (0.35f + 1.1f * Mathf.Sqrt(t));
             m.m10 = b.seed;
-            m.m11 = 1.5f * Mathf.Min(1, t * 7) * (1 - t) * (1 - t);
-            var light = RenderSettings.fogColor.linear * 5 + b.light;
+            m.m11 = b.thick * Mathf.Min(1, t * 7) * (1 - t) * (1 - t);
+            var light = RenderSettings.fogColor.linear * b.pale + b.light;
             m.m02 = light.r; m.m12 = light.g; m.m22 = 1 + light.b;
             m.m03 = b.at.x; m.m13 = b.at.y; m.m23 = b.at.z; m.m33 = 1;
             clouds[n++] = m;
         }
         if (n == 0) return;
-        Graphics.RenderMeshInstanced(new RenderParams(breathing) { layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = new Bounds(eye, Vector3.one * 60) }, quad, 0, clouds, n);
+        Graphics.RenderMeshInstanced(new RenderParams(breathing) { layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, worldBounds = new Bounds(eye, Vector3.one * 60) }, lump, 0, clouds, n);
     }
 
     void OnEnable() { nextSearch = 0; }

@@ -21,7 +21,7 @@ namespace ProtectTheKing
         static readonly (string name, Crest sign, int[] shelves)[] groups =
         {
             ("Supplies", Crest.Flask, new[] { 0 }), ("Blades", Crest.Crown, On(Shelf.Blades)), ("Bows", Crest.Aim, On(Shelf.Bows)), ("Guns", Crest.Horn, On(Shelf.Guns)),
-            ("Carriage", Crest.Wheel, On(Shelf.Wheels, Shelf.Springs, Shelf.Hubs, Shelf.Front, Shelf.Roof, Shelf.Aboard, Shelf.Walls, Shelf.Paint)), ("Lamps", Crest.Moon, On(Shelf.Lamps)), ("Torches", Crest.Picture, On(Shelf.Torches)), ("Uniforms", Crest.Banner, On(Shelf.Coats))
+            ("Carriage", Crest.Wheel, On(Shelf.Wheels, Shelf.Springs, Shelf.Hubs, Shelf.Front, Shelf.Roof, Shelf.Aboard, Shelf.Walls, Shelf.Paint, Shelf.Pull)), ("Lamps", Crest.Moon, On(Shelf.Lamps)), ("Torches", Crest.Picture, On(Shelf.Torches)), ("Uniforms", Crest.Banner, On(Shelf.Coats))
         };
         static int[] On(params Shelf[] shelves) => Array.ConvertAll(shelves, s => (int)s + 1);
 
@@ -31,7 +31,7 @@ namespace ProtectTheKing
         static int shelf = 1; // the one that was open last
         Action closed;
         RectTransform goods;
-        readonly MenuButton[] tabs = new MenuButton[groups.Length], parts = new MenuButton[8];
+        readonly MenuButton[] tabs = new MenuButton[groups.Length], parts = new MenuButton[9];
         readonly List<Line> lines = new List<Line>();
         readonly List<Score10> scores = new List<Score10>(), worn = new List<Score10>();
         ScrollRect list;
@@ -72,11 +72,11 @@ namespace ProtectTheKing
                 int which = i;
                 tabs[i] = MenuKit.Button(groups[i].name, board, topLeft, new Vector2(14, -70 - i * 66), new Vector2(TabWide, 58), 19, () => Turn(groups[which].shelves[0])).Dress(Worth.Small, groups[i].sign);
             }
-            float from = 14 + TabWide + 12, room = Wide - from - 14, part = (room - 18) / 4;
+            float from = 14 + TabWide + 12, room = Wide - from - 14, part = (room - 24) / 5;
             for (int i = 0; i < parts.Length; i++)
             {
                 int which = groups[4].shelves[i];
-                parts[i] = MenuKit.Button(Goods.ShelfNames[which - 1], board, topLeft, new Vector2(from + i % 4 * (part + 6), -70 - i / 4 * 60), new Vector2(part, 54), 18, () => Turn(which), TextAnchor.MiddleCenter).Dress(Worth.Small);
+                parts[i] = MenuKit.Button(Goods.ShelfNames[which - 1], board, topLeft, new Vector2(from + i % 5 * (part + 6), -70 - i / 5 * 60), new Vector2(part, 54), 16, () => Turn(which), TextAnchor.MiddleCenter).Dress(Worth.Small);
             }
             Shelves(board, from, room);
             Vector2 low = Vector2.zero, lowRight = new Vector2(1, 0);
@@ -288,10 +288,14 @@ namespace ProtectTheKing
         void Press(Goods ware, Brew brew)
         {
             if (ware == null) Fetch(brew);
-            else if (Purse.Owns(ware)) { Purse.Wear(ware); Say(ware.Name + ": in use now."); }
-            else if (Purse.Buy(ware)) { Sounds.Play(Noise.Coins, 0.7f); Say(ware.Name + " is yours."); }
+            else if (Purse.Owns(ware)) { Purse.Wear(ware); Say(ware.Name + Use(ware)); }
+            else if (Purse.Buy(ware)) { Sounds.Play(Noise.Coins, 0.7f); Say(ware.Name + (Later(ware) ? Use(ware) : " is yours.")); }
             else Missing(ware.Price);
         }
+
+        /// Nobody changes horses in the middle of the forest.
+        static bool Later(Goods ware) => ware.Shelf == Shelf.Pull && Cart.Instance != null && !Campaign.AtCastle;
+        static string Use(Goods ware) => Later(ware) ? ": ready for you at the castle." : ": in use now.";
 
         void Fetch(Brew brew)
         {
@@ -357,6 +361,7 @@ namespace ProtectTheKing
             switch (ware.Shelf)
             {
                 case Shelf.Wheels: case Shelf.Hubs: return Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, ware.Shelf == Shelf.Hubs ? 48 : 62, 0);
+                case Shelf.Pull: return ware.Number == 0 ? Quaternion.Euler(0, 0, 0) : Quaternion.Euler(-10, 0, 0) * Quaternion.Euler(0, 62, 0);
                 case Shelf.Roof: return ware.Bolt > 0 ? Quaternion.Euler(-42, 0, 0) * Quaternion.Euler(0, 68, 0) : Quaternion.Euler(0, 165, 0);
                 case Shelf.Aboard: return ware.Rings ? Quaternion.Euler(-8, 160, 0) : Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, 68, 0);
                 default: return Quaternion.Euler(-10, 0, 0) * Quaternion.Euler(0, 120, 0);

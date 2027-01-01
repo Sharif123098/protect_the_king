@@ -17,6 +17,7 @@ namespace ProtectTheKing
                 case Noise.Horn: case Noise.Won: case Noise.Lost: case Noise.Heartbeat: case Noise.Release: return 1;
                 case Noise.LightsDie: case Noise.Owl: case Noise.Breath: case Noise.HelpUp: case Noise.RootfiendDie: case Noise.StalkerDie: case Noise.WraithDie: case Noise.Parry: case Noise.BowDraw: case Noise.GunLoad: return 2;
                 case Noise.Step: case Noise.FleshHit: case Noise.SteelHit: case Noise.Swing: case Noise.ThiefCall: case Noise.ThiefAttack: case Noise.ZombieCall: case Noise.HorseCall: case Noise.Hoof: return 4;
+                case Noise.Chuff: return 4;
                 case Noise.Laugh: return 5;
                 default: return 3;
             }

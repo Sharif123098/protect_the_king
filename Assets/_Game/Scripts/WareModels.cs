@@ -11,6 +11,7 @@ namespace ProtectTheKing
         [SerializeField] internal Mesh[] blades, bows, guns, irons, panes, scars; // scars: claws, dent, hole, and the same on steel
         /// What is fixed to the carriage, see Fitting.
         [SerializeField] internal Mesh[] fittings;
+        [SerializeField] internal Mesh shoe; // stands for the horses in the shop
         [SerializeField] internal Mesh potion, sword, bow, gun; // the last three: the usual ones, for the pictures in the shop
         [SerializeField] internal Material figure, glass, hand; // the palette of all figures, what glows, and what is held before the eye
 
@@ -27,6 +28,7 @@ namespace ProtectTheKing
         {
             var now = Now;
             if (now == null) return null;
+            if (ware.Shelf == Shelf.Pull) return ware.Number == 0 ? now.shoe : EngineModels.Whole;
             if (ware.Shelf >= Shelf.Wheels) return now.Fitting(ware.Shelf, ware.Number, ware.Shelf == Shelf.Wheels || ware.Shelf == Shelf.Roof);
             var shelf = ware.Shelf == Shelf.Blades ? now.blades : ware.Shelf == Shelf.Bows ? now.bows : ware.Shelf == Shelf.Guns ? now.guns : ware.Shelf == Shelf.Walls ? now.irons : null;
             if (shelf == null) return null;

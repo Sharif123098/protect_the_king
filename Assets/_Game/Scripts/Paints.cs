@@ -46,7 +46,7 @@ namespace ProtectTheKing
             bool other = paint.Number > 0 || coat.Number > 0 || Purse.Worn(Shelf.Lamps).Number > 0;
             var cart = Cart.Instance;
             if (cart != null) cart.Dress();
-            else if (Shown() != null) { CartFittings.On(shown).Dress(); Shine(shown); }
+            else if (Shown() != null) { CartFittings.On(shown).Dress(); Pull(); Shine(shown); }
             if (other || dressed)
             {
                 dressed = other;
@@ -75,10 +75,26 @@ namespace ProtectTheKing
 
         static bool Ours(Material one) { foreach (var m in made.Values) if (m == one) return true; return false; }
 
+        /// What stands before the carriage in the menu: its horses or the engine, and the coachman where he belongs then.
+        static void Pull()
+        {
+            bool steams = Purse.Worn(Shelf.Pull).Number > 0;
+            if (!steams && !shown.TryGetComponent<Engine>(out _)) return;
+            var engine = Engine.On(shown);
+            if (engine.There == steams) { engine.Show(steams); return; }
+            engine.Show(steams);
+            foreach (var horse in shown.parent.GetComponentsInChildren<Horse>(true)) horse.gameObject.SetActive(!engine.There);
+            foreach (Transform one in shown.parent) if (one.TryGetComponent<Figure>(out var man)) { man.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity); Engine.Seat(man); }
+        }
+
         /// The lamps of the carriage in the menu.
         static void Shine(Transform root)
         {
-            foreach (var lamp in root.GetComponentsInChildren<Light>(true)) Cart.Kindle(lamp, 4);
+            foreach (var lamp in root.parent.GetComponentsInChildren<Light>(true))
+            {
+                Cart.Kindle(lamp, 4);
+                if (root.TryGetComponent<Engine>(out var engine)) engine.Carry(lamp, Purse.Worn(Shelf.Front).Number > 0);
+            }
             var night = Object.FindFirstObjectByType<NightLights>();
             if (night != null && night.enabled) { night.enabled = false; night.enabled = true; } // it draws their glow in the fog
         }

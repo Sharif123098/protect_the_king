@@ -55,7 +55,7 @@ namespace ProtectTheKing
             Cursor.visible = true;
             rateBefore = Application.targetFrameRate;
             if (!Application.isMobilePlatform) Application.targetFrameRate = 60; // a menu need not heat the computer
-            coachman.Sit(CartBody.CoachSeat, false);
+            Engine.Seat(coachman);
             seed = Random.value * 40;
             sky = RenderSettings.ambientSkyColor; side = RenderSettings.ambientEquatorColor; low = RenderSettings.ambientGroundColor;
             moonlight = moon.intensity;

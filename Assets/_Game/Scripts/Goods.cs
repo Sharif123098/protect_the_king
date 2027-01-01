@@ -5,7 +5,9 @@ namespace ProtectTheKing
 {
     enum Shelf { Blades, Bows, Guns, Paint, Walls, Lamps, Torches, Coats,
         // What is fixed to the carriage: one of each shelf is worn, all of them together. See CartFittings and CartMods.
-        Wheels, Springs, Hubs, Front, Roof, Aboard }
+        Wheels, Springs, Hubs, Front, Roof, Aboard,
+        // What goes before it: horses or an engine, see CartEngine.
+        Pull }
 
     /// One thing that the shop sells. What it can do or how it looks are only numbers here; Sword, Arsenal, Cart, CarriedLight and Paints use them.
     sealed class Goods
@@ -40,9 +42,12 @@ namespace ProtectTheKing
         public float Heart, Mend;
         public bool Potion, Rings;
 
+        /// What pulls it. Climbs: how much of what hills and bad ground cost is won back. Lasts and Rest: how many seconds it can go fast, and how many it needs afterwards. Loud: from how many metres one hears it.
+        public float Climbs, Lasts = 16, Rest = 22, Loud = 14;
+
         static Color C(int hex) => new Color32((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex, 255);
 
-        internal static readonly string[] ShelfNames = { "Blades", "Bows", "Guns", "Paint", "Armour", "Lamps", "Torches", "Uniforms", "Wheels", "Springs", "Hubs", "Bow lanterns", "Roof", "Aboard" };
+        internal static readonly string[] ShelfNames = { "Blades", "Bows", "Guns", "Paint", "Armour", "Lamps", "Torches", "Uniforms", "Wheels", "Springs", "Hubs", "Bow lanterns", "Roof", "Aboard", "Pulled by" };
 
         internal static readonly Goods[] All =
         {
@@ -115,6 +120,9 @@ namespace ProtectTheKing
             new Goods { Shelf = Shelf.Aboard, Id = "aboardnone", Name = "Nothing more", Words = "Powder and arrows are in the cabin, as always." },
             new Goods { Shelf = Shelf.Aboard, Id = "aboardbell", Name = "Alarm bell", Words = "Wakes every man at once. Robbers and stalkers shrink from it.", Price = 100, Rings = true },
             new Goods { Shelf = Shelf.Aboard, Id = "aboardchest", Name = "Healer's chest", Words = "Mends men who walk beside it, and one potion more after every mission.", Price = 180, Mend = 0.008f, Potion = true },
+
+            new Goods { Shelf = Shelf.Pull, Id = "pullhorses", Name = "Two horses", Words = "Quiet and soon rested, but they shy and run when something comes near." },
+            new Goods { Shelf = Shelf.Pull, Id = "pullengine", Name = "Steam engine", Words = "Fears nothing and laughs at hills. But it is loud: enemies hear it from far away.", Price = 480, Climbs = 0.6f, Lasts = 26, Rest = 36, Loud = 26 },
         };
 
         static readonly Dictionary<string, Goods> byId = new Dictionary<string, Goods>();

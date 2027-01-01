@@ -21,6 +21,7 @@ namespace ProtectTheKing
         {
             fittings = CartFittings.On(body);
             fittings.Dress();
+            Choose();
             Goods wheel = Purse.Worn(Shelf.Wheels), spring = Purse.Worn(Shelf.Springs);
             hubs = Purse.Worn(Shelf.Hubs); roof = Purse.Worn(Shelf.Roof); aboard = Purse.Worn(Shelf.Aboard);
             firm = wheel.Firm;
@@ -30,8 +31,8 @@ namespace ProtectTheKing
             aimsAt = null;
         }
 
-        /// How fast it rolls on ground that leaves this share of its speed.
-        internal float Rolls(float ground) => swift * (ground < 1 ? Mathf.Lerp(ground, 1, even) : ground);
+        /// How fast it rolls on ground that leaves this share of its speed. Springs help, and an engine, which does not get tired on a hill.
+        internal float Rolls(float ground) => swift * (ground < 1 ? Mathf.Lerp(ground, 1, 1 - (1 - even) * (1 - pull.Climbs)) : ground);
 
         /// How long a man at this place needs for a blow, as a share of the usual: the colours on the roof make him braver.
         internal static float Cheers(Vector3 at) => Instance == null || Instance.roof == null || Instance.roof.Heart == 0 || !Instance.Carries || (at - Instance.transform.position).sqrMagnitude > 12 * 12 ? 1 : 1 / (1 + Instance.roof.Heart);

@@ -40,6 +40,9 @@ namespace ProtectTheKing
 
         public void Hold(Figure man) => coachman = man;
 
+        /// Nobody holds them while an engine pulls.
+        internal void Show(bool on) { enabled = on; foreach (var strap in straps) strap.gameObject.SetActive(on); }
+
         void LateUpdate()
         {
             if (straps == null || horses == null) return;

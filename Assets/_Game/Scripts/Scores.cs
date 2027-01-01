@@ -44,6 +44,7 @@ namespace ProtectTheKing
                 case Shelf.Springs: Add("Comfort", 1, 1 + w.Shakes); Add("Bad roads", 0.5f + 0.5f * w.Even, 1); break;
                 case Shelf.Hubs: Add("Harm", w.Bite, Sharpest); Add("Rolling", w.Bite * w.Rolling, Sharpest); break;
                 case Shelf.Roof: Add("Courage", w.Heart, 0.16f); Add("Power", w.Bolt / Cart.BoltEvery, 7); Add("Range", w.Bolt > 0 ? Cart.BoltReach : 0, ManFar); break;
+                case Shelf.Pull: Add("Hills", 0.4f + 0.6f * w.Climbs, 0.8f); Add("Stamina", w.Lasts, 28); Add("Recovery", 1 / w.Rest, 1 / 20f); Add("Stealth", 1 / w.Loud, 1 / 12f); break;
                 case Shelf.Aboard: Add("Healing", w.Mend, Heals); Add("Alarm", w.Rings ? Cart.BellReach : 0, 18); break;
             }
         }
