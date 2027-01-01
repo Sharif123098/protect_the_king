@@ -8,6 +8,10 @@ namespace ProtectTheKing
     {
         [SerializeField] Vector2[] outline = new Vector2[0]; // of the castle, seen from above
 
+        /// The line of the outer wall, for the plan of the castle.
+        internal static Vector2[] Outline { get; private set; } = new Vector2[0];
+        void Awake() => Outline = outline;
+
         /// 0 outside, 1 well within.
         public static float Now { get; private set; }
         /// How much he stands on the roofs of the wall, under the open sky: the moon lies on the land, and he sees far.

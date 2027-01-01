@@ -18,6 +18,8 @@ namespace ProtectTheKing
         public static bool Busy => Instance != null && (Instance.climbs != 0 || Instance.glass);
         /// At the front parapet, above the gate.
         public static bool AtFront => Up && Instance.climbs == 0 && Instance.here.y > Floor - 0.5f && Instance.here.z < -7.4f;
+        /// Where its stairs begin.
+        public static Vector3 Foot => Instance != null ? Instance.transform.TransformPoint(Instance.climb[0]) : CastleGate.Place;
         public static Vector3 Platform => Instance != null ? Instance.transform.TransformPoint(0.5f, Floor, -7) : Vector3.zero;
         /// A thrown torch has come to rest there.
         public static event Action<Vector3> TorchFell;
