@@ -340,6 +340,7 @@ namespace ProtectTheKing
             pleaEnds = Time.time + 260;
             stood = 0;
             seenThere = null;
+            if (what == Plea.Torch || what == Plea.Look) CastleWays.Send(Tower.Foot, "Watchtower", 60); else CastleWays.Send(who.Position);
             AdventureScreen.Aim(what == Plea.Torch ? "Climb the watchtower and throw a torch down to " + who.Title : what == Plea.Look ? "Look for the light from the watchtower, with the spyglass" : "Stand in " + who.Title + "'s place until he is warm again");
         }
 
@@ -397,6 +398,7 @@ namespace ProtectTheKing
         {
             if (plea != Plea.Look) return;
             seenThere = what;
+            CastleWays.Send(asker.Position);
             AdventureScreen.Aim("Tell " + asker.Title + " what you have seen");
         }
 

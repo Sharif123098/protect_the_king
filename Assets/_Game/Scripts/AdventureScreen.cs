@@ -99,7 +99,7 @@ namespace ProtectTheKing
         /// The tale: shown one line after the other.
         public static void Tell(string words, float seconds = 0, bool big = false) { if (Instance != null && !string.IsNullOrEmpty(words)) Instance.lines.Enqueue(new Line { words = words, seconds = seconds > 0 ? seconds : 2.2f + words.Length * 0.05f, big = big }); }
         /// What the commander should do now, for some seconds under the king's name.
-        public static void Aim(string words) { if (Instance != null) { Instance.aim.text = words; Instance.aimUntil = Time.unscaledTime + 9; } }
+        public static void Aim(string words) { if (Instance != null) { Instance.aim.text = words; Instance.aimUntil = Time.unscaledTime + 9; } if (words.Length == 0) CastleWays.Done(); }
         /// Everything that was still to be told.
         internal static void Hush() { if (Instance != null) { Instance.lines.Clear(); Instance.toldUntil = 0; } }
 

@@ -166,6 +166,7 @@ namespace ProtectTheKing.EditorTools
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
             if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
             if (GlareProbe.Frame() is string steady) Note(steady);
+            if (WaysWalk.Frame() is string led) Note(led);
             if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
             if (now >= nextNote) { nextNote = now + (what4 > 0 ? what4 : 4); Report(); File.WriteAllText("Temp/ptk_play_part.txt", log.ToString()); }
             while (done < steps.Count && now >= steps[done].at) { var (_, what, with) = steps[done++]; Do(what, with); if (steps == null) return; }
@@ -190,6 +191,8 @@ namespace ProtectTheKing.EditorTools
                 case "scores": Note(Scores.Tell()); break;
                 case "mods": Note(cart.TellMods() + "; " + cart.TellEngine()); break; // what is fixed to the carriage, and what it does just now
                 case "visit": Game.Visit(Array.FindIndex(Game.Places, one => one.name == with.Replace('_', ' '))); break; // visit Silk_Wood: as the button in the menu
+                case "ways": Note(with.StartsWith("touch,") ? TouchPlan(with.Substring(6)) : CastleWays.Test(with)); break; // ways, ways wish,Stables, ways send,Chapel, ways plan, ways touch,Chapel, ways sign,Smithy,9
+                case "follow_arrow": WaysWalk.Begin(with); break; // follow_arrow Stables: the commander goes there as the arrow says
                 case "danger": Note(CommandScreen.TellDanger()); break; // where the red lines point
                 case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
                 case "brew": Note(BrewBelt.Test(with)); break; // brew Light: reaches for that potion; brew open: the bottles; brew: how it stands
@@ -387,6 +390,8 @@ namespace ProtectTheKing.EditorTools
         }
 
         static float what4; // seconds between two reports, 0 is the usual
+
+        static string TouchPlan(string place) { CastlePlan.TestTouch(place); return "touched " + place + ", wishes " + CastleWays.Wished; }
 
         static void Report()
         {

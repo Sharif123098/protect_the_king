@@ -142,6 +142,7 @@ namespace ProtectTheKing
                     guestWalks.Face(CastleGate.Inward);
                     Speech.Say(Doorman(), at + Vector3.up * 1.6f, "Halt! Who goes there?", 0.6f);
                     CommandScreen.Say("A stranger is at the outer gate");
+                    CastleWays.Send(CastleGate.Place + CastleGate.Inward * 3, "The gate", 40);
                     AdventureScreen.Aim("Somebody knocks at the outer gate. The word tonight is " + word.Split('|')[0] + ", the answer is " + word.Split('|')[1]);
                     break;
                 case Comes.Waits:

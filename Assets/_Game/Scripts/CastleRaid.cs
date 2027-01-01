@@ -175,6 +175,7 @@ namespace ProtectTheKing
         /// Where that is, for somebody who looks as the commander does.
         internal string Whither(Vector3 place)
         {
+            CastleWays.Send(place); // the arrow shows it too
             Vector3 to = Walker.Flat(place - player.position);
             float angle = Vector3.SignedAngle(Walker.Flat(player.forward), to, Vector3.up), wide = Mathf.Abs(angle);
             return (wide < 35 ? "straight ahead" : wide > 140 ? "behind you" : angle > 0 ? "to your right" : "to your left") + ", " + Mathf.RoundToInt(to.magnitude / 5) * 5 + " m.";

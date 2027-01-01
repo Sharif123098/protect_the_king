@@ -116,7 +116,8 @@ namespace ProtectTheKing
         const float InSight = 15; // nearer than this it needs no arrow, unless it is behind the commander
         Text nearName, nearFar, roadFar;
         Image arrow;
-        Transform sought; // what the arrow points to
+        Vector3 sought; // what the arrow points to
+        bool seeks, bends; // bends: in the castle it points along the way, round corners
         Texture2D arrowPicture;
         Sprite arrowShape;
         string nearShown, roadName;
@@ -142,11 +143,19 @@ namespace ProtectTheKing
             var path = RoyalPath.Instance;
             bool cartCounts = cart != null && !Campaign.AtCastle && !Ambushes.KingAway, aboard = cart != null && cart.Seated && cartCounts;
             string name = king == null || eye == null ? "" : aboard ? "On the carriage" : cartCounts ? "Carriage" : "The king";
-            sought = name.Length == 0 || aboard ? null : cartCounts ? cart.transform : king.transform;
-            if (name != nearShown) { nearShown = nearName.text = name; nearMetres = -1; if (sought == null) nearFar.text = ""; }
-            if (sought != null)
+            seeks = name.Length > 0 && !aboard;
+            bends = false;
+            if (seeks) sought = cartCounts ? cart.transform.position : king.transform.position;
+            float away = !seeks ? 0 : cartCounts ? Cart.Gap(eye.position) : Walker.Flat(sought - eye.position).magnitude;
+            if (seeks && CastleLife.Home && CastleWays.Ready)
             {
-                int far = Mathf.RoundToInt(cartCounts ? Cart.Gap(eye.position) : Walker.Flat(sought.position - eye.position).magnitude);
+                if (CastleWays.Goal(out var to, out string called)) { sought = to; name = called; away = 999; }
+                if (away > 9) sought = CastleWays.Toward(sought, out away, out bends);
+            }
+            if (name != nearShown) { nearShown = nearName.text = name; nearMetres = -1; if (!seeks) nearFar.text = ""; }
+            if (seeks)
+            {
+                int far = Mathf.RoundToInt(away);
                 if (far > 30) far = Mathf.RoundToInt(far * 0.2f) * 5; // nobody needs to see every step then
                 far = Mathf.Min(far, steps.Length - 1);
                 if (far != nearMetres) { nearMetres = far; nearFar.text = steps[far] ??= far + " m"; }
@@ -165,10 +174,10 @@ namespace ProtectTheKing
         void TurnArrow()
         {
             bool on = false;
-            if (sought != null && eye != null)
+            if (seeks && eye != null)
             {
-                float turn = Vector3.SignedAngle(Walker.Flat(eye.forward), Walker.Flat(sought.position - eye.position), Vector3.up);
-                on = nearMetres > InSight || nearMetres > 2 && Mathf.Abs(turn) > 45;
+                float turn = Vector3.SignedAngle(Walker.Flat(eye.forward), Walker.Flat(sought - eye.position), Vector3.up);
+                on = bends || nearMetres > InSight || nearMetres > 2 && Mathf.Abs(turn) > 45;
                 if (on && Mathf.Abs(Mathf.DeltaAngle(turn, arrowAt)) > 1.5f) { arrowAt = turn; arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, -turn); }
             }
             if (arrow.enabled != on) arrow.enabled = on;
@@ -834,12 +843,12 @@ namespace ProtectTheKing
 
         void BuildHints()
         {
-            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -96), new Vector2(326, 374), Night); // the commander's sword is in the lower corner
+            var panel = Box("Keys", hints.transform, TopRight, new Vector2(-16, -96), new Vector2(326, 398), Night); // the commander's sword is in the lower corner
             hintFade = panel.gameObject.AddComponent<CanvasGroup>();
-            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 362), 14, TextAnchor.MiddleLeft, Gold).text =
-                "Left mouse\nRight mouse\nWheel, V\nCtrl or R\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nB\nF1";
-            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 362), 14, TextAnchor.MiddleLeft, Bone).text =
-                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\ncrouch: creep up on enemies\nhold: healing potion for a fallen guard\nclimb onto the carriage, drive it\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\npotions\nshow or hide these keys";
+            Label("Key", panel.transform, Left, new Vector2(14, 0), new Vector2(90, 386), 14, TextAnchor.MiddleLeft, Gold).text =
+                "Left mouse\nRight mouse\nWheel, V\nCtrl or R\nE\nE\n1 - 6\nT\nQ\nF\nG\nH\nX\nB\nM\nF1";
+            Label("Meaning", panel.transform, Left, new Vector2(104, 0), new Vector2(216, 386), 14, TextAnchor.MiddleLeft, Bone).text =
+                "strike / hold to draw the bow / fire\nblock / aim\nsword, bow, gun\ncrouch: creep up on enemies\nhold: healing potion for a fallen guard\nclimb onto the carriage, drive it\nchoose a group\nall guards\nhold: order wheel\nattack / hold, where I look\nprotect the king\nfollow me\nking: wait / walk on\npotions\nplan of the castle\nshow or hide these keys";
             foreach (var text in panel.GetComponentsInChildren<Text>()) text.lineSpacing = 1.45f;
         }
 
