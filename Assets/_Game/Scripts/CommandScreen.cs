@@ -147,10 +147,11 @@ namespace ProtectTheKing
             bends = false;
             if (seeks) sought = cartCounts ? cart.transform.position : king.transform.position;
             float away = !seeks ? 0 : cartCounts ? Cart.Gap(eye.position) : Walker.Flat(sought - eye.position).magnitude;
-            if (seeks && CastleLife.Home && CastleWays.Ready)
+            if (seeks && CastleWays.Ready)
             {
-                if (CastleWays.Goal(out var to, out string called)) { sought = to; name = called; away = 999; }
-                if (away > 9) sought = CastleWays.Toward(sought, out away, out bends);
+                bool leads = CastleWays.Goal(out var to, out string called);
+                if (leads) { sought = to; name = called; away = 999; }
+                if (away > 9 && (leads || CastleLife.Home)) sought = CastleWays.Toward(sought, out away, out bends);
             }
             if (name != nearShown) { nearShown = nearName.text = name; nearMetres = -1; if (!seeks) nearFar.text = ""; }
             if (seeks)

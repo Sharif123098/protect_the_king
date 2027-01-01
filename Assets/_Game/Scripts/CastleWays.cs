@@ -35,7 +35,7 @@ namespace ProtectTheKing
         internal static int Here { get; private set; } = -1;
 
         Transform player;
-        bool built;
+        bool built, wasHome;
         NavMeshPath path;
         readonly Vector3[] corners = new Vector3[96];
         float looksAt, namedAt;
@@ -79,11 +79,11 @@ namespace ProtectTheKing
         internal static void Send(Vector3 place, string name = "Go there", float seconds = 30) { if (one == null || !CastleLife.Home) return; sentTo = place; sentName = name; sentUntil = Time.time + seconds; sent = 0; }
         internal static void Done() => sent = -1;
 
-        /// What the arrow should point to now, and how it is called. False: as on the road.
+        /// What the arrow should point to now, and how it is called. False: as on the road. When the king has set off, what is chosen from the plan still counts, but a king in the hands of robbers goes first.
         internal static bool Goal(out Vector3 to, out string name)
         {
             to = default; name = null;
-            if (!Ready || !CastleLife.Home) return false;
+            if (!Ready || !CastleLife.Home && Ambushes.KingAway) return false;
             Vector3 me = one.player.position;
             if (wish >= 0)
             {
@@ -92,7 +92,7 @@ namespace ProtectTheKing
                 wish = -1;
                 CommandScreen.Say(name == "Carriage" ? "Here stands the carriage" : "Here you are: " + name);
             }
-            if (sent < 0) return false;
+            if (sent < 0 || !CastleLife.Home) return false;
             if (Time.time > sentUntil || Walker.Flat(sentTo - me).sqrMagnitude < 9 && Mathf.Abs(sentTo.y - me.y) < 4) { sent = -1; return false; }
             to = sentTo; name = sentName;
             return true;
@@ -128,6 +128,9 @@ namespace ProtectTheKing
         {
             if (!built || Time.time < looksAt) return;
             looksAt = Time.time + 0.3f;
+            bool home = CastleLife.Home;
+            if (wasHome && !home || !home && !Ready) wish = -1; // the king sets off, or he is out of the castle: the arrow is for the carriage again
+            wasHome = home;
             Shine();
             if (!Ready || Tower.Up) return;
             float least = float.MaxValue, mine = float.MaxValue;
