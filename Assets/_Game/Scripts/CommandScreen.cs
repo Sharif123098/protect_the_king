@@ -8,7 +8,7 @@ namespace ProtectTheKing
     public sealed class CommandScreen : MonoBehaviour
     {
         const int Rows = Commander.Groups, MostMen = 16;
-        const float RowHeight = 25, HintTime = 20, SaidTime = 2.6f, KingBar = 316, OwnBar = 190, HelpBar = 170, DangerReach = 30;
+        const float RowHeight = 25, HintTime = 20, SaidTime = 2.6f, KingBar = 316, OwnBar = 190, HelpBar = 170;
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Dim = new Color(0.62f, 0.64f, 0.66f), Gold = new Color(0.92f, 0.72f, 0.36f),
             Danger = new Color(0.95f, 0.36f, 0.26f), Blood = new Color(0.72f, 0.24f, 0.19f), Night = new Color(0.02f, 0.03f, 0.045f, 0.62f), None = new Color(0, 0, 0, 0);
@@ -38,9 +38,9 @@ namespace ProtectTheKing
 
         Canvas still, live, fight, wheel, hints, end, list;
         GameObject guardPanel, kingPanel, helpBar;
-        Image kingLife, cartLife, ownLife, helped, arc, dot, ring, wedge, cover;
+        Image kingLife, cartLife, ownLife, helped, dot, ring, wedge, cover;
         Text kingText, warning, said, wheelWho, helpText, endTitle, endReason, endKey;
-        CanvasGroup saidFade, hintFade, ownFade, helpFade, arcFade, endFade;
+        CanvasGroup saidFade, hintFade, ownFade, helpFade, endFade;
 
         static readonly int[] tally = new int[6]; // as in Order
         bool dirty = true, aiming, wheelShown;
@@ -49,7 +49,8 @@ namespace ProtectTheKing
         KingState kingState;
         string kingDoing;
         Life king, own;
-        Threat nearest;
+        DangerRing danger;
+        internal static string TellDanger() { var screen = FindFirstObjectByType<CommandScreen>(); return screen == null || screen.danger == null ? "no lines" : screen.danger.Tell(); }
         Transform eye;
         float ownUntil, endedAt = -1, lifeAt = -1, wallsAt = -1, ownAt = -1, helpedAt = -1, wokeAt;
 
@@ -211,7 +212,7 @@ namespace ProtectTheKing
             wheelShape = Disc(256, 0.43f, out wheelPicture);
             dotShape = Disc(16, 0, out dotPicture);
             ringShape = Disc(48, 0.84f, out ringPicture);
-            arcShape = Disc(256, 0.965f, out arcPicture);
+            arcShape = Disc(256, 0.95f, out arcPicture);
             titleFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Times New Roman", "Liberation Serif" }, 46);
             still = Layer("Still", 10);
             live = Layer("Live", 11);
@@ -336,7 +337,7 @@ namespace ProtectTheKing
                 ShowGuards();
                 ShowKing();
                 ShowWay();
-                FindNearest();
+                if (eye != null) danger.Look(eye);
             }
             ShowFight(now);
             TurnArrow();
@@ -509,15 +510,7 @@ namespace ProtectTheKing
             bar.rectTransform.sizeDelta = new Vector2(width * share, bar.rectTransform.sizeDelta.y);
         }
 
-        void FindNearest()
-        {
-            if (eye == null) { nearest = null; return; }
-            var unseen = Creature.FromAside(eye, out pressing); // who comes at him from where he does not look goes before who is only near
-            nearest = unseen != null ? unseen.Threat : Threat.Nearest(eye.position, DangerReach, true);
-        }
-        bool pressing; // it is about to strike
-
-        /// His own health while it matters, where the nearest enemy is when he cannot see it, and the fallen guard beside him.
+        /// His own health while it matters, where the enemies are, and the fallen guard beside him.
         void ShowFight(float now)
         {
             if (eye == null && Camera.main != null) eye = Camera.main.transform;
@@ -530,11 +523,7 @@ namespace ProtectTheKing
             }
             Fade(ownFade, ownUntil - now);
 
-            float turn = 0;
-            if (nearest != null && nearest.Alive && !nearest.Hidden && eye != null)
-                turn = Vector3.SignedAngle(Walker.Flat(eye.forward), Walker.Flat(nearest.Position - eye.position), Vector3.up);
-            Fade(arcFade, Mathf.MoveTowards(arcFade.alpha, Mathf.Abs(turn) > 38 ? pressing ? 0.8f + 0.2f * Mathf.Sin(Time.unscaledTime * 14) : 0.5f : 0, Time.unscaledDeltaTime * (pressing ? 9 : 4)));
-            if (turn != 0) arc.rectTransform.localRotation = Quaternion.Euler(0, 0, 14 - turn);
+            danger.Show(eye);
 
             string ask = Prompts.Words;
             float share = Prompts.Share;
@@ -794,13 +783,8 @@ namespace ProtectTheKing
             arms = Label("Left", box.transform, Middle, Vector2.zero, new Vector2(140, 28), 16, TextAnchor.MiddleCenter, Bone);
             more = Track(box.transform, new Vector2(0, -25), MoreBar, Gold);
 
-            arc = Box("Danger", fight.transform, Middle, Vector2.zero, new Vector2(500, 500), Danger, arcShape);
-            arc.type = Image.Type.Filled;
-            arc.fillMethod = Image.FillMethod.Radial360;
-            arc.fillOrigin = (int)Image.Origin360.Top;
-            arc.fillAmount = 28f / 360;
-            arcFade = arc.gameObject.AddComponent<CanvasGroup>();
-            ownFade.alpha = helpFade.alpha = arcFade.alpha = armsFade.alpha = 0;
+            danger = new DangerRing(() => Box("Danger", fight.transform, Middle, Vector2.zero, new Vector2(288, 288), Danger, arcShape));
+            ownFade.alpha = helpFade.alpha = armsFade.alpha = 0;
         }
 
         /// A thin empty bar at the top middle of its parent, and what fills it from the left.

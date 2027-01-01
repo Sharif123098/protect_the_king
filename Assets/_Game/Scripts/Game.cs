@@ -85,6 +85,7 @@ namespace ProtectTheKing
             Saga.Fresh();
             Chronicle.Fresh();
             Campaign.Begin();
+            Campaign.Pick("fever"); // the places are counted along the forest road
             Campaign.Settle(Phase.Road);
             Journey.StartAt(Places[which].at, 0);
             Journey.Night = 0;

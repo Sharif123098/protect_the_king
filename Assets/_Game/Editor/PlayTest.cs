@@ -189,6 +189,8 @@ namespace ProtectTheKing.EditorTools
                 case "strengths": Note(Guard.TellStrengths()); break;
                 case "scores": Note(Scores.Tell()); break;
                 case "mods": Note(cart.TellMods()); break; // what is fixed to the carriage, and what it does just now
+                case "visit": Game.Visit(Array.FindIndex(Game.Places, one => one.name == with.Replace('_', ' '))); break; // visit Silk_Wood: as the button in the menu
+                case "danger": Note(CommandScreen.TellDanger()); break; // where the red lines point
                 case "potion": Note("potion screen " + (PotionScreen.Now != null)); if (PotionScreen.Now != null) PotionScreen.Now.Test(with); break;
                 case "brew": Note(BrewBelt.Test(with)); break; // brew Light: reaches for that potion; brew open: the bottles; brew: how it stands
                 case "mission": Note(Missions.Test(with)); break; // how the rule of this errand stands; mission got,2; mission left,0.05
