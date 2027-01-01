@@ -100,7 +100,7 @@ namespace ProtectTheKing
                 case Growth.Thorns: // arches that take hold of everybody
                     for (int i = 0; i < (far ? 4 : 6); i++)
                     {
-                        float a = i * 2.4f, l = R(0.9f, 1.5f), high = R(0.9f, 2.1f); Vector3 from = Round(a, 0.15f, -0.1f), mid = Round(a + 0.4f, l * 0.5f, high * 1.5f), to = Round(a + 0.8f, l, R(-0.1f, 0.4f)); int parts = far ? 3 : 5;
+                        float a = i * 2.4f, l = R(0.9f, 1.5f), high = R(0.9f, 2.1f); Vector3 from = Round(a, 0.15f, -0.1f), mid = Round(a + 0.4f, l * 0.5f, high * 1.5f), to = Round(a + 0.8f, l, R(-0.1f, 0.4f)); int parts = far ? 2 : 4;
                         Bow(from, mid, to, 0.05f, 0.016f, parts, 3, Thorn, Shaded(Thorn, 1.5f));
                         for (int k = 1; k < (far ? 3 : 7); k++) { float t = k / (far ? 3f : 7f); Vector3 at = Vector3.Lerp(Vector3.Lerp(from, mid, t), Vector3.Lerp(mid, to, t), t), along = Vector3.Lerp(mid - from, to - mid, t).normalized * 0.035f, out3 = Round(a + k * 2.1f, far ? 0.19f : 0.13f, 0.08f); Sheet(at - along, at + along, at + out3, ThornTip, Shaded(ThornTip, 1.5f)); }
                     }
@@ -126,6 +126,7 @@ namespace ProtectTheKing
                 case Growth.Sedge: // reeds and long wet grass
                     for (int i = 0; i < (far ? 7 : 14); i++) { float a = i * 2.4f, l = R(0.6f, 1.55f); Vector3 at = Round(a, 0.05f * i, -0.05f), tip = at + Round(a + R(-0.5f, 0.5f), R(0.1f, 0.42f), l), side = Round(a + 1.57f, far ? 0.045f : 0.024f); var ink = Color.Lerp(WillowDark, Straw, R(0, 1)); Sheet(at - side, at + side, tip, ink, Shaded(ink, 1.5f)); if (i % 4 == 0 && !far) Prism(Vector3.Lerp(at, tip, 0.82f), tip, 0.032f, 0.030f, 5, 0.06f, Shaded(Bark, 1.5f), Shaded(Bark, 2), 0); }
                     break;
+                default: Thick(what, far); break;
             }
         }
     }

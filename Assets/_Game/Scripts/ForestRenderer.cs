@@ -17,7 +17,7 @@ public class ForestRenderer : MonoBehaviour
     [Tooltip("While playing, trees are also never drawn beyond what the fog lets through")]
     [SerializeField] float fullDetail = 24, mediumDetail = 42, treeDistance = 300, plantDistance = 40, shadowDistance = 45;
 
-    const float CellSize = 20;
+    const float CellSize = 14;
     const int BatchLimit = 1000;
     static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), Crown = Shader.PropertyToID("_DetailNormalMapScale");
 
@@ -26,6 +26,9 @@ public class ForestRenderer : MonoBehaviour
         public Bounds bounds;
         public float x, z, radius; // for a quick first test
         public Group[] groups;
+        public int left, front; // which cell of the land it is
+        public readonly List<Vector4> trunks = new List<Vector4>(); // foot and height of its trees
+        public bool full; // the undergrowth is in
     }
 
     /// Trees of one sort (a model in one colour) in a cell.
@@ -90,9 +93,46 @@ public class ForestRenderer : MonoBehaviour
         return shape;
     }
 
-    /// One shape in a frame, while the trees that need it are still deep in the fog.
+    readonly Queue<Cell> bare = new Queue<Cell>(); // these still need their undergrowth
+    readonly List<Matrix4x4>[] sprouts = System.Array.ConvertAll(ProtectTheKing.Undergrowth.Sorts, _ => new List<Matrix4x4>());
+    int[] sortOf; // what Undergrowth calls a sort is this one here
+
+    /// The thickets between the trees of a cell, made when the eye comes near for the first time.
+    void Grow(Cell cell)
+    {
+        cell.full = true;
+        ProtectTheKing.Undergrowth.Fill(cell.left * CellSize, cell.front * CellSize, CellSize, cell.trunks, terrain, sprouts);
+        int more = 0;
+        foreach (var list in sprouts) if (list.Count > 0) more++;
+        if (more == 0) return;
+        int n = cell.groups.Length;
+        System.Array.Resize(ref cell.groups, n + more);
+        for (int s = 0; s < sprouts.Length; s++)
+        {
+            var list = sprouts[s];
+            if (list.Count == 0) continue;
+            float high = ProtectTheKing.Undergrowth.Sorts[s].high;
+            foreach (var one in list) { var size = one.lossyScale * high; cell.bounds.Encapsulate(new Bounds(one.GetColumn(3) + new Vector4(0, size.y / 2), new Vector3(size.x * 1.4f + 1, size.y, size.z * 1.4f + 1))); }
+            int sort = sortOf[s]; var offset = batches[sort * 6].offset;
+            for (int i = 0; i < list.Count; i++) list[i] *= offset;
+            cell.groups[n++] = new Group { sort = sort, plant = high < 1.55f, all = list.ToArray() };
+            list.Clear();
+        }
+        Middle(cell);
+        wants = true;
+    }
+
+    static void Middle(Cell cell)
+    {
+        cell.x = cell.bounds.center.x;
+        cell.z = cell.bounds.center.z;
+        cell.radius = new Vector2(cell.bounds.extents.x, cell.bounds.extents.z).magnitude;
+    }
+
+    /// A little in each frame, while what is made is still deep in the fog: the undergrowth of two cells, and one shape.
     void LateUpdate()
     {
+        for (int i = 0; i < 2 && bare.Count > 0; i++) Grow(bare.Dequeue());
         if (own == null || !wants) return;
         foreach (var cell in near)
             foreach (var group in cell.groups)
@@ -112,7 +152,7 @@ public class ForestRenderer : MonoBehaviour
     void Rebuild()
     {
         cells.Clear();
-        near.Clear(); used.Clear();
+        near.Clear(); used.Clear(); bare.Clear();
         nearFar = -1;
         batches = null;
         terrain = GetComponent<Terrain>();
@@ -179,7 +219,8 @@ public class ForestRenderer : MonoBehaviour
         // In some realms other things stand where the trees are, on the same trunks.
         bool playing = Application.isPlaying;
         var trunk = System.Array.ConvertAll(models, m => m.name.Contains("Snag") || m.name.Contains("Tree_") && !m.name.Contains("Root"));
-        if (playing) ProtectTheKing.RealmPainter.Begin();
+        if (playing) { ProtectTheKing.RealmPainter.Begin(); ProtectTheKing.Undergrowth.Begin(); }
+        var feet = new Dictionary<Vector2Int, List<Vector4>>();
         foreach (var tree in trees)
         {
             if (tree.prototypeIndex >= models.Length) continue;
@@ -194,15 +235,23 @@ public class ForestRenderer : MonoBehaviour
             sapling.plant = sapling.model < 0 ? !trunk[tree.prototypeIndex] : heights[sapling.model] < 5;
             var key = new Vector2Int(Mathf.FloorToInt(position.x / CellSize), Mathf.FloorToInt(position.z / CellSize));
             if (!sorted.TryGetValue(key, out var lists)) sorted[key] = lists = new Dictionary<int, List<Matrix4x4>>();
+            if (playing && trunk[tree.prototypeIndex])
+            {
+                if (!feet.TryGetValue(key, out var some)) feet[key] = some = new List<Vector4>();
+                // A tree with a crown of its own shape needs no more boughs.
+                some.Add(new Vector4(position.x, position.y, position.z, sapling.model < 0 ? 0 : heights[sapling.model] * sapling.high));
+            }
             int sort = SortOf(sapling.model, sapling.colour);
             if (!lists.TryGetValue(sort, out var list)) lists[sort] = list = new List<Matrix4x4>();
             var turn = Stand(ref position, sapling, data.GetInterpolatedNormal(tree.position.x, tree.position.z));
             list.Add(Matrix4x4.TRS(position, turn, new Vector3(sapling.wide, sapling.high, sapling.wide)) *
                      created[sort * 6].offset);
         }
-        foreach (var lists in sorted.Values)
+        sortOf = playing ? System.Array.ConvertAll(ProtectTheKing.Undergrowth.Sorts, s => SortOf(s.model, s.paint)) : null;
+        foreach (var (key, lists) in sorted)
         {
-            var cell = new Cell { groups = new Group[lists.Count] };
+            var cell = new Cell { groups = new Group[lists.Count], left = key.x, front = key.y, full = !playing };
+            if (feet.TryGetValue(key, out var some)) cell.trunks.AddRange(some);
             int n = 0;
             foreach (var (sort, list) in lists)
             {
@@ -210,14 +259,14 @@ public class ForestRenderer : MonoBehaviour
                 var mesh = modelOf[sort] < 0 ? ProtectTheKing.RealmShape.Measure((ProtectTheKing.Growth)(-1 - modelOf[sort])) : created[sort * 6].mesh.bounds;
                 foreach (var matrix in list)
                 {
-                    var box = new Bounds(matrix.MultiplyPoint3x4(mesh.center), Vector3.one * (mesh.size.magnitude * matrix.lossyScale.y));
+                    // As wide as it is when turned, and a little more because it leans: a box too wide draws much that nobody sees.
+                    var scale = matrix.lossyScale; float high = mesh.size.y * scale.y, wide = new Vector2(mesh.size.x, mesh.size.z).magnitude * Mathf.Max(scale.x, scale.z) + high * 0.2f;
+                    var box = new Bounds(matrix.MultiplyPoint3x4(mesh.center), new Vector3(wide, high * 1.1f + wide * 0.1f, wide));
                     if (n == 0 && matrix == list[0]) cell.bounds = box; else cell.bounds.Encapsulate(box);
                 }
                 n++;
             }
-            cell.x = cell.bounds.center.x;
-            cell.z = cell.bounds.center.z;
-            cell.radius = new Vector2(cell.bounds.extents.x, cell.bounds.extents.z).magnitude;
+            Middle(cell);
             cells.Add(cell);
         }
         batches = created.ToArray();
@@ -266,7 +315,9 @@ public class ForestRenderer : MonoBehaviour
         foreach (var cell in cells)
         {
             float dx = cell.x - eye.x, dz = cell.z - eye.z, reach = nearFar + Step + cell.radius;
-            if (dx * dx + dz * dz <= reach * reach) near.Add(cell);
+            if (dx * dx + dz * dz > reach * reach) continue;
+            near.Add(cell);
+            if (!cell.full) { cell.full = true; bare.Enqueue(cell); }
         }
     }
 
@@ -283,6 +334,7 @@ public class ForestRenderer : MonoBehaviour
         bool shadows = RenderSettings.sun != null && RenderSettings.sun.shadows != LightShadows.None;
         var eye = camera.transform.position;
         GeometryUtility.CalculateFrustumPlanes(camera, planes);
+        float low = Mathf.Min(plantDistance * 0.7f, far * 0.7f); // of what is low the fog leaves nothing to see farther away
         Gather(eye, far);
         foreach (var cell in near)
         {
@@ -293,10 +345,10 @@ public class ForestRenderer : MonoBehaviour
             bool shadow = shadows && distance < shadowDistance;
             // Trees just outside the picture still throw shadows into it.
             if ((!shadows || distance > 25) && !GeometryUtility.TestPlanesAABB(planes, cell.bounds)) continue;
-            int level = distance < fullDetail - CellSize / 2 ? 0 : distance < mediumDetail ? 1 : 2;
+            int level = distance < fullDetail - CellSize ? 0 : distance < Mathf.Min(mediumDetail, far * 0.55f) ? 1 : 2;
             foreach (var group in cell.groups)
             {
-                if (group.plant && distance > plantDistance) continue;
+                if (group.plant && distance > low) continue;
                 var source = group.all;
                 var batch = batches[group.sort * 6 + level * 2 + (shadow && !group.plant ? 1 : 0)];
                 if (batch.count == 0) used.Add(batch);

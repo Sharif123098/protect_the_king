@@ -48,6 +48,9 @@ namespace ProtectTheKing
             return Mathf.Pow(1 - out01, 2.6f);
         }
 
+        /// Whether the plants of the jungle have given way at a place: dice 0 to 1.
+        internal static bool Gone(Vector3 at, float dice) { var realm = Realms.At(at, out float away); return realm != null && realm.Changes && dice < Turned(realm, at, away, out _) * 1.3f; }
+
         /// A tree or bush of the forest: true if something else stands there.
         internal static bool Takes(Vector3 at, bool trunk, float wide, float high, float turn)
         {

@@ -146,10 +146,21 @@ namespace ProtectTheKing
             return Mathf.Lerp(Mathf.Lerp(shares[i], shares[i + Many], x), Mathf.Lerp(shares[i + Cells * Many], shares[i + Cells * Many + Many], x), z);
         }
 
+        /// So much of the grass, which costs more corners than all the trees, the undergrowth replaces everywhere.
+        const float Hides = 0.4f;
         /// How little grass there is at a place.
-        internal static float Bare(Vector3 at) { float sum = 0; for (int k = 1; k < Many; k++) sum += Share(k, at.x, at.z) * kinds[k].bare; return sum; }
+        internal static float Bare(Vector3 at) { float sum = 0; for (int k = 0; k < Many; k++) sum += Share(k, at.x, at.z) * Mathf.Max(Hides, kinds[k].bare); return sum; }
 
         // ---- What stands in them
+
+        /// The wood a single plant belongs to: in groves and gaps, not evenly mixed.
+        internal static Wood Of(Vector3 at)
+        {
+            if (!grown) return Wood.Mixed;
+            float px = at.x + (Mathf.PerlinNoise(at.x * 0.06f + 90, at.z * 0.06f) - 0.5f) * 70, pz = at.z + (Mathf.PerlinNoise(at.x * 0.06f, at.z * 0.06f + 90) - 0.5f) * 70, dice = RealmPainter.Chance(at, 21);
+            for (int k = 0; k < Many; k++) { dice -= Share(k, px, pz); if (dice <= 0) return (Wood)k; }
+            return Wood.Mixed;
+        }
 
         /// The soft undergrowth, which is another one in each wood. Stones, humps, great roots and the reeds along the water stay what they are.
         static bool Soft(int model) => model >= BigLeaf && model <= Bush || model == Clump || model == Stubs || model == Shrub || model == Branch;
@@ -159,10 +170,7 @@ namespace ProtectTheKing
         {
             shape = null;
             if (!grown || !trunk && !Soft(model) && model != Ivy) return true;
-            // In groves and gaps, not evenly mixed.
-            float px = at.x + (Mathf.PerlinNoise(at.x * 0.06f + 90, at.z * 0.06f) - 0.5f) * 70, pz = at.z + (Mathf.PerlinNoise(at.x * 0.06f, at.z * 0.06f + 90) - 0.5f) * 70;
-            float dice = RealmPainter.Chance(at, 21); int kind = 0;
-            for (int k = 0; k < Many; k++) { dice -= Share(k, px, pz); if (dice <= 0) { kind = k; break; } }
+            int kind = (int)Of(at);
             if (kind == 0) return true;
             if (model == Ivy) return kind == (int)Wood.Ferns;
             float pick = RealmPainter.Chance(at, 22);

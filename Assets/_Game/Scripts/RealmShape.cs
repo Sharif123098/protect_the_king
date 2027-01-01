@@ -10,13 +10,14 @@ namespace ProtectTheKing
         Obelisk, DeadOak, Stones, OpenGrave, IcePillar, SnowPine, SnowRock, IceShards, BlossomTall, BlossomWide, StoneLantern, BlossomBush, Rib, DragonSkull, Bones, Eggs,
         SunkenColumn, CoralTree, SeaGrass, Anemones, Colossus, GiantHand, Rubble, FallenShield, Pier, GlassWindow, Candles, Pew, PodStalk, StiltTree, Reeds, SlimePool, Monolith, FloatRock, HoverStones, Rift,
         SilkTree, WebPole, SilkMound, Cocoons, WarEngine, BannerPole, SpearField, FallenArms, LanternTree, LanternPole, FloatLantern, FeastTable,
-        Fir, Birch, Fern, BareTree, MossOak, MossRock, Thorns, Willow, Sedge // the woods between the realms
+        Fir, Birch, Fern, BareTree, MossOak, MossRock, Thorns, Willow, Sedge, // the woods between the realms
+        Thicket, GoldBush, Brush, YoungFir, Hazel, Drape // what closes them beside the road
     }
 
     /// Their shapes, each made when it is needed for the first time. Colour: the paint; its alpha: how much of it shines by itself. All stand on zero.
     sealed partial class RealmShape
     {
-        public const int Count = 69;
+        public const int Count = 75;
 
         readonly List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
         readonly List<Color> colours = new List<Color>();
