@@ -542,7 +542,7 @@ namespace ProtectTheKing
             sat = Mathf.MoveTowards(sat, Driving ? 1 : 0, dt * 2.5f);
             float s = Mathf.SmoothStep(0, 1, sat);
             if (Steams && Driving && sat < 1) player.rotation = Quaternion.Slerp(player.rotation, Quaternion.Euler(0, horseYaw, 0), 1 - Mathf.Exp(-9 * dt)); // he leans out and looks along the boiler
-            Vector3 at = Vector3.Lerp(Stands(feet), Steams ? engine.Root.TransformPoint(EngineShape.Lean) : body.TransformPoint(CartBody.GuestSeat + Vector3.up * 0.06f), s);
+            Vector3 at = Vector3.Lerp(Stands(feet), Steams ? engine.Root.TransformPoint(engine.Post) : body.TransformPoint(CartBody.GuestSeat + Vector3.up * 0.06f), s);
             if (climbed < 1)
             {
                 climbed = Mathf.Min(1, climbed + dt / Climb);

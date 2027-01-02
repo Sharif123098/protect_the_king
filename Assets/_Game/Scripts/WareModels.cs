@@ -28,7 +28,7 @@ namespace ProtectTheKing
         {
             var now = Now;
             if (now == null) return null;
-            if (ware.Shelf == Shelf.Pull) return ware.Number == 0 ? now.shoe : EngineModels.Whole;
+            if (ware.Shelf == Shelf.Pull) return ware.Number == 0 ? now.shoe : EngineModels.Whole(ware.Number);
             if (ware.Shelf >= Shelf.Wheels) return now.Fitting(ware.Shelf, ware.Number, ware.Shelf == Shelf.Wheels || ware.Shelf == Shelf.Roof);
             var shelf = ware.Shelf == Shelf.Blades ? now.blades : ware.Shelf == Shelf.Bows ? now.bows : ware.Shelf == Shelf.Guns ? now.guns : ware.Shelf == Shelf.Walls ? now.irons : null;
             if (shelf == null) return null;

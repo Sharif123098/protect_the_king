@@ -34,7 +34,7 @@ namespace ProtectTheKing
         internal bool Absorb(float damage, Vector3 from)
         {
             if (!Shelters) return false;
-            float before = whole, bears = Oak * Purse.Worn(Shelf.Walls).Might;
+            float before = whole, bears = Oak * Purse.Worn(Shelf.Walls).Might * pull.Might;
             whole = Mathf.Max(0, whole - Mathf.Min(damage, bears * 0.2f) / bears);
             bruise += Mathf.Min(damage, 260);
             Vector3 at = body.InverseTransformPoint(from);

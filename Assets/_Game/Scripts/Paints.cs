@@ -78,11 +78,12 @@ namespace ProtectTheKing
         /// What stands before the carriage in the menu: its horses or the engine, and the coachman where he belongs then.
         static void Pull()
         {
-            bool steams = Purse.Worn(Shelf.Pull).Number > 0;
+            int number = Purse.Worn(Shelf.Pull).Number;
+            bool steams = number > 0;
             if (!steams && !shown.TryGetComponent<Engine>(out _)) return;
             var engine = Engine.On(shown);
-            if (engine.There == steams) { engine.Show(steams); return; }
-            engine.Show(steams);
+            if (engine.There == steams) { engine.Show(number); return; }
+            engine.Show(number);
             foreach (var horse in shown.parent.GetComponentsInChildren<Horse>(true)) horse.gameObject.SetActive(!engine.There);
             foreach (Transform one in shown.parent) if (one.TryGetComponent<Figure>(out var man)) { man.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity); Engine.Seat(man); }
         }

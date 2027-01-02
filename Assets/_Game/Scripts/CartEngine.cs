@@ -21,10 +21,10 @@ namespace ProtectTheKing
         float Hitched => Mathf.DeltaAngle(transform.eulerAngles.y, horseYaw);
 
         /// For pictures in the editor: the engine as it stands in a bend, its wheels turned so far.
-        internal void Rehearse(float hitch, float rolled)
+        internal void Rehearse(float hitch, float rolled, int number = 1)
         {
             engine = Engine.On(body);
-            engine.Show(true);
+            engine.Show(number);
             foreach (var horse in horses) horse.gameObject.SetActive(false);
             engine.Root.localRotation = Quaternion.Euler(0, hitch, 0);
             engine.Roll(rolled, 0, 0, 1);
@@ -36,9 +36,9 @@ namespace ProtectTheKing
         {
             if (settledPull && !Campaign.AtCastle) return;
             settledPull = true;
-            bool steams = Purse.Worn(Shelf.Pull).Number > 0;
-            if (steams || engine != null) { engine = Engine.On(body); engine.Show(steams); engine.Carry(lamp, Purse.Worn(Shelf.Front).Number > 0); }
-            pull = Goods.Of(Shelf.Pull, Steams ? 1 : 0);
+            int number = Purse.Worn(Shelf.Pull).Number;
+            if (number > 0 || engine != null) { engine = Engine.On(body); engine.Show(number); engine.Carry(lamp, Purse.Worn(Shelf.Front).Number > 0); }
+            pull = Goods.Of(Shelf.Pull, Steams ? number : 0);
             if (Campaign.AtCastle) return;
             hot = hotter = Steams ? 1 : 0;
             foreach (var horse in horses) horse.gameObject.SetActive(!Steams);

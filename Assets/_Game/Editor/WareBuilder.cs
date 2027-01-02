@@ -66,6 +66,8 @@ namespace ProtectTheKing.EditorTools
             Mesh Add(Mesh mesh) { points += mesh.vertexCount; mesh.UploadMeshData(false); AssetDatabase.AddObjectToAsset(mesh, all); return mesh; }
             all.body = Add(CartBody.Body("Cart behind the Engine", true, true));
             all.hull = Add(EngineShape.Hull("Engine Hull"));
+            all.closed = Add(EngineShape.ClosedHull("Engine Closed Hull"));
+            all.glass = Add(EngineShape.Glass("Engine Glass"));
             all.great = Add(EngineShape.Wheels("Engine Driving Wheels", true));
             all.small = Add(EngineShape.Wheels("Engine Small Wheels", false));
             all.rod = Add(EngineShape.Rod("Engine Rod"));
@@ -124,7 +126,12 @@ namespace ProtectTheKing.EditorTools
 
         /// The steam engine before the carriage, from all sides and from every place where one can stand on it, with the wheels always a little further. Run "wares" first.
         [BridgeCommand("engineshots")]
-        static string Engines() => FigureShots.Render("Temp/ptk_engine.png", engines.Length, 34, (i, put, eye, palette) =>
+        static string Engines() => Engines(1, "Temp/ptk_engine.png");
+        /// The same for the closed one.
+        [BridgeCommand("closedshots")]
+        static string Closed() => Engines(2, "Temp/ptk_closed.png");
+
+        static string Engines(int number, string file) => FigureShots.Render(file, engines.Length, 34, (i, put, eye, palette) =>
         {
             var (from, to, hitch) = engines[i];
             var cart = put("Cart").AddComponent<Cart>();
@@ -133,7 +140,7 @@ namespace ProtectTheKing.EditorTools
             man.Setup(Role.Coachman, Duty.Shield, 0);
             man.Build(palette);
             cart.Seat(man);
-            cart.Rehearse(hitch, i * 0.23f);
+            cart.Rehearse(hitch, i * 0.23f, number);
             for (float t = 0; t < 1; t += 0.05f) man.Rehearse(0.05f);
             eye.fieldOfView = from.y > 2.2f && from.magnitude < 5 ? 68 : 40;
             eye.transform.position = from;

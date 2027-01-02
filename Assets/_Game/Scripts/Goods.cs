@@ -123,6 +123,7 @@ namespace ProtectTheKing
 
             new Goods { Shelf = Shelf.Pull, Id = "pullhorses", Name = "Two horses", Words = "Quiet and soon rested, but they shy and run when something comes near." },
             new Goods { Shelf = Shelf.Pull, Id = "pullengine", Name = "Steam engine", Words = "Fears nothing and laughs at hills. But it is loud: enemies hear it from far away.", Price = 480, Climbs = 0.6f, Lasts = 26, Rest = 36, Loud = 26 },
+            new Goods { Shelf = Shelf.Pull, Id = "pullclosed", Name = "Closed engine", Words = "A warm cab behind glass and steel. It cools its steam: half as loud, and the carriage bears a third more.", Price = 950, Might = 1.33f, Climbs = 0.7f, Lasts = 32, Rest = 28, Loud = 19 },
         };
 
         static readonly Dictionary<string, Goods> byId = new Dictionary<string, Goods>();

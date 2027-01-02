@@ -9,7 +9,9 @@ namespace ProtectTheKing
     {
         Transform root, great, small;
         readonly Transform[] rods = new Transform[2];
-        MeshFilter body;
+        MeshFilter body, hull;
+        GameObject glass;
+        bool closed;
         Mesh usual; // of the carriage, with the bench of the coachman
         ParticleSystem sparks;
         float turned, wheeled, puffAt, push, jetUntil, jetAt; // push: how hard the last beat still drives the smoke
@@ -20,24 +22,31 @@ namespace ProtectTheKing
         /// It is there instead of the horses.
         internal bool There { get; private set; }
         internal Transform Root => root;
+        /// Where he stands who drives it: the open one he leans out of, in the closed one he looks through the window.
+        internal Vector3 Post => closed ? EngineShape.Inside : EngineShape.Lean;
         /// How fast its great wheels turn now, in metres of their rim per second.
         internal float Turns { get; private set; }
 
         /// What stands for the engine, and what for the horses. The horses themselves are left to whoever owns them.
-        internal void Show(bool on)
+        /// number: as in the shop. 0 horses, 1 the open engine, 2 the closed one.
+        internal void Show(int number)
         {
+            bool on = number > 0;
             if (on && EngineModels.Now == null) return;
             There = on;
             if (on && root == null) Make(EngineModels.Now);
             if (root == null) return;
             root.gameObject.SetActive(on);
+            closed = number == 2;
+            hull.sharedMesh = closed ? EngineModels.Now.closed : EngineModels.Now.hull;
+            glass.SetActive(closed);
             body.sharedMesh = on ? EngineModels.Now.body : usual;
             var pole = transform.Find("Shafts");
             if (pole != null) pole.GetComponent<MeshRenderer>().enabled = !on; // the room it takes stays
             var reins = transform.parent.GetComponentInChildren<Reins>(true);
             if (reins != null) reins.Show(!on);
             var paint = Paints.Lacquer(WareModels.Now.figure);
-            foreach (var part in root.GetComponentsInChildren<MeshRenderer>(true)) part.sharedMaterial = paint;
+            foreach (var part in root.GetComponentsInChildren<MeshRenderer>(true)) if (part.gameObject != glass) part.sharedMaterial = paint;
         }
 
         void Make(EngineModels models)
@@ -45,6 +54,9 @@ namespace ProtectTheKing
             body = GetComponent<MeshFilter>();
             usual = body.sharedMesh;
             root = Part("Engine", transform.parent, models.hull);
+            hull = root.GetComponent<MeshFilter>();
+            glass = Part("Engine Glass", root, models.glass).gameObject;
+            glass.GetComponent<MeshRenderer>().sharedMaterial = WareModels.Now.glass;
             great = Part("Engine Driving Wheels", root, models.great);
             great.localPosition = EngineShape.Driver;
             small = Part("Engine Small Wheels", root, models.small);
@@ -81,7 +93,8 @@ namespace ProtectTheKing
         {
             var cart = man.transform.parent;
             var one = cart != null ? cart.GetComponentInChildren<Engine>() : null;
-            if (one == null || !one.There) { man.Sit(CartBody.CoachSeat, false); return; }
+            man.Levers = one != null && one.There;
+            if (!man.Levers) { man.Sit(CartBody.CoachSeat, false); return; }
             man.transform.SetPositionAndRotation(one.root.position, one.root.rotation);
             man.Sit(EngineShape.Seat, false);
         }
@@ -95,6 +108,7 @@ namespace ProtectTheKing
             Turns = Mathf.Lerp(Turns, by * EngineShape.Big / dt, 1 - Mathf.Exp(-8 * dt));
             if (by != 0) Turn(turned + by);
             float now = Time.time;
+            if (closed && eye != null) { bool near = (eye.position - root.position).sqrMagnitude < GlassSeen * GlassSeen; if (glass.activeSelf != near) glass.SetActive(near); }
             if (now < jetUntil && now > jetAt) { jetAt = now + 0.09f; int side = beat++ % 2 * 2 - 1; Vector3 cock = EngineShape.Cock; cock.x *= side; MistField.Smoke(root.TransformPoint(cock), root.TransformDirection(new Vector3(side * 2.2f, -0.2f, 0.5f)), 0.8f, 1.2f, 5.9f, 2.2f); }
             if (fire <= 0) return false;
             // The smoke never stops: one puff overlaps the next, and each beat throws up a thicker one. Fast ones are sooner gone, so that there are never many at once.
@@ -114,6 +128,8 @@ namespace ProtectTheKing
             return beats;
         }
         int last;
+        const float GlassSeen = 26; // metres: further off in the fog glass would glow
+        static Transform eye => Ambushes.Eye;
 
         void Turn(float to)
         {

@@ -4,7 +4,7 @@ namespace ProtectTheKing
 {
     /// Draws the steam engine that can pull the carriage instead of the horses. Its middle is the hinge before the carriage, its feet are the ground: z runs ahead from the hinge, and it takes just the room that the horses had, 1.0 to 4.1 m before the hinge and 0.95 m to each side.
     /// Cab behind, fire box, a boiler in its coat of boards, a tall chimney; the cylinders lie beside the fire box and turn the great wheels in front.
-    static class EngineShape
+    static partial class EngineShape
     {
         const float Deck = CartBody.Floor, High = 1.5f, Round = 0.42f; // the floor of the cab, and the boiler: its middle and its half width
         internal const float Big = 0.72f, Small = 0.42f, Crank = 0.2f, RodLong = 0.55f, Aside = 0.84f; // wheels, and the rods that turn them
