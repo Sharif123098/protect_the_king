@@ -328,6 +328,7 @@ namespace ProtectTheKing.EditorTools
                 case "bye": Story.Instance.Leave(); break; // from the castle, without waiting for the men: the king takes leave for the errand that was picked
                 case "aims": if (with == "clear") Aims.Clear(); else Note(Aims.Report()); break; // whom they came for and whom they struck
                 case "spare": if (Ambushes.Kidnapper != null) Ambushes.Kidnapper.Threat.FromGuards = 0; break; // the men cannot stop the one who takes the king: to see how it goes on
+                case "crouch": Note(Creature.Crouchers()); break;
                 case "rob": Note("rob: " + Creature.Rob()); break; // one of the robbers goes for the king now
                 case "trap": // a soldier and a guard of the castle stand in the middle of the cabin: are they put out?
                     foreach (var who in new Component[] { Guard.All.FirstOrDefault(g => !g.Rides), Sentry.All.FirstOrDefault(x => !x.Down) })

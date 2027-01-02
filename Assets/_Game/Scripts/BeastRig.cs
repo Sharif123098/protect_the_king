@@ -249,7 +249,8 @@ namespace ProtectTheKing
             if ((probeAt -= dt) <= 0)
             {
                 probeAt = 0.2f;
-                if (Physics.Raycast(at + Vector3.up * 0.45f, Vector3.down, out var hit, 2, Ground, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.7f && hit.transform != root)
+                if (planks) { slopeTo = Vector2.zero; levelTo = 0; }
+                else if (Physics.Raycast(at + Vector3.up * 0.45f, Vector3.down, out var hit, 2, Ground, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.7f && hit.transform != root)
                 {
                     slopeTo = new Vector2(-hit.normal.x, -hit.normal.z) / hit.normal.y;
                     levelTo = Mathf.Clamp(hit.point.y - at.y, -0.4f, 0.3f);

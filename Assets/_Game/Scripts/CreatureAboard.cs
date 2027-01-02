@@ -40,12 +40,19 @@ namespace ProtectTheKing
             mortal = false;
             raidOff = Position - OnRaid(0, ground0);
             walker.Lie(true);
-            body.Duck = 0; // he has other things to do than to dodge
             pain = 0;
             band.silent = 0;
             Shouts(grabbing, 0.95f);
             CommandScreen.Say("A robber climbs onto the carriage! Strike him down!");
             Enter(Stage.Climb);
+        }
+
+        /// For test plays: how many of those who fight still sit there as if they were behind a bush.
+        internal static string Crouchers()
+        {
+            int fight = 0, low = 0;
+            foreach (var one in All) if (one.Lives && one.State == CreatureState.Attacking) { fight++; if (one.body.Hides) low++; }
+            return low + " of " + fight + " fight crouched";
         }
 
         /// For test plays: the one who is nearest goes for the king at once.
@@ -79,7 +86,6 @@ namespace ProtectTheKing
                     Enter(Stage.Break);
                     stampAt = now + Random.Range(2.6f, 3.6f);
                     soundAt = now + 0.4f;
-                    body.Behave(Manner.Wrench);
                     CommandScreen.Say("He breaks the door open! Strike him, before he is inside!");
                     break;
                 case Stage.Break:
@@ -88,7 +94,6 @@ namespace ProtectTheKing
                     cart.Forced = true;
                     cart.Struck(Position, 1.3f);
                     Sounds.Play(Noise.Crunch, Position + Vector3.up, 1.2f);
-                    body.Behave(Manner.None);
                     Enter(Stage.Inside);
                     break;
                 case Stage.Inside:
@@ -97,7 +102,6 @@ namespace ProtectTheKing
                     Enter(Stage.Threaten);
                     stampAt = now + Random.Range(3.8f, 4.8f);
                     nextLine = now + 1.9f;
-                    body.Behave(Manner.Threaten);
                     band.silent = 0;
                     Shouts(threatening, 1);
                     CommandScreen.Say("He holds his blade at the king's throat! Shoot him, or get him from behind!");
@@ -109,7 +113,6 @@ namespace ProtectTheKing
                     kingOff = king.Led(true) - OnRaid(AtKing, ground0);
                     Ambushes.Instance.Seize(king);
                     Enter(Stage.Lead);
-                    body.Behave(Manner.Tug);
                     Shouts(towing, 0.9f);
                     CommandScreen.Say("He pulls the king out of the carriage! Strike him!");
                     break;
@@ -121,6 +124,7 @@ namespace ProtectTheKing
                     king.Lead(stands, goes, dt);
                     if (raidAt > -Behind) break;
                     // Down on the ground: from here on he drags him.
+                    body.OnPlanks = false;
                     walker.Lie(false);
                     king.Led(false);
                     king.Taken(stands);
@@ -133,6 +137,9 @@ namespace ProtectTheKing
                     Lands();
                     return;
             }
+            body.OnPlanks = raidAt > 0.5f;
+            // A blow he shook off must not make him forget what he is doing.
+            body.Behave(stage == Stage.Break ? Manner.Wrench : stage == Stage.Threaten ? Manner.Threaten : stage == Stage.Lead ? Manner.Tug : Manner.None);
             Vector3 place = OnRaid(raidAt, ground0) + raidOff;
             transform.position = place;
             Vector3 way = stage == Stage.Break ? cart.transform.forward : stage == Stage.Threaten ? Walker.Flat(cart.Hull.TransformPoint(CartBody.KingSeat) - place)
@@ -170,6 +177,7 @@ namespace ProtectTheKing
         {
             stage = Stage.None;
             raidAt = 0;
+            body.OnPlanks = false;
             walker.Lie(false);
             walker.Stand(Cart.Outside(OnRaid(0, ground0), 0.45f), 2.5f);
         }

@@ -303,7 +303,7 @@ namespace ProtectTheKing
         /// Ducks and leaps aside from a weapon that points at it, and does not like fire. True when it is busy with that.
         bool Wits(float now)
         {
-            if (Kind != Kind.Thief && Kind != Kind.Stalker || State != CreatureState.Attacking || act == Act.Charge || act == Act.Ready || act == Act.Strike) { body.Duck = 0; return false; }
+            if (Kind != Kind.Thief && Kind != Kind.Stalker || State != CreatureState.Attacking || OnBoard || act == Act.Charge || act == Act.Ready || act == Act.Strike) { body.Duck = 0; return false; }
             bool aimedAt = Arsenal.Instance != null && Arsenal.Instance.Threatens && Ambushes.Looks(body.Head);
             body.Duck = aimedAt || now < dodgeAt - 1.5f ? 1 : 0;
             if (now < shyUntil) { walker.GoTo(goal, Rush, 0.4f); return true; }

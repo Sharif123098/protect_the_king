@@ -38,6 +38,8 @@ namespace ProtectTheKing
         public int variant;
         /// Its hiding place is a grave: it comes out of the ground.
         public bool buried;
+        /// It stands on planks, which have nothing a ray could find: even, and right under its feet.
+        public bool planks;
         /// How it gives way to blows.
         public readonly Reel reel = new Reel();
 
@@ -118,6 +120,8 @@ namespace ProtectTheKing
 
         public Kind Kind => kind;
         /// It lies in a grave, and not on the ground.
+        public bool Hides => wantsHidden > 0;
+        public bool OnPlanks { set => Rig.planks = value; }
         public bool Buried { get => Rig.buried; set => Rig.buried = value; }
         public int Variant => variant;
         /// Somebody can see it right now.
