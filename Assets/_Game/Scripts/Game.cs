@@ -20,7 +20,7 @@ namespace ProtectTheKing
         public static bool LongNight { get => PlayerPrefs.GetInt(LongKey, 1) == 1; set { PlayerPrefs.SetInt(LongKey, value ? 1 : 0); PlayerPrefs.Save(); } }
 
         [Serializable]
-        sealed class Saved { public int leg, at, score, renown, skip, map, left, places, night; public string saga, errand, castle; }
+        sealed class Saved { public int leg, at, score, renown, skip, map, left, places; public string saga, errand, castle; }
         const int Map = 2; // the roads have become longer: points of an older game are converted
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -88,7 +88,6 @@ namespace ProtectTheKing
             Campaign.Pick("fever"); // the places are counted along the forest road
             Campaign.Settle(Phase.Road);
             Journey.StartAt(Places[which].at, 0);
-            Journey.Night = 0;
             Curtain.Load(World, Places[which].name, "A visit, to have a look. Your own journey waits where you left it.");
         }
 
@@ -103,7 +102,6 @@ namespace ProtectTheKing
             Leg = (Leg)s.leg;
             Campaign.Read(s.errand, Homeward);
             if (s.map != Map && Campaign.Travels) Journey.StartOlder(s.at); else Journey.StartAt(s.at, Campaign.Travels ? s.skip : -1);
-            Journey.Night = s.night;
             Purse.SetLost(s.left);
             Renown.Set(s.renown);
             Score.Set(s.score);
@@ -142,7 +140,7 @@ namespace ProtectTheKing
         {
             if (home) Realms.Renew(); // the next journey finds other places on the road
             if (visiting) return;
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, map = Map, places = Realms.Seed, left = Purse.LostMen, night = Journey.Night, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home), castle = Chronicle.Write() }));
+            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(new Saved { leg = (int)Leg, at = at, skip = skip, map = Map, places = Realms.Seed, left = Purse.LostMen, score = Score.Points, renown = Renown.Points, saga = Saga.Write(), errand = Campaign.Write(home), castle = Chronicle.Write() }));
             PlayerPrefs.Save();
         }
 

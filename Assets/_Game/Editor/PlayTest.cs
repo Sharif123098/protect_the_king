@@ -175,7 +175,7 @@ namespace ProtectTheKing.EditorTools
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); RideProbe.Frame(); Hands(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); BirthProbe.Frame(); RideProbe.Frame(); Hands(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
             if (GlareProbe.Frame() is string steady) Note(steady);
             if (WaysWalk.Frame() is string led) Note(led);
             if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
@@ -324,6 +324,8 @@ namespace ProtectTheKing.EditorTools
                     his.enabled = false; him.position = lies.Middle - lies.transform.right * 1.1f + Vector3.up * 1.1f; his.enabled = true; Look(lies.Middle); break;
                 case "torment": cart.Torment(); break; // as by claws among the horses, or at the engine
                 case "stick": Note("gets stuck: " + cart.Stick()); break;
+                case "solid": Note(SolidProbe.Do(with)); break; // solid throw ... solid tell: does a body that falls against a tree end up in it?
+                case "birth": Note(BirthProbe.Do(with)); break; // birth begin ... birth tell: where did enemies appear? birth camps: who sits ahead?
                 case "hull": Note(HullProbe.Do(with)); break; // hull begin ... hull tell: did anybody walk through the carriage or what pulls it?
                 case "bye": Story.Instance.Leave(); break; // from the castle, without waiting for the men: the king takes leave for the errand that was picked
                 case "aims": if (with == "clear") Aims.Clear(); else Note(Aims.Report()); break; // whom they came for and whom they struck

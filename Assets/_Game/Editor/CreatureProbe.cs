@@ -26,8 +26,7 @@ namespace ProtectTheKing.EditorTools
             switch (part[0])
             {
                 case "list": return "lairs:\n" + string.Join("\n", Ambushes.Instance.Lairs.Select(l => "   at " + l.At + " off " + F(l.Off) + " " + l.Sort + " x" + l.Size + " " + l.Temper + " " + l.Scene + (l.Found ? " found" : "") + (l.Roused ? " roused" : "") + (l.Cleared ? " cleared" : "") + (l.Passed ? " passed" : "") + " left " + l.Left));
-                case "night": return "night " + Journey.Night + ": " + string.Join("  ", Ambushes.Instance.Lairs.Select(l => l.At + (l.Off < 0 ? "L" : "R") + F(Mathf.Abs(l.Off)) + " " + l.Sort + l.Size)); // in one line, to compare journeys
-                case "fresh": Journey.Night = 0; return "the next way is a new one";
+                case "night": return "night: " + string.Join("  ", Ambushes.Instance.Lairs.Select(l => l.At + (l.Off < 0 ? "L" : "R") + F(Mathf.Abs(l.Off)) + " " + l.Sort + l.Size)); // in one line, to compare journeys
                 case "brute": if (Ambushes.Kidnapper == null) return "nobody"; Ambushes.Kidnapper.Threat.Judges = _ => 0; return "nothing hurts him any more"; // to see how it ends when nobody stops him
                 case "snatch": // the nearest robber goes for the king at once
                     var hood = Creature.All.Where(c => c.Kind == Kind.Thief && c.State == CreatureState.Attacking && c.Trick == null).OrderBy(c => (c.Position - King.Instance.Position).sqrMagnitude).FirstOrDefault();

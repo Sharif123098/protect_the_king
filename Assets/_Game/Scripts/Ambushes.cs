@@ -36,8 +36,8 @@ namespace ProtectTheKing
         /// They strike harder against many men; the commander alone among them must not pay for that.
         public static float Mercy { get; private set; } = 1;
 
-        const float Beat = 0.2f;
-        const int MostAwake = 15, Ahead = 45; // creatures at once; how far before the king they take their places
+        const float Beat = 0.2f, Unseen = 32; // seconds; metres that whoever comes along is away from everybody when he sets out
+        const int MostAwake = 24, Ahead = 55; // creatures at once; how far before the king they take their places: further than anybody sees, so that whoever goes ahead finds them already sitting there
 
         /// A sign without anything behind it. Astray: from the wrong side.
         enum Omen { Twig, Astray, Flutter, Eyes, Whisper, Groan, Figure }
@@ -87,6 +87,7 @@ namespace ProtectTheKing
             internal GameObject remains, bow; // bow: the bough on which one lurks
             internal Bough bough;
             internal Band Band = new Band();
+            internal Lair kin; // where the second half of the band sits
         }
 
         [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("hideouts")] Hideout[] everywhere = new Hideout[0]; // beside all roads: at is one of all points of the RoyalPath
@@ -213,11 +214,7 @@ namespace ProtectTheKing
             hideouts = here.ToArray();
             wild = forests.Length == 0 ? new Vector2(0, 1) : forests[Mathf.Min((int)Campaign.Road, forests.Length - 1)];
             if (!Game.Homeward) wild = new Vector2(1 - wild.y, 1 - wild.x);
-            if (Journey.Night == 0) Journey.Night = Random.Range(1, int.MaxValue);
-            var others = Random.state;
-            Random.InitState(Journey.Night); // whoever comes back to this way finds everybody where he was
-            DrawUp(path.Count, Journey.Began);
-            Random.state = others;
+            DrawUp(path.Count, Journey.Began); // anew every time, also when a journey goes on from a resting place: nobody learns by heart where they sit
         }
 
         /// How dangerous it is at a part of the way: the way out begins gently, the way home is the harder half.
@@ -249,9 +246,22 @@ namespace ProtectTheKing
             var end = new Lair { last = true, Temper = Temper.Strike, reach = Random.Range(24f, 40f) };
             Worst(end);
             if (Settle(end, last, 5, 27)) lairs.Add(end);
-            // The whole way is always drawn, so that it is the same one from every resting place. What lies behind him has passed.
+            for (int i = lairs.Count - 1; i >= 0; i--) if (lairs[i].waves > 0) Kin(lairs[i]);
+            // The whole way is always drawn, so that its danger grows alike from every resting place. What lies behind him has passed.
             if (from > 0) { first = Mathf.Max(first, from + 22); lairs.RemoveAll(it => it.At < from + 22); }
             lairs.Sort((a, b) => a.At.CompareTo(b.At));
+        }
+
+        /// Those who come when the others are nearly beaten do not come from nowhere: they have a camp of their own, a little further from the road.
+        void Kin(Lair it)
+        {
+            var kin = new Lair { Sort = Random.value < 0.6f ? Sort.Pack : Sort.Bodies, Temper = Temper.Watch, reach = 0 };
+            if (kin.Sort == Sort.Pack) kin.thieves = Random.Range(2, 4); else { kin.zombies = Random.Range(2, 5); kin.hiding = Hiding.Corpse; }
+            it.waves = 0;
+            if (!Settle(kin, it.At + Random.Range(4, 13), 13, 30)) return;
+            it.waves = 1;
+            it.kin = kin;
+            lairs.Add(kin);
         }
 
         /// One lair, now and then two not far from each other. Rarely the same sort twice in a row, each sooner or later, and every night has its favourites.
@@ -443,7 +453,7 @@ namespace ProtectTheKing
             int at = RoyalPath.Instance.Nearest(who.Position), many = Random.Range(2, 4);
             for (int i = 0; i < many; i++)
             {
-                if (!Place(at + Random.Range(-6, 7), 5, 10, 28, 0, out var place) || Take(dead ? Kind.Zombie : Kind.Thief) is not Creature one) continue;
+                if (!Place(at + Random.Range(10, 16) * (Random.value < 0.5f ? -1 : 1), 5, 4, 26, 0, out var place, 20) || Take(dead ? Kind.Zombie : Kind.Thief) is not Creature one) continue;
                 foreach (var other in lairs) other.dwellers.Remove(one);
                 one.Lurk(place, who.Position - place, new Band { sprung = true, runners = 0.3f }, Hiding.Fog);
                 one.SetOut();
@@ -472,12 +482,11 @@ namespace ProtectTheKing
             it.peopled = it.Roused = it.Passed = true;
             it.peopledAt = it.rousedAt = Time.time;
             it.Band = new Band { sprung = true, patience = 5, later = Random.Range(3f, 8f), runners = it.Sort == Sort.Runner ? 1 : Random.Range(0, 0.15f + 0.3f * king.Progress) };
-            for (int i = 0; i < it.fiends; i++) if (TreePlace(king.PathIndex + Random.Range(4, 10), out var place)) Join(it, Kind.Rootfiend, place, king, Hiding.Usual); else it.thieves += 2;
+            for (int i = 0; i < it.fiends; i++) if (TreePlace(king.PathIndex + Random.Range(20, 29), out var place)) Join(it, Kind.Rootfiend, place, king, Hiding.Usual); else it.thieves += 2;
             Few(Kind.Thief, it.thieves, Hiding.Fog);
             Few(Kind.Stalker, it.stalkers, Hiding.Usual);
             for (int i = 0; i < it.zombies; i++)
-                if (it.hiding == Hiding.Grave && GravePlace(king.PathIndex + Random.Range(1, 9), 2.4f, 11, out var grave)) Join(it, Kind.Zombie, grave, king, Hiding.Grave);
-                else Few(Kind.Zombie, 1, Hiding.Fog);
+                Few(Kind.Zombie, 1, Hiding.Fog);
             if (it.wraiths > 0) Join(it, Kind.Wraith, king.Position, king, Hiding.Usual);
             if (it.dwellers.Count == 0) return false;
             lairs.Add(it);
@@ -487,8 +496,10 @@ namespace ProtectTheKing
             {
                 for (int i = 0; i < many; i++)
                 {
-                    int side = i % 4 == 3 ? -hand : hand, at = king.PathIndex + (behind ? -Random.Range(6, 12) : Random.Range(-3, 9));
-                    if (Place(at, 6, behind ? 1 : 15, 30, behind ? 0 : side, out var place) || Place(king.PathIndex, 12, 14, 34, 0, out place)) Join(it, kind, place, king, how);
+                    // From so far that nobody can have seen them appear: they come along the road, or through the trees beside it.
+                    bool slow = kind == Kind.Zombie;
+                    int side = i % 4 == 3 ? -hand : hand, at = king.PathIndex + (behind ? -Random.Range(slow ? 13 : 18, slow ? 17 : 23) : Random.Range(19, 27));
+                    if (Place(at, 6, behind ? 1 : 5, 24, behind ? 0 : side, out var place, slow && behind ? 20 : Unseen) || Place(at, 12, 1, 34, 0, out place, 24)) Join(it, kind, place, king, how);
                 }
             }
         }
@@ -623,8 +634,8 @@ namespace ProtectTheKing
             {
                 if (it.Cleared || it.Passed) return;
                 if (ahead < -12) { it.Passed = true; return; }
-                if (ahead > Ahead && away > 80) return;
-                if (!(away < 26 && InView(it.Place, 0.8f))) People(king, it);
+                if (ahead > Ahead && away > 105 || !Room(it, ahead)) return;
+                if (!InView(it.Place, 0.8f)) People(king, it);
                 return;
             }
             it.Passed |= ahead < -14;
@@ -658,10 +669,22 @@ namespace ProtectTheKing
                 // Just when they think that it is over, unless they have had enough.
                 it.waves--;
                 it.waveAt = now + Random.Range(8f, 16f);
-                if (Wellbeing() > 0.5f) Reinforce(king, it);
+                if (Wellbeing() > 0.5f) Reinforce(it);
             }
             else if (left == 0 && gap >= 60) it.waves = 0;
             if (now > it.rousedAt + 200) foreach (var c in it.dwellers) if (c.Home == it) c.Flee();
+        }
+
+        /// Enough of them sleep to fill it. Otherwise it waits until others are dead or left behind, and does not count as empty.
+        bool Room(Lair it, int ahead)
+        {
+            if (ahead < 32) return true;
+            int awake = 0, men = 0, dead = 0;
+            foreach (var c in pool)
+                if (!c.Spare) awake++;
+                else if (c.Kind == Kind.Thief) men++;
+                else if (c.Kind == Kind.Zombie) dead++;
+            return awake + it.Size <= MostAwake && men >= it.thieves && dead >= it.zombies;
         }
 
         /// Others already fight the escort: this lair waits a little, unless it is the last one.
@@ -769,15 +792,13 @@ namespace ProtectTheKing
             else Launch(Random.value < 0.4f ? Sort.Behind : Random.value < 0.5f ? Sort.Runner : Sort.Horde, king.Progress * 0.6f);
         }
 
-        /// More of them while the others still fight, or just after, from out of sight.
-        void Reinforce(King king, Lair it)
+        /// The second half of a band gets up from its own camp near by. Whoever found and cleared that one before has spared the king the rest of the fight.
+        static void Reinforce(Lair it)
         {
-            float dice = Random.value;
-            int hand = Random.value < 0.5f ? -1 : 1, more = Random.Range(2, 4) + (king.Progress > 0.6f ? 1 : 0);
-            for (int i = 0; i < more; i++)
-                if (dice < 0.45f) { if (Place(king.PathIndex + Random.Range(-5, 6), 5, 16, 30, i % 3 == 2 ? -hand : hand, out var place)) Join(it, Kind.Thief, place, king, Hiding.Fog); }
-                else if (dice < 0.7f) { if (GravePlace(king.PathIndex + Random.Range(-3, 6), 3, 12, out var grave)) Join(it, Kind.Zombie, grave, king, Hiding.Grave); }
-                else if (Place(king.PathIndex + (hand > 0 ? 8 : -8), 6, 12, 30, 0, out var fog)) Join(it, Kind.Zombie, fog, king, Hiding.Fog);
+            var kin = it.kin;
+            if (kin == null || !kin.peopled || kin.Cleared || kin.Roused || kin.Left == 0) return;
+            kin.Band.sprung = true;
+            foreach (var c in kin.dwellers) c.Swear();
         }
 
         // ---- For the creatures
@@ -866,7 +887,7 @@ namespace ProtectTheKing
         }
 
         /// One of the hideouts near a point of the path that nobody sees or stands near to. hand: 1 right, -1 left, 0 any.
-        bool Place(int at, int spread, float nearest, float farthest, int hand, out Vector3 place)
+        bool Place(int at, int spread, float nearest, float farthest, int hand, out Vector3 place, float apart = 8)
         {
             int low = Lower(at - spread), high = Lower(at + spread + 1), many = high - low;
             if (many > 0)
@@ -874,7 +895,7 @@ namespace ProtectTheKing
                 {
                     ref var h = ref hideouts[low + (start + i) % many];
                     float off = Mathf.Abs(h.off);
-                    if (off < nearest || off > farthest || h.off * hand < 0 || !Free(h.place, 2.5f)) continue;
+                    if (off < nearest || off > farthest || h.off * hand < 0 || !Free(h.place, 2.5f, apart)) continue;
                     place = h.place;
                     return true;
                 }
@@ -883,7 +904,7 @@ namespace ProtectTheKing
             {
                 int index = at + Random.Range(-spread, spread + 1);
                 Vector3 way = path.Direction(index), right = new Vector3(way.z, 0, -way.x) * (hand != 0 ? hand : Random.value < 0.5f ? -1 : 1);
-                if (Creature.OnGround(path[index] + right * Random.Range(nearest, farthest), 2, out place) && Free(place, 2.5f)) return true;
+                if (Creature.OnGround(path[index] + right * Random.Range(nearest, farthest), 2, out place) && Free(place, 2.5f, apart)) return true;
             }
             place = default;
             return false;
@@ -896,10 +917,10 @@ namespace ProtectTheKing
             return low;
         }
 
-        static bool Free(Vector3 place, float room)
+        static bool Free(Vector3 place, float room, float apart = 8)
         {
             foreach (var c in Creature.All) if ((c.Position - place).sqrMagnitude < room * room) return false;
-            return Life.Nearest(place, 8) == null && !InView(place, 0.7f);
+            return Life.Nearest(place, apart) == null && !InView(place, 0.7f);
         }
 
         /// Earth enough for a grave near the path. It may lie before everybody's eyes: there is nothing to see yet.
