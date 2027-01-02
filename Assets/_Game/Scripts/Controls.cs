@@ -3,13 +3,13 @@ using UnityEngine;
 namespace ProtectTheKing
 {
     /// Everything the commander can do with his hands and feet. On a computer these are keys, on a phone buttons on the glass.
-    public enum Act { Strike, Guard, Use, Jump, Run, Sneak, Swap, Wheel, Order, Protect, Follow, KingWait, All, Faster, Slower, Confirm, Cancel, Help, One, Two, Three, Heal, Brew, Four, Five, Six, Seven, Eight, Plan }
+    public enum Act { Strike, Guard, Use, Jump, Run, Sneak, Swap, Wheel, Order, Protect, Follow, KingWait, All, Faster, Slower, Confirm, Cancel, Help, One, Two, Three, Heal, Brew, Four, Five, Six, Seven, Eight, Plan, Slow }
 
     /// The one place where the game reads keys, mouse and touch. Everybody else asks here, so that the game plays the same on a phone.
     [DefaultExecutionOrder(-1000)]
     public sealed class Controls : MonoBehaviour
     {
-        const int Acts = 29;
+        const int Acts = 30;
 
         /// Played on a phone or tablet. Tests may set it on a computer.
         public static bool Touch { get; set; }
@@ -18,9 +18,9 @@ namespace ProtectTheKing
         static readonly bool[] pad = new bool[Acts], was = new bool[Acts], now = new bool[Acts];
         static readonly float[] byTest = new float[Acts];
 
-        static readonly KeyCode[] keys = { KeyCode.Mouse0, KeyCode.Mouse1, KeyCode.E, KeyCode.Space, KeyCode.LeftShift, KeyCode.R, KeyCode.V, KeyCode.Q, KeyCode.F, KeyCode.G, KeyCode.H, KeyCode.X, KeyCode.T, KeyCode.W, KeyCode.S, KeyCode.Return, KeyCode.Escape, KeyCode.F1, KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.C, KeyCode.B, KeyCode.Alpha4, KeyCode.Alpha5, KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.M },
-            others = { 0, 0, 0, 0, 0, KeyCode.LeftControl, 0, 0, 0, 0, 0, 0, KeyCode.Alpha0, KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.KeypadEnter, 0, 0, KeyCode.Keypad1, KeyCode.Keypad2, KeyCode.Keypad3, 0, 0, KeyCode.Keypad4, KeyCode.Keypad5, KeyCode.Keypad6, KeyCode.Keypad7, KeyCode.Keypad8, 0 };
-        static readonly string[] names = { "Left mouse", "Right mouse", "E", "Space", "Shift", "R", "V", "Q", "F", "G", "H", "X", "T", "W", "S", "Enter", "Esc", "F1", "1", "2", "3", "C", "B", "4", "5", "6", "7", "8", "M" };
+        static readonly KeyCode[] keys = { KeyCode.Mouse0, KeyCode.Mouse1, KeyCode.E, KeyCode.Space, KeyCode.LeftShift, KeyCode.R, KeyCode.V, KeyCode.Q, KeyCode.F, KeyCode.G, KeyCode.H, KeyCode.X, KeyCode.T, KeyCode.W, KeyCode.S, KeyCode.Return, KeyCode.Escape, KeyCode.F1, KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.C, KeyCode.B, KeyCode.Alpha4, KeyCode.Alpha5, KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.M, KeyCode.Z },
+            others = { 0, 0, 0, 0, 0, KeyCode.LeftControl, 0, 0, 0, 0, 0, 0, KeyCode.Alpha0, KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.KeypadEnter, 0, 0, KeyCode.Keypad1, KeyCode.Keypad2, KeyCode.Keypad3, 0, 0, KeyCode.Keypad4, KeyCode.Keypad5, KeyCode.Keypad6, KeyCode.Keypad7, KeyCode.Keypad8, 0, 0 };
+        static readonly string[] names = { "Left mouse", "Right mouse", "E", "Space", "Shift", "R", "V", "Q", "F", "G", "H", "X", "T", "W", "S", "Enter", "Esc", "F1", "1", "2", "3", "C", "B", "4", "5", "6", "7", "8", "M", "Z" };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Begin()

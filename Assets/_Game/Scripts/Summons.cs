@@ -99,7 +99,7 @@ namespace ProtectTheKing
                     break;
                 case Step.Speaks:
                     rider.Face(player.position - rider.Position);
-                    if (now >= toldAt && Quiet && Time.timeScale > 0.9f) Ask();
+                    if (now >= toldAt && Quiet && SlowMotion.Runs) Ask();
                     break;
                 case Step.Leaves:
                     if (now > since + 14 || rider.Arrived) { rider.Acting = false; if ((rider.Position - feet).sqrMagnitude > 900 || !Ambushes.InView(rider.Position, 1)) { rider.Warp(home, rider.transform.forward); step = Step.Waits; } }

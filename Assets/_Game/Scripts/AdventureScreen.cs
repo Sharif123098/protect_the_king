@@ -27,7 +27,7 @@ namespace ProtectTheKing
         /// False when it cannot be opened just now.
         internal static bool Ask(string title, string words, bool mayLeave, Action<int> picked, params string[] cards)
         {
-            if (Open || !Adventures.Calm || Journey.Over || Time.timeScale < 0.9f || AdventureScreen.Instance == null) return false;
+            if (Open || !Adventures.Calm || Journey.Over || !SlowMotion.Runs || AdventureScreen.Instance == null) return false;
             Title = title;
             Words = words;
             MayLeave = mayLeave;

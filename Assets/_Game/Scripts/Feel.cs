@@ -20,7 +20,7 @@ namespace ProtectTheKing
         public static void Stop(float seconds)
         {
             float now = Time.timeScale;
-            if (now == 0 || now < 0.9f && now != Held) return; // paused, or the wheel is open
+            if (!SlowMotion.Runs && now != Held) return; // paused, or the wheel is open
             if (keeper == null) { keeper = new GameObject("Held Breath").AddComponent<Keeper>(); }
             if (now != Held) before = now;
             stopUntil = Mathf.Max(stopUntil, Time.unscaledTime + Mathf.Min(seconds, 0.1f));

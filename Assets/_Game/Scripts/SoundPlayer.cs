@@ -215,7 +215,7 @@ namespace ProtectTheKing
             var voice = voices[which];
             voice.Stop();
             voice.clip = clip;
-            voice.pitch = noise == Noise.Won || noise == Noise.Lost || noise == Noise.Horn ? 1 : UnityEngine.Random.Range(0.94f, 1.07f);
+            voice.pitch = noise == Noise.Won || noise == Noise.Lost || noise == Noise.Horn ? 1 : UnityEngine.Random.Range(0.94f, 1.07f) * SlowMotion.Pitch;
             until[which] = now + clip.length / voice.pitch;
             return voice;
         }

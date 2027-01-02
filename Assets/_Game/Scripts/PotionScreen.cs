@@ -22,7 +22,7 @@ namespace ProtectTheKing
         /// refused: he would rather not, just now.
         internal static void Ask(Brew brew, Guard man = null, System.Action refused = null)
         {
-            if (Now != null || Journey.Over || Time.timeScale < 0.5f || Choices.Open) return;
+            if (Now != null || Journey.Over || !SlowMotion.Runs || Choices.Open) return;
             Now = new GameObject("Potion Screen").AddComponent<PotionScreen>();
             Now.brew = brew;
             Now.man = man;

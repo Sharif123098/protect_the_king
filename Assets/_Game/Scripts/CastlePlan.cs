@@ -65,7 +65,7 @@ namespace ProtectTheKing
             if (now >= movesAt) { movesAt = now + 0.1f; Move(); }
         }
 
-        static bool May => CastleWays.Ready && !Choices.Open && !Story.Plays && !Journey.Over && !Curtain.Covers && Time.timeScale > 0.5f && !(Cart.Instance != null && Cart.Instance.Seated) && !(Commander.Instance != null && Commander.Instance.WheelOpen);
+        static bool May => CastleWays.Ready && !Choices.Open && !Story.Plays && !Journey.Over && !Curtain.Covers && SlowMotion.Runs && !(Cart.Instance != null && Cart.Instance.Seated) && !(Commander.Instance != null && Commander.Instance.WheelOpen);
         /// The button on the glass is there.
         internal static bool Usable => one != null && CastleWays.Ready && !(Cart.Instance != null && Cart.Instance.Seated);
 

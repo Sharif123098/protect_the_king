@@ -14,7 +14,7 @@ namespace ProtectTheKing
 
         static readonly Color Bone = new Color(0.86f, 0.84f, 0.78f), Gold = new Color(0.92f, 0.72f, 0.36f), Night = new Color(0.02f, 0.03f, 0.045f, 0.42f);
 
-        enum Part { None, Stick, Look, Strike, Guard, Jump, Sneak, Swap, Use, Wheel, Order, Pause, Menu, Heal, Brew, Plan }
+        enum Part { None, Stick, Look, Strike, Guard, Jump, Sneak, Swap, Use, Wheel, Order, Pause, Menu, Heal, Brew, Plan, Slow }
 
         sealed class Button
         {
@@ -38,7 +38,7 @@ namespace ProtectTheKing
         readonly Finger[] fingers = new Finger[Fingers];
         readonly bool[] touched = new bool[Fingers];
         Button[] buttons;
-        Button strike, guard, jump, sneak, swap, use, wheel, order, pause, brew, plan;
+        Button strike, guard, jump, sneak, swap, use, wheel, order, pause, brew, plan, slow;
         Canvas canvas, menuCanvas;
         RectTransform root, stickBase, stickTop;
         CanvasGroup stickFade;
@@ -305,10 +305,11 @@ namespace ProtectTheKing
             brew.On = plays && BrewBelt.Usable;
             plan.On = plays && CastlePlan.Usable;
             pause.On = !over && !menuOpen && !choosing;
+            slow.On = plays;
             float dt = Time.unscaledDeltaTime, pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5);
             foreach (var b in buttons)
             {
-                bool lit = b.Pressed || b == sneak && sneaks || b == guard && aims;
+                bool lit = b.Pressed || b == sneak && sneaks || b == guard && aims || b == slow && SlowMotion.On;
                 b.Lit = Mathf.MoveTowards(b.Lit, lit ? 1 : b == use ? 0.35f + 0.35f * pulse : 0, dt * 9);
                 float shown = Mathf.MoveTowards(Mathf.Max(0, b.Shown), b.On ? 1 : 0, dt * 7);
                 float key = shown * 10 + b.Lit;
@@ -356,7 +357,7 @@ namespace ProtectTheKing
                     Part.Swap => new Vector2(398, 74), Part.Use => new Vector2(330, 236), Part.Brew => new Vector2(456, 156), Part.Plan => new Vector2(66, 392), Part.Wheel => new Vector2(168, High - 62), Part.Order => new Vector2(278, High - 62), _ => new Vector2(56, High - 52)
                 };
                 bool high = off.y > High / 2;
-                b.Middle = new Vector2(right - off.x, high ? top - (High - off.y) : low + off.y);
+                b.Middle = b.Part == Part.Slow ? new Vector2(safe.xMin / unit + 66, low + 420) : new Vector2(right - off.x, high ? top - (High - off.y) : low + off.y); // that one is for the left thumb, above the stick
                 b.Place.anchoredPosition = b.Middle;
             }
             stickBase.anchoredPosition = Rest;
@@ -384,7 +385,8 @@ namespace ProtectTheKing
             pause = Make(Part.Pause, Act.Help, 66, Sign("-0.28,0.5,-0.28,-0.5 0.28,0.5,0.28,-0.5"), null);
             brew = Make(Part.Brew, Act.Brew, 80, MenuArt.Of(Crest.Flask), "potions");
             plan = Make(Part.Plan, Act.Plan, 74, Sign("-0.8,0.6,-0.3,0.8 -0.3,0.8,0.3,0.6 0.3,0.6,0.8,0.8 0.8,0.8,0.8,-0.6 0.8,-0.6,0.3,-0.8 0.3,-0.8,-0.3,-0.6 -0.3,-0.6,-0.8,-0.8 -0.8,-0.8,-0.8,0.6 -0.3,0.8,-0.3,-0.6 0.3,0.6,0.3,-0.8"), "plan");
-            buttons = new[] { strike, guard, jump, sneak, swap, use, wheel, order, pause, brew, plan };
+            slow = Make(Part.Slow, Act.Slow, 82, Sign("-0.55,0.8,0.55,0.8 -0.55,-0.8,0.55,-0.8 -0.45,0.8,-0.45,0.5 0.45,0.8,0.45,0.5 -0.45,0.5,0.45,-0.5 0.45,0.5,-0.45,-0.5 -0.45,-0.5,-0.45,-0.8 0.45,-0.5,0.45,-0.8"), "slow motion"); // an hourglass
+            buttons = new[] { strike, guard, jump, sneak, swap, use, wheel, order, pause, brew, plan, slow };
 
             stickBase = Box("Stick", root, new Vector2(StickReach * 2.3f, StickReach * 2.3f), ring, new Color(Bone.r, Bone.g, Bone.b, 0.5f), out stickRing);
             stickFade = stickBase.gameObject.AddComponent<CanvasGroup>();
