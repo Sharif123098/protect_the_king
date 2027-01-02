@@ -21,6 +21,7 @@ public class PlayerMovement : MonoBehaviour
     public static bool TestRun, TestJump;
 
     CharacterController body;
+    readonly ProtectTheKing.Clearance clearance = new ProtectTheKing.Clearance();
     Vector3 going, eyeHome;
     float up, look, landedAt = -1, dip, dipSpeed, matched = 1, swing;
     bool grounded = true;
@@ -66,7 +67,7 @@ public class PlayerMovement : MonoBehaviour
         }
         else up -= Gravity * dt;
 
-        body.Move((going + Vector3.up * up) * dt);
+        body.Move((going + Vector3.up * up) * dt + clearance.Step(transform.position - Vector3.up * (body.height * 0.5f - body.center.y), 0.3f, dt));
         bool now = body.isGrounded;
         if (now && !grounded)
         {

@@ -95,6 +95,38 @@ public class ForestRenderer : MonoBehaviour
 
     readonly Queue<Cell> bare = new Queue<Cell>(); // these still need their undergrowth
     readonly List<Matrix4x4>[] sprouts = System.Array.ConvertAll(ProtectTheKing.Undergrowth.Sorts, _ => new List<Matrix4x4>());
+    int[] modelOf = new int[0]; // of each sort
+    readonly Dictionary<Vector2Int, Cell> at = new Dictionary<Vector2Int, Cell>();
+    internal GameObject[] Models => models;
+
+    /// Everything hard that stands within so many metres of a place, see Solids.
+    internal int Near(Vector3 place, float within, ProtectTheKing.Solids.Solid[] into)
+    {
+        int count = 0, left = Mathf.FloorToInt((place.x - within) / CellSize), right = Mathf.FloorToInt((place.x + within) / CellSize), front = Mathf.FloorToInt((place.z - within) / CellSize), back = Mathf.FloorToInt((place.z + within) / CellSize);
+        for (int x = left; x <= right; x++)
+            for (int z = front; z <= back; z++)
+            {
+                if (!at.TryGetValue(new Vector2Int(x, z), out var cell)) continue;
+                foreach (var group in cell.groups)
+                {
+                    int model = modelOf[group.sort];
+                    if (!ProtectTheKing.Solids.Hard(model)) continue;
+                    var own = batches[group.sort * 6].offset.inverse;
+                    foreach (var one in group.all)
+                    {
+                        float dx = one.m03 - place.x, dz = one.m23 - place.z;
+                        if (dx * dx + dz * dz > (within + 2) * (within + 2)) continue; // a model may lie beside its own middle
+                        var stands = one * own;
+                        dx = stands.m03 - place.x; dz = stands.m23 - place.z;
+                        if (dx * dx + dz * dz > within * within || !ProtectTheKing.Solids.Make(model, stands, out var solid)) continue;
+                        into[count++] = solid;
+                        if (count == into.Length) return count;
+                    }
+                }
+            }
+        return count;
+    }
+
     int[] sortOf; // what Undergrowth calls a sort is this one here
 
     /// The thickets between the trees of a cell, made when the eye comes near for the first time.
@@ -151,7 +183,7 @@ public class ForestRenderer : MonoBehaviour
 
     void Rebuild()
     {
-        cells.Clear();
+        cells.Clear(); at.Clear();
         near.Clear(); used.Clear(); bare.Clear();
         nearFar = -1;
         batches = null;
@@ -168,14 +200,14 @@ public class ForestRenderer : MonoBehaviour
         }
         var created = new List<Batch>();
         var sorts = new Dictionary<(int model, int colour), int>();
-        var modelOf = new List<int>();
+        var kinds = new List<int>();
         var everywhere = new Bounds(terrain.transform.position + terrain.terrainData.size / 2, terrain.terrainData.size * 1.2f);
         int SortOf(int m, Color32 colour)
         {
             var key = (m, m < 0 ? 0 : colour.r << 16 | colour.g << 8 | colour.b);
             if (sorts.TryGetValue(key, out int sort)) return sort;
             sorts[key] = sort = sorts.Count;
-            modelOf.Add(m);
+            kinds.Add(m);
             if (m < 0)
             {
                 var look = new RenderParams(Stuff()) { layer = gameObject.layer, receiveShadows = false, shadowCastingMode = ShadowCastingMode.Off, worldBounds = everywhere };
@@ -255,8 +287,8 @@ public class ForestRenderer : MonoBehaviour
             int n = 0;
             foreach (var (sort, list) in lists)
             {
-                cell.groups[n] = new Group { sort = sort, plant = modelOf[sort] < 0 ? ProtectTheKing.RealmShape.Low((ProtectTheKing.Growth)(-1 - modelOf[sort])) : heights[modelOf[sort]] < 5, all = list.ToArray() };
-                var mesh = modelOf[sort] < 0 ? ProtectTheKing.RealmShape.Measure((ProtectTheKing.Growth)(-1 - modelOf[sort])) : created[sort * 6].mesh.bounds;
+                cell.groups[n] = new Group { sort = sort, plant = kinds[sort] < 0 ? ProtectTheKing.RealmShape.Low((ProtectTheKing.Growth)(-1 - kinds[sort])) : heights[kinds[sort]] < 5, all = list.ToArray() };
+                var mesh = kinds[sort] < 0 ? ProtectTheKing.RealmShape.Measure((ProtectTheKing.Growth)(-1 - kinds[sort])) : created[sort * 6].mesh.bounds;
                 foreach (var matrix in list)
                 {
                     // As wide as it is when turned, and a little more because it leans: a box too wide draws much that nobody sees.
@@ -268,8 +300,10 @@ public class ForestRenderer : MonoBehaviour
             }
             Middle(cell);
             cells.Add(cell);
+            at[key] = cell;
         }
         batches = created.ToArray();
+        modelOf = kinds.ToArray();
     }
 
     /// Every tree leans its own way, always the same for the same place. Low plants follow the slope;

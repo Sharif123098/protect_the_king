@@ -62,6 +62,14 @@ namespace ProtectTheKing
         /// For the films: the ground is level, where its feet are.
         internal static bool Level;
         float owed, calm;
+        // Trees, roots and rocks around it, and whether something that was built stands there.
+        readonly Solids.Solid[] wood = new Solids.Solid[6];
+        static readonly Collider[] walls = new Collider[6];
+        int woods;
+        bool walled;
+        Vector3 looked;
+        /// The halves of long bones lie between two points: these also have to stay out.
+        static readonly (int a, int b)[] halves = { (Neck, Hips), (Arm, Elbow), (Arm + 1, Elbow + 1), (Elbow, Hand), (Elbow + 1, Hand + 1), (Leg, Knee), (Leg + 1, Knee + 1), (Knee, Foot), (Knee + 1, Foot + 1) };
 
         // How the bones lay when it began.
         readonly Quaternion[] limb0 = new Quaternion[12];
@@ -126,6 +134,7 @@ namespace ProtectTheKing
             for (int i = 0; i < 4; i++) firm[i] = i == failing ? 0 : i < 2 ? 0.2f : holds;
             for (int i = 0; i < 3; i++) { normal[i] = Vector3.up; ground[i] = root - origin; }
             for (int i = 0; i < 3; i++) Probe();
+            Look();
             Tie();
             Remember();
             Age = owed = calm = 0;
@@ -244,6 +253,60 @@ namespace ProtectTheKing
             }
         }
 
+        /// What stands so near that it could fall against it.
+        void Look()
+        {
+            looked = at[Hips];
+            woods = 0;
+            walled = false;
+            if (Level) return;
+            woods = Solids.Near(Middle, 3.6f, wood);
+            int many = Physics.OverlapSphereNonAlloc(Middle, 1.9f, walls, Earth, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < many; i++) if (!(walls[i] is TerrainCollider || walls[i] is CharacterController)) walled = true;
+        }
+
+        void Clear()
+        {
+            for (int k = 0; k < woods; k++)
+            {
+                for (int i = 0; i < Points; i++) { Vector3 p = origin + at[i]; if (Solids.Out(wood[k], ref p, thick[i], true)) at[i] = p - origin; }
+                foreach (var (a, c) in halves)
+                {
+                    Vector3 middle = origin + (at[a] + at[c]) * 0.5f, p = middle;
+                    if (!Solids.Out(wood[k], ref p, Mathf.Min(thick[a], thick[c]), true)) continue;
+                    at[a] += p - middle; at[c] += p - middle;
+                }
+            }
+        }
+
+        /// Nothing of it goes through a wall or into a rock: seen from where the hips were, every part has to be in sight.
+        void Against(Vector3 before)
+        {
+            Vector3 from = origin + before + Vector3.up * 0.05f;
+            for (int n = 0; n < Points; n++)
+            {
+                int i = n == 0 ? Hips : n == Hips ? 0 : n; // the hips first
+                Vector3 way = origin + at[i] - from;
+                float far = way.magnitude;
+                if (far < 0.01f) continue;
+                way /= far;
+                int many = Physics.RaycastNonAlloc(from, way, rays, far + thick[i], Earth, QueryTriggerInteraction.Ignore), hit = -1;
+                for (int k = 0; k < many; k++) if (!(rays[k].collider is TerrainCollider || rays[k].collider is CharacterController) && rays[k].rigidbody == null && (hit < 0 || rays[k].distance < rays[hit].distance)) hit = k;
+                if (hit >= 0)
+                {
+                    Vector3 side = rays[hit].normal;
+                    float deep = thick[i] - Vector3.Dot(origin + at[i] - rays[hit].point, side);
+                    if (deep > 0)
+                    {
+                        at[i] += side * deep;
+                        float into = Vector3.Dot(speed[i], side);
+                        if (into < 0) speed[i] -= side * (into * 1.1f);
+                    }
+                }
+                if (n == 0) from = origin + at[Hips] + Vector3.up * 0.05f;
+            }
+        }
+
         public void Step(float dt)
         {
             if (Rests) return;
@@ -253,8 +316,11 @@ namespace ProtectTheKing
             owed = 0;
             Age += dt;
             Probe();
+            if ((at[Hips] - looked).sqrMagnitude > 0.8f) Look();
             int parts = Mathf.CeilToInt(dt / 0.0175f);
+            Vector3 before = at[Hips];
             for (int i = 0; i < parts; i++) Part(dt / parts);
+            if (walled) Against(before);
             float most = 0;
             for (int i = 0; i < Foot; i++) most = Mathf.Max(most, speed[i].sqrMagnitude);
             calm = most < 0.03f ? calm + dt : 0;
@@ -301,6 +367,7 @@ namespace ProtectTheKing
                     float far = slid.magnitude, held = -deep * (i >= Foot && firm[i - Foot + 2] > 0 ? 3 : Rub);
                     if (far > 1e-6f) at[i] -= slid * Mathf.Min(1, held / far);
                 }
+                if (woods > 0 && round % 2 == 1) Clear();
             }
             for (int i = 0; i < Points; i++) speed[i] = (at[i] - was[i]) / h;
         }

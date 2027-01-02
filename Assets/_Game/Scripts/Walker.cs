@@ -15,6 +15,8 @@ namespace ProtectTheKing
         float pace = 3, near = 0.4f, still, retryAt, landAt;
         bool aside, going, sent, cut; // cut: the way ended before the goal
         Vector3 drift, drifting, seen;
+        Clearance clearance;
+        int turn;
 
         /// How he is being pushed aside just now, for tests.
         internal Vector3 Pushed => drifting;
@@ -137,6 +139,14 @@ namespace ProtectTheKing
                 Vector3 step = drifting * Time.deltaTime;
                 agent.Move(step);
                 rest += step;
+            }
+
+            if (turn++ % 3 == 0)
+            {
+                // The ground only knows the middle of a trunk: its spreading foot and the roots beside it are kept clear here.
+                clearance ??= new Clearance();
+                Vector3 clear = clearance.Step(agent.nextPosition, 0.2f, Time.deltaTime * 3);
+                if (clear != Vector3.zero) { agent.Move(clear); rest += clear; }
             }
 
             Vector3 velocity = agent.velocity;
