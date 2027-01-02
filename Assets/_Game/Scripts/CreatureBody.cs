@@ -9,7 +9,7 @@ namespace ProtectTheKing
     /// Return: gets up again after it has died. Down: thrown off its feet, and up again. Low: a sweep at the legs. Long: a lunge from further off. Hold: a grip. Hurl: throws something. Great and Doom: only champions. Daze: off its balance, open to every blow. Up: gets up from the way it lies, see CreatureFall.
     public enum CreatureMove { Emerge, Attack, Heavy, Scream, Hit, Die, Return, Down, Low, Long, Hold, Hurl, Great, Doom, Daze, Up }
     /// What it does while it believes itself alone.
-    public enum Manner { None, Stand, Sit, Sleep, Feed, Dig, Lean, Squat, Scratch, Weep, Tug, Wrench }
+    public enum Manner { None, Stand, Sit, Sleep, Feed, Dig, Lean, Squat, Scratch, Weep, Tug, Wrench, Threaten }
     /// Lurk: slow and watchful. Hunt: goes for someone.
     public enum CreatureMood { Lurk, Hunt }
 
@@ -439,7 +439,7 @@ namespace ProtectTheKing
         void Notice()
         {
             if (gone || beyond || kind == Kind.Wraith) return;
-            float want = costume != null && costume.Man ? 0 : (dead ? 0.3f : Time.time < flareUntil ? 1 : Mood == CreatureMood.Hunt ? 0.8f : 0.5f) * (1 - hidden) * (kind == Kind.Thief ? 0.55f : 1); // their cloth is lighter than a hide: they would look like statues
+            float want = costume != null && costume.Man ? 0 : (dead ? 0.3f : Time.time < flareUntil ? 1 : Mood == CreatureMood.Hunt ? 0.8f : 0.5f) * (1 - hidden) * (kind == Kind.Thief ? 0.9f : 1); // their cloth is lighter than a hide: they would look like statues
             noticed = Mathf.MoveTowards(noticed, want, 0.12f);
             int now = Mathf.RoundToInt(noticed * 255) | (turn * 97 & 255) << 8;
             if (now != told) skin.SetShaderUserValue((uint)(told = now));

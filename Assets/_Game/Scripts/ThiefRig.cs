@@ -21,14 +21,14 @@ namespace ProtectTheKing
 
         static readonly Look[] looks =
         {
-            new Look(Cover.Hood, Tool.Knife, Ink.Umber, Ink.DarkRag, Ink.Rag, Ink.Rag, Ink.Hair, Ink.Skin, true, true, false, false, true, 1, 1), // the one with the rope
-            new Look(Cover.Kerchief, Tool.Club, Ink.Sack, Ink.Hide, Ink.Rag, Ink.Rust, Ink.Red, Ink.Tan, false, false, true, false, false, 1.08f, 1.02f),
+            new Look(Cover.Hood, Tool.Knife, Ink.Umber, Ink.DarkRag, Ink.DeepRed, Ink.DeepRed, Ink.Hair, Ink.Skin, true, true, false, false, true, 1, 1), // the one with the rope
+            new Look(Cover.Kerchief, Tool.Club, Ink.Sack, Ink.Hide, Ink.Rag, Ink.Crimson, Ink.Red, Ink.Tan, false, false, true, false, false, 1.08f, 1.02f),
             new Look(Cover.Hood, Tool.Staff, Ink.DarkRag, Ink.Rag, Ink.Sack, Ink.Sack, Ink.Grey, Ink.Skin, true, false, true, false, false, 0.94f, 0.98f), // the beggar
-            new Look(Cover.Hat, Tool.Hatchet, Ink.DeepMoss, Ink.Umber, Ink.Leather, Ink.Leather, Ink.Black, Ink.Skin, false, true, false, false, true, 1, 1.05f),
-            new Look(Cover.Bald, Tool.Cudgel, Ink.Leather, Ink.DarkRag, Ink.MattedFur, Ink.MattedFur, Ink.Black, Ink.Tan, true, false, true, false, false, 1.2f, 1.06f), // the strong one, a pelt over his shoulders
-            new Look(Cover.Hood, Tool.Hatchet, Ink.Moss, Ink.Hide, Ink.DeepMoss, Ink.DeepMoss, Ink.Blond, Ink.Skin, true, false, false, true, false, 0.96f, 0.97f), // with the sack
-            new Look(Cover.Kerchief, Tool.Knife, Ink.DarkHide, Ink.Umber, Ink.Rag, Ink.Black, Ink.Hair, Ink.Brown, false, true, false, false, true, 0.95f, 1.03f),
-            new Look(Cover.Hat, Tool.Club, Ink.Rag, Ink.Hide, Ink.Umber, Ink.Straw, Ink.Grey, Ink.Skin, true, false, true, true, false, 1.04f, 1)
+            new Look(Cover.Hat, Tool.Hatchet, Ink.Rust, Ink.Umber, Ink.Leather, Ink.Leather, Ink.Black, Ink.Skin, false, true, false, false, true, 1, 1.05f),
+            new Look(Cover.Bald, Tool.Cudgel, Ink.DeepRed, Ink.Hide, Ink.MattedFur, Ink.MattedFur, Ink.Black, Ink.Tan, true, false, true, false, false, 1.2f, 1.06f), // the strong one, a pelt over his shoulders
+            new Look(Cover.Hood, Tool.Hatchet, Ink.Hide, Ink.Umber, Ink.Rust, Ink.Rust, Ink.Blond, Ink.Skin, true, false, false, true, false, 0.96f, 0.97f), // with the sack
+            new Look(Cover.Kerchief, Tool.Knife, Ink.Sack, Ink.Umber, Ink.Rag, Ink.Crimson, Ink.Hair, Ink.Brown, false, true, false, false, true, 0.95f, 1.03f),
+            new Look(Cover.Hat, Tool.Club, Ink.Hide, Ink.Rag, Ink.DeepRed, Ink.Straw, Ink.Grey, Ink.Skin, true, false, true, true, false, 1.04f, 1)
         };
         public static int Looks => looks.Length;
 
@@ -583,6 +583,12 @@ namespace ProtectTheKing
                     p.hips += V(0, -0.07f * k, (-0.02f - 0.07f * pull) * k);
                     p.hipTurn.x += 6 * k; p.chestTurn += V(4 - 15 * pull, 0, 0) * k;
                     p.armL.To(new Limb(-0.12f, 0.06f, 0.46f + 0.05f * pull, -1, -0.4f, -0.2f, -20, 44), k); p.armR.To(new Limb(0.13f, -0.02f, 0.44f + 0.05f * pull, 1, -0.4f, -0.2f, -20, 0), k);
+                    break;
+                case Manner.Threaten:
+                    // The weapon raised before the other one's face, the free hand at his collar.
+                    float shakes = 0.012f * Mathf.Sin(t * 9) + 0.02f * Mathf.Sin(t * 2.3f);
+                    p.hipTurn.x += 7 * k; p.chestTurn += V(13, 15, 0) * k; p.hips.z += 0.05f * k;
+                    p.armR.To(new Limb(0.2f, 0.2f + shakes, 0.34f, 1, 0.1f, -0.4f, -58, -28), k); p.armL.To(new Limb(-0.05f, 0.02f, 0.5f + shakes, -1, -0.4f, 0, -18, 20), k);
                     break;
                 default:
                     p.gaze *= 1 - 0.3f * k;
