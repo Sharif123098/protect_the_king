@@ -10,10 +10,10 @@ namespace ProtectTheKing.EditorTools
     static class CreatureBuilder
     {
         const string Looks = EscortGround.Folder + "/Creatures";
-        /// Kind and variant of each. No more than fifteen are ever awake (Ambushes).
+        /// Kind and variant of each. No more than twenty-four are ever awake (Ambushes).
         static readonly (Kind kind, int variant)[] Pool =
         {
-            (Kind.Thief, 0), (Kind.Thief, 1), (Kind.Thief, 2), (Kind.Thief, 3), (Kind.Thief, 4), (Kind.Thief, 5), (Kind.Thief, 6), (Kind.Thief, 7),
+            (Kind.Thief, 0), (Kind.Thief, 1), (Kind.Thief, 2), (Kind.Thief, 3), (Kind.Thief, 4), (Kind.Thief, 5), (Kind.Thief, 6), (Kind.Thief, 7), (Kind.Thief, 8), (Kind.Thief, 9), (Kind.Thief, 10), (Kind.Thief, 11),
             (Kind.Stalker, 0), (Kind.Stalker, 1), (Kind.Stalker, 0), (Kind.Rootfiend, 0), (Kind.Rootfiend, 1), (Kind.Wraith, 0),
             (Kind.Zombie, 0), (Kind.Zombie, 1), (Kind.Zombie, 2), (Kind.Zombie, 3), (Kind.Zombie, 4), (Kind.Zombie, 5), (Kind.Zombie, 6), (Kind.Zombie, 7), (Kind.Zombie, 8), (Kind.Zombie, 9)
         };

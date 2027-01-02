@@ -84,6 +84,21 @@ namespace ProtectTheKing.EditorTools
             return null;
         }
 
+        /// Eleven of each of the two kinds that one sees most, from before; then the spearmen from behind and the others.
+        [BridgeCommand("menshots")]
+        public static string Men() => Render("Temp/ptk_men.png", 42, 30, (i, put, eye, palette) =>
+        {
+            var go = put("Man");
+            var figure = go.AddComponent<Figure>();
+            var duty = i < 11 || i >= 22 && i < 33 ? Duty.Outer : i < 22 ? Duty.Shield : new[] { Duty.Torch, Duty.Archer, Duty.Gunner }[(i - 33) / 3];
+            figure.Setup(Role.Guard, duty, i % 11);
+            figure.Build(palette);
+            go.transform.rotation = Quaternion.Euler(0, i >= 22 && i < 33 ? 30 : 165, 0);
+            for (float t = 0; t < 1.4f; t += Dt) figure.Rehearse(Dt);
+            Aim(eye, Vector3.up, 4.6f, 0.4f);
+            return null;
+        });
+
         [BridgeCommand("cartshots")]
         public static string Cart() => Render("Temp/ptk_cart.png", 12, 40, (i, put, eye, palette) =>
         {
@@ -137,6 +152,26 @@ namespace ProtectTheKing.EditorTools
             for (float t = 0; t < 0.8f; t += Dt) figure.Rehearse(Dt);
             float high = figure.Eyes.y;
             if (i < 18) Aim(eye, new Vector3(figure.Eyes.x, high - 0.05f, 0), 0.95f, 0.02f); else { eye.fieldOfView = 36; Aim(eye, new Vector3(0, high * 0.62f, 0), 2.4f, 0.3f); }
+            return null;
+        });
+
+        /// Four faces at rest, speaking and with closed eyes; then what the hands do with each kind of sentence, three moments of each.
+        [BridgeCommand("sayshots")]
+        public static string Sayings() => Render("Temp/ptk_say.png", 36, 30, (i, put, eye, palette) =>
+        {
+            (Role, Duty, int)[] who = { (Role.King, Duty.Shield, 0), (Role.Queen, 0, 0), (Role.Elder, 0, 0), (Role.Guard, Duty.Archer, 2) };
+            string[] says = { "Will you come?", "My heart is heavy.", "No. I will not.", "It is beyond the forest.", "Listen to me!", "Three went out.", "Please, do it.", "He is dead." };
+            bool face = i < 12;
+            var (role, duty, which) = who[face ? i / 3 : (i - 12) / 3 % 2 * 2];
+            var go = put("Man");
+            var figure = go.AddComponent<Figure>();
+            figure.Setup(role, duty, which);
+            figure.Build(palette);
+            go.transform.rotation = Quaternion.Euler(0, 160, 0);
+            for (float t = 0; t < 0.5f; t += Dt) figure.Rehearse(Dt);
+            if (face) figure.Grimace(i % 3 == 1 ? 1 : 0, i % 3 == 2 ? 1 : 0);
+            else { figure.Tell(says[(i - 12) / 3], 5); for (float t = 0; t < 0.7f + (i - 12) % 3 * 1.15f; t += Dt) figure.Rehearse(Dt); }
+            if (face) Aim(eye, figure.Eyes - Vector3.up * 0.04f, 0.72f, 0); else { eye.fieldOfView = 36; Aim(eye, new Vector3(0, figure.Eyes.y * 0.7f, 0), 2.5f, 0.2f); }
             return null;
         });
 

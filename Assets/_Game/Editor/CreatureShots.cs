@@ -59,7 +59,7 @@ namespace ProtectTheKing.EditorTools
         [BridgeCommand("thiefshots")]
         public static string Robbers()
         {
-            var shots = new Shot[Columns * 6];
+            var shots = new Shot[Columns * 7];
             int n = 0;
             void One(int look, float speed, float yaw, Manner manner = Manner.None) => shots[n++] = new Shot { kind = Kind.Thief, variant = look, fate = (uint)(n * 7 + 3), time = 1.7f + n * 0.31f, speed = speed, yaw = yaw, manner = manner };
             for (int i = 0; i < ThiefRig.Looks; i++) One(i, 0, 20);
@@ -68,7 +68,7 @@ namespace ProtectTheKing.EditorTools
             foreach (float yaw in new[] { 30f, 90, 200 }) { One(1, 1.15f, yaw, Manner.Tug); One(4, 0, yaw, Manner.Wrench); }
             foreach (var m in new[] { Manner.Weep, Manner.Sit, Manner.Squat, Manner.Lean }) One(2, 0, 40, m);
             foreach (float t in new[] { 0.35f, 0.6f, 0.75f, 0.95f }) { shots[n] = Move(0, 5, CreatureMove.Attack, t, 60); shots[n++].kind = Kind.Thief; }
-            while (n < shots.Length) { shots[n] = Move(4, 6, CreatureMove.Heavy, 0.3f + 0.15f * (n - 34), 60); shots[n++].kind = Kind.Thief; }
+            while (n < shots.Length) { shots[n] = Move(4, 6, CreatureMove.Heavy, 0.3f + 0.15f * (n - 43), 60); shots[n++].kind = Kind.Thief; }
             return Render(shots, "Temp/ptk_thieves.png");
         }
 
@@ -133,6 +133,15 @@ namespace ProtectTheKing.EditorTools
             var shots = new Shot[Columns * 2];
             for (int i = 0; i < shots.Length; i++) shots[i] = Walk(i % 10, (uint)(i + 50), 0, i < 10 ? 15 : -50);
             return Render(shots, "Temp/ptk_heads.png", true);
+        }
+
+        /// The faces of the robbers, from before and from the side.
+        [BridgeCommand("thiefheads")]
+        public static string Mugs()
+        {
+            var shots = new Shot[Columns * 4];
+            for (int i = 0; i < shots.Length; i++) shots[i] = new Shot { kind = Kind.Thief, variant = i % 12, fate = (uint)(i + 50), time = 2, yaw = i < 12 ? 15 : i < 24 ? -60 : 150 };
+            return Render(shots, "Temp/ptk_mugs.png", true);
         }
 
         static string Render(Shot[] shots, string file, bool close = false)

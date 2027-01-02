@@ -41,6 +41,8 @@ namespace ProtectTheKing
         public float Tone; // added to every shade
         /// What the following is made of, when it is not what its colour usually is. Null: as usual.
         public Stuff? Made;
+        /// What is blue is painted steel here and not cloth.
+        public bool Steely;
         /// On people the pale colours are linen, not fur and bone.
         public bool Linen;
         /// Bodies and what they wear. On all other things brown, red and dark boards are painted wood.
@@ -48,6 +50,7 @@ namespace ProtectTheKing
         bool board, holds;
         Stuff Own(Ink ink)
         {
+            if (Steely && (ink == Ink.DeepBlue || ink == Ink.Blue)) return Stuff.Metal;
             if (Linen && (ink == Ink.Fur || ink == Ink.Bone)) return Stuff.Cloth;
             var usual = Grain.Of(ink);
             if (!Living && board && usual == Stuff.Bark) return Stuff.Wood;
@@ -75,6 +78,19 @@ namespace ProtectTheKing
         /// What follows is drawn from this place.
         public void At(Vector3 place, Quaternion? turned = null) { origin = place; turn = turned ?? Quaternion.identity; }
         public void AtFeet() => At(Vector3.zero);
+
+        // Forms that a face can take besides its own: how far each point moves.
+        readonly List<(string name, List<(int point, Vector3 by)> moves)> forms = new List<(string, List<(int, Vector3)>)>();
+        /// How many points there are so far.
+        public int Points => spots.Count;
+        /// Another form of what has been drawn since a point: by tells for each place, as it was given, how far it moves.
+        public void Form(string name, int since, Func<int, Vector3, Vector3> by)
+        {
+            int i = forms.FindIndex(f => f.name == name);
+            if (i < 0) { i = forms.Count; forms.Add((name, new List<(int, Vector3)>())); }
+            var back = Quaternion.Inverse(turn);
+            for (int k = since; k < spots.Count; k++) { Vector3 way = by(k - since, back * (spots[k] - origin)); if (way.sqrMagnitude > 1e-10f) forms[i].moves.Add((k, turn * way)); }
+        }
 
         int Sides(int n) => Fine ? n : Mathf.Max(n > 5 ? 5 : 3, Mathf.CeilToInt(n * 0.55f));
 
@@ -165,7 +181,7 @@ namespace ProtectTheKing
         }
 
         /// A skin over a net of points that the caller works out, as a face needs it. outward: which way is out at a point.
-        public void Skin(Ink ink, float[] us, float[] vs, Func<float, float, (Vector3, float, Color)> at, Func<Vector3, Vector3> outward)
+        public void Skin(Ink ink, float[] us, float[] vs, Func<float, float, (Vector3, float, Color)> at, Func<Vector3, Vector3> outward, bool thin = false)
         {
             Cut();
             int wide = us.Length, high = vs.Length, first = spots.Count;
@@ -187,7 +203,7 @@ namespace ProtectTheKing
                 {
                     int left = i > 0 ? i - 1 : round ? wide - 2 : 0, right = i < wide - 1 ? i + 1 : round ? 1 : wide - 1, low = Mathf.Max(0, j - 1), up = Mathf.Min(high - 1, j + 1), k = j * wide + i;
                     Vector3 around = p[j * wide + right].place - p[j * wide + left].place, rise = p[up * wide + i].place - p[low * wide + i].place, away = outward(p[k].place);
-                    Vector3 n = around.sqrMagnitude < 1e-10f || rise.sqrMagnitude < 1e-10f ? away : Vector3.Cross(around, rise);
+                    Vector3 n = around.sqrMagnitude < 1e-10f || rise.sqrMagnitude < 1e-10f ? away : Vector3.Cross(around, rise) * (thin ? 1e6f : 1); // or a very thin strip would have no direction
                     if (Vector3.Dot(n, away) < 0) n = -n;
                     Add(p[k].place, n, ink, p[k].shade, along[k], p[k].tint * Tinge);
                     if (i > 0 && j > 0) { int v = first + k; Quad(v - wide - 1, v - 1, v - wide, v); }
@@ -465,6 +481,9 @@ namespace ProtectTheKing
         /// Paints over what is there already: mud on hems, soot on a wall.
         public void Stain(Func<Vector3, Color> by) { for (int i = 0; i < spots.Count; i++) tinges[i] *= by(spots[i]); }
 
+        /// The same for everything of one colour: old cloth and new.
+        public void Dye(Ink ink, Color by) { for (int i = 0; i < spots.Count; i++) if (inks[i] == ink) tinges[i] *= by; }
+
         /// Turns the collected forms into a mesh. Rest places of the bones may be null for a mesh without bones.
         public Mesh Finish(string name, Matrix4x4[] bind)
         {
@@ -485,6 +504,7 @@ namespace ProtectTheKing
             mesh.colors32 = colours;
             mesh.SetTriangles(tris, 0);
             if (bind != null) { mesh.boneWeights = weights.ToArray(); mesh.bindposes = bind; }
+            foreach (var (form, moves) in forms) { var by = new Vector3[spots.Count]; foreach (var (point, way) in moves) by[point] += way; mesh.AddBlendShapeFrame(form, 100, by, null, null); }
             mesh.RecalculateBounds();
             mesh.Optimize();
             return mesh;

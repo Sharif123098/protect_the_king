@@ -224,6 +224,8 @@ namespace ProtectTheKing
                     if (stroke != (int)(t * 2.9f)) { stroke = (int)(t * 2.9f); Strokes++; }
                     break;
 
+                case (int)Gesture.Talk when tone != Tone.Plain: Speaking(ref p, t, l, k, still); break;
+
                 case (int)Gesture.Talk:
                 {
                     // Speaks with the hands, sometimes with one, sometimes with both, and rests in between.

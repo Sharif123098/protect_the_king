@@ -119,6 +119,7 @@ namespace ProtectTheKing
             float stout = king ? 1.06f : enemy ? 0.96f : heavy ? 1.05f : scout || archer ? 0.92f : axeman ? 1.12f : 0.97f + man * 7 % 5 * 0.02f;
 
             if (More) { (tunic, trousers, sleeve, stout) = MoreInks(); gowned = duty == Duty.Monk; }
+            stout *= Build;
 
             for (int side = -1; side <= 1; side += 2)
             {
@@ -128,6 +129,7 @@ namespace ProtectTheKing
             Torso(tunic, stout);
             Head();
             if (king) DressKing(); else if (castle) DressCastle(stout); else if (More) DressMore(tunic, stout); else if (coachman) DressCoachman(stout); else if (enemy) DressEnemy(); else if (archer) DressArcher(tunic, stout); else if (gunner) DressGunner(tunic, stout); else if (axeman) DressAxeman(stout); else if (rider) DressRider(tunic); else if (heavy) DressShield(tunic); else if (outer) DressOuter(tunic, stout); else if (torch) DressTorch(tunic, stout); else if (scout) DressScout(tunic, stout); else DressBanner(tunic, stout);
+            if (guard && !castle) Touches(tunic, stout);
         }
 
         void Leg(int side, Ink trousers, Ink boot, bool heavy)
@@ -163,7 +165,7 @@ namespace ProtectTheKing
         void Arm(int side, Ink sleeve, Ink guardInk, Ink hand, bool heavy)
         {
             int arm = side < 0 ? Bone.ArmL : Bone.ArmR, fore = arm + 1;
-            float thick = king || heavy ? 1.08f : guard && duty == Duty.Scout ? 0.92f : enemy ? 0.9f : 1;
+            float thick = (king || heavy ? 1.08f : guard && duty == Duty.Scout ? 0.92f : enemy ? 0.9f : 1) * Mathf.Lerp(1, Build, 0.7f);
             s.Group = 6 + side;
             s.At(V(side * Bone.ShoulderX, 0, 0));
             s.Bones = Joint(arm, fore, 1.13f, 0.045f);
@@ -399,7 +401,7 @@ namespace ProtectTheKing
             s.AtFeet();
         }
 
-        /// A plain long coat with a cape over the shoulders, a scarf and a broad hat. The reins run out of both fists.
+        /// A plain long coat with a cape over the shoulders, a scarf and a broad hat. What he holds belongs to what he drives: see Reins and EngineShape.
         void DressCoachman(float stout)
         {
             s.Group = 10;
@@ -422,14 +424,6 @@ namespace ProtectTheKing
             // The hat: a brim wide enough for a night of rain, a little bent, and a low round crown.
             s.Loft(16, Ink.DarkRag, new[] { new Ring(0.176f, 0.215f, 0.225f, 0.225f, 0, -0.1f, 0.03f), new Ring(0.184f, 0.217f, 0.228f, 0.228f, 0, 0.1f, 0.03f), new Ring(0.194f, 0.1f, 0.118f, 0.122f, 0, -0.08f), new Ring(0.26f, 0.09f, 0.106f, 0.11f), new Ring(0.302f, 0.07f, 0.084f, 0.088f, 0, 0.05f), new Ring(0.314f, 0.004f, 0.004f, 0.004f) }, true, 5);
             s.Loft(14, Ink.Boot, new[] { new Ring(0.196f, 0.103f, 0.121f, 0.125f), new Ring(0.226f, 0.099f, 0.117f, 0.121f, 0, 0.05f) }, true);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                s.Group = 33 + side;
-                s.On(side < 0 ? Bone.HandL : Bone.HandR);
-                s.At(side < 0 ? Bone.GripL : Bone.GripR);
-                for (int i = -1; i <= 1; i += 2) { s.Rod(V(0, i * 0.014f, -0.07f), V(0, i * 0.014f, 0.12f), 0.006f, 0.006f, Ink.Leather, 4); s.Rod(V(0, i * 0.014f, 0.12f), V(0, i * 0.03f - 0.05f, 0.42f), 0.006f, 0.005f, Ink.Leather, 4); }
-                s.Rod(V(0, 0.014f, -0.07f), V(0, -0.16f, -0.12f), 0.006f, 0.005f, Ink.Leather, 4);
-            }
             s.AtFeet();
         }
 
@@ -548,7 +542,15 @@ namespace ProtectTheKing
             s.Ball(V(0.1f, 1.425f, 0.115f), V(0.022f, 0.022f, 0.014f), Ink.Gold, -90, 6, 4);
             Pauldrons(Ink.Iron, Ink.Leather, 0.088f, 2);
             s.Group = 13;
-            MailHood();
+            if (Bareneck)
+            {
+                s.On(Bone.Head);
+                Hair(HairOf(man), 0.02f, true);
+                s.Group = 13;
+                s.On(Bone.Head);
+                s.At(V(0, 1.56f, 0.012f));
+            }
+            else MailHood();
             // The kettle helmet with its broad brim, each a little different.
             float brim = 0.175f + man % 3 * 0.01f;
             Bowl(man % 2 == 0 ? Ink.Steel : Ink.Iron, 0.15f, man % 2 * 0.02f, man % 2 == 1);

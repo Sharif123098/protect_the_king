@@ -100,8 +100,16 @@ namespace ProtectTheKing
             return (p, shade, tint);
         }
 
+        /// How the jaw opens: everything below the line of the lips goes down and a little back, the corners of the mouth hardly.
+        static Vector3 Opens(Vector3 p)
+        {
+            float low = Part(0.0482f, 0.0438f, p.y) * Part(0.01f, 0.055f, p.z), side = 1 - 0.55f * Part(0.012f, 0.045f, Mathf.Abs(p.x));
+            return V(0, -0.0125f, -0.0035f) * (low * side) + V(0, 0.0016f, 0) * (Part(0.0455f, 0.0487f, p.y) * Part(0.058f, 0.05f, p.y) * Part(0.02f, 0.01f, Mathf.Abs(p.x)) * Part(0.06f, 0.08f, p.z));
+        }
+
         void Visage(Looks f)
         {
+            int begins = s.Points;
             looks = f;
             s.Made = Stuff.Skin;
             float[] ys = s.Fine ? rows : roughRows, half = s.Fine ? columns : roughColumns;
@@ -136,9 +144,10 @@ namespace ProtectTheKing
                 float open = f.Closed ? -12 : Mathf.Lerp(14, 24, f.Young) + 2.5f * f.Soft - 4 * f.Age, sag = f.Closed ? -14 : -21;
                 foreach (bool upper in new[] { true, false })
                 {
-                    float edge = upper ? open : sag, rl = r + 0.0015f;
+                    float rests = upper ? open : sag, rl = r + 0.0015f;
                     float[] across = s.Fine ? new[] { -76f, -60, -40, -20, 0, 20, 40, 60, 76 } : new[] { -75f, 0, 75 }, down = s.Fine ? new[] { 0f, 0.1f, 0.4f, 0.7f, 1 } : new[] { 0f, 1 };
-                    s.Skin(f.Skin, across, down, (a, t) =>
+                    int lid = s.Points;
+                    (Vector3, float, Color) Lid(float a, float t, float edge)
                     {
                         // Towards both corners the edges meet; away from the edge the lid runs out into the face.
                         float bend = Mathf.Cos(a * Mathf.Deg2Rad), e = Mathf.Lerp(-4, edge, Mathf.Pow(bend, 0.7f)) + side * a * 0.035f, m = a * Mathf.Deg2Rad, up = (e + (upper ? 34 : -26) * t) * Mathf.Deg2Rad;
@@ -148,7 +157,9 @@ namespace ProtectTheKing
                         float lash = t < 0.05f ? 1 : 0;
                         var c = Color.Lerp(Color.Lerp(new Color(0.96f, 0.84f, 0.8f), tone, t), upper ? new Color(0.14f, 0.1f, 0.09f) : new Color(0.7f, 0.5f, 0.46f), lash * (upper ? 1 : 0.8f));
                         return (p, upper ? -0.05f * (1 - t) : 0.02f * (1 - t), c);
-                    }, p => V(0, 0, 1));
+                    }
+                    s.Skin(f.Skin, across, down, (a, t) => Lid(a, t, rests), p => V(0, 0, 1));
+                    if (s.Fine && !lent && !f.Closed) s.Form("Lids", lid, (i, p) => Lid(across[i % across.Length], down[i / across.Length], upper ? -15 : -17).Item1 - p);
                 }
                 // The brow follows the bone.
                 s.Made = Stuff.Hair;
@@ -173,6 +184,31 @@ namespace ProtectTheKing
                 }
                 s.Tinge = Color.white;
             }
+            s.Made = null;
+            if (!s.Fine || lent) return;
+            s.Form("Mouth", begins, (_, p) => Opens(p));
+            Gape(f);
+        }
+
+        /// What is seen between the lips when they part: dark, with the edge of the upper teeth. While the mouth is shut it lies flat just under the line of the lips.
+        void Gape(Looks f)
+        {
+            float wide = Mathf.Lerp(Mathf.Lerp(0.0245f, 0.021f, f.Soft), 0.017f, f.Young) * 0.68f;
+            float[] across = { -1, -0.8f, -0.45f, 0, 0.45f, 0.8f, 1 }, up = { -1, -0.3f, 0.42f, 0.5f, 1 }, lines = { 0.0437f, 0.0457f, 0.0485f };
+            Vector3 On(float x, float y) => Clay(f, Mathf.Atan2(x, 0.09f) * Mathf.Rad2Deg, y).Item1;
+            Vector3 Shut(float u, float v) => On(u * wide, 0.0457f) + V(0, v * 0.0002f, -0.0003f);
+            Vector3 Open(float u, float v)
+            {
+                float y = 0.0402f + v * 0.0062f * Mathf.Sqrt(Mathf.Max(0, 1 - u * u));
+                Vector3 low = On(u * wide, lines[0]), middle = On(u * wide, lines[1]), high = On(u * wide, lines[2]);
+                low += Opens(low); middle += Opens(middle); high += Opens(high);
+                float z = y < middle.y ? Mathf.Lerp(low.z, middle.z, Mathf.InverseLerp(low.y, middle.y, y)) : Mathf.Lerp(middle.z, high.z, Mathf.InverseLerp(middle.y, high.y, y));
+                return V(u * wide, y, z + 0.0009f);
+            }
+            s.Made = Stuff.Plain;
+            int begins = s.Points;
+            s.Skin(Ink.White, across, up, (u, v) => (Shut(u, v), 0, v > 0.45f ? new Color(0.5f, 0.45f, 0.37f) : new Color(0.035f, 0.01f, 0.009f)), p => V(0, 0, 1), true);
+            s.Form("Mouth", begins, (i, p) => Open(across[i % across.Length], up[i / across.Length]) - p);
             s.Made = null;
         }
 
@@ -204,8 +240,7 @@ namespace ProtectTheKing
         void Mop(Ink hair, float low, float side, float full, float brow = 0.186f, float part = 0)
         {
             s.Group = 13;
-            s.On(Bone.Head);
-            s.At(V(0, 1.56f, 0.012f));
+            if (!lent) { s.On(Bone.Head); s.At(V(0, 1.56f, 0.012f)); }
             // The line from the forehead over the temple, around the ear and down to the nape.
             float From(float a)
             {
@@ -229,6 +264,7 @@ namespace ProtectTheKing
         void Beard(Ink hair, int kind)
         {
             if (kind == 2) return;
+            int begins = s.Points;
             if (kind != 1)
             {
                 float wide = kind == 3 ? 24 : 104, down = kind == 5 ? 0.125f : kind == 3 ? 0.055f : kind == 0 ? 0.045f : 0.006f, thick = kind == 4 ? 0.0032f : kind == 3 ? 0.009f : 0.0115f;
@@ -252,6 +288,7 @@ namespace ProtectTheKing
                     return (p + p.normalized * swell - V(0, 0, v * v * 0.0006f), v * 0.05f, Color.white);
                 }, p => p - way);
             s.Made = null;
+            if (s.Fine && !lent) s.Form("Mouth", begins, (_, p) => Opens(p));
         }
 
         static float[] Steps(float from, float to, int parts) { var all = new float[parts + 1]; for (int i = 0; i <= parts; i++) all[i] = Mathf.Lerp(from, to, i / (float)parts); return all; }

@@ -48,7 +48,7 @@ namespace ProtectTheKing
         }
 
         /// Small habits, numbered after the gestures.
-        const int OverShoulder = 60, ShiftGrip = 61, Shoulders = 62, Thump = 63, Headgear = 64, Warm = 65, Peer = 66, NeckRoll = 67, Listen = 68, Stamp = 69, Flick = 70, None = -1;
+        const int OverShoulder = 60, ShiftGrip = 61, Shoulders = 62, Thump = 63, Headgear = 64, Warm = 65, Peer = 66, NeckRoll = 67, Listen = 68, Stamp = 69, Flick = 70, Wipe = 71, None = -1;
         const float Rad = Mathf.Deg2Rad, StandHigh = 0.935f;
         static readonly Vector3 HiltFromHips = Bone.Sheath - Bone.Rest[Bone.Hips];
 
@@ -86,6 +86,7 @@ namespace ProtectTheKing
         Quaternion seatTurn = Quaternion.identity;
         Vector3 seat;
         bool sits, astride;
+        internal bool Levers; // of an engine, instead of reins
 
         /// The seat as seen from the feet of the figure, in metres, and how it is turned and tilted.
         public void Sit(Vector3 place, bool rides, Quaternion turn) { if (!sits) ready = false; sits = true; seat = place / size; astride = rides; seatTurn = turn; }
@@ -133,6 +134,7 @@ namespace ProtectTheKing
         public void Play(Gesture gesture)
         {
             cuts = wards = false;
+            tone = Tone.Plain;
             if (gesture == Gesture.Attack) swing = (swing + 1 + (Next() < 0.4f ? 1 : 0)) % (outer && !halberd ? 4 : 6);
             Begin((int)gesture, Figure.Length(gesture));
         }
@@ -445,6 +447,7 @@ namespace ProtectTheKing
             {
                 float what = Next();
                 habitAt = clock + Next(3, 11);
+                if (Levers && what < 0.55f) { habitAt = clock + Next(4, 9); Begin(Wipe, Next(2.2f, 3)); return; }
                 if (what < 0.55f) Begin(Flick, Next(0.7f, 1.3f)); else if (what < 0.72f) Begin(OverShoulder, Next(1.6f, 2.6f)); else if (what < 0.86f) Begin(Shoulders, 1.9f); else Begin(NeckRoll, 2.4f);
                 return;
             }
@@ -572,6 +575,14 @@ namespace ProtectTheKing
                 left = new Arm(-0.12f, -0.245f - pull * 0.7f - play * 0.6f, 0.33f + pull, -0.7f, -0.9f, -0.5f, 0.05f, -0.16f, 1);
                 p.spine += new Vector3(8 + 2.5f * (Mathf.PerlinNoise(clock * 1.9f, seed) - 0.5f) * 2 * level, 0, 5 * (Mathf.PerlinNoise(seed, clock * 1.3f) - 0.5f) * level);
                 p.shrug += 0.008f;
+                if (Levers)
+                {
+                    // A fist around the knob of each lever; now and then the right one draws his back a little and the body goes with it.
+                    float draws = Mathf.Pow(Mathf.Max(0, Mathf.Sin(clock * 0.55f + seed)), 8), hums = 0.003f * Mathf.Sin(clock * 21) * level;
+                    right = new Arm(0.115f, 0.0f + hums, 0.43f - 0.05f * draws, 0.6f, -1, -0.2f, -0.1f, 0.9f, 0.35f);
+                    left = new Arm(-0.115f, 0.0f - hums, 0.43f, -0.6f, -1, -0.2f, 0.1f, 0.9f, 0.35f);
+                    p.spine.x += 2 - 4 * draws;
+                }
             }
             Carry(ref p, ref right, ref left, W);
             if (drummer || alchemist) Keep(ref p, ref right, ref left, W, dt);
@@ -789,6 +800,12 @@ namespace ProtectTheKing
                     p.right.aim.y += 0.5f * s * k; p.left.aim.y += 0.5f * s * k;
                     p.spine.x += 4 * s * k;
                     p.look = new Vector2(6 * flip, 10);
+                    p.looking = 0.8f * k;
+                    break;
+                case Wipe: // it is hot before the fire: the back of a hand over the brow, then a look at the clocks
+                    s = Ease(0.1f, 0.5f, t) * (1 - Ease(l * 0.55f, l * 0.75f, t));
+                    p.left.To(new Arm(-0.03f + 0.07f * Mathf.Sin(t * 5), 0.42f, 0.19f, -1, -0.4f, 0.2f, 0.9f, 0.3f, 0), s);
+                    p.look = new Vector2(t > l * 0.6f ? 22 : 0, t > l * 0.6f ? 12 : -4);
                     p.looking = 0.8f * k;
                     break;
                 case Stamp:

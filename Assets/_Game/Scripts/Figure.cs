@@ -86,6 +86,9 @@ namespace ProtectTheKing
         public bool CarriesLight => role == Role.Guard && (duty == Duty.Torch || duty == Duty.Scout);
 
         /// Sits at a place as seen from his own feet: astride on a horse, or on a bench. May be called every frame.
+        /// He drives an engine: his hands are on two levers and not around reins.
+        internal bool Levers { get; set; }
+
         public void Sit(Vector3 seat, bool astride)
         {
             if (!sits && skin != null) skin.localBounds = new Bounds(new Vector3(0, 1.05f + seat.y * 0.5f, 0), new Vector3(3, 3.6f + seat.y, 3.4f));
@@ -93,7 +96,7 @@ namespace ProtectTheKing
             this.seat = seat;
             this.astride = astride;
             if (astride && mount == null) mount = GetComponentInChildren<Horse>();
-            if (motion != null) motion.Sit(seat, astride, Back);
+            if (motion != null) { motion.Levers = Levers; motion.Sit(seat, astride, Back); }
         }
 
         /// Riders turn and tilt with their horse.
@@ -275,6 +278,7 @@ namespace ProtectTheKing
         {
             if (motion != null || frame == null || role == Role.Dummy) return;
             motion = new FigureMotion(transform, frame, bones, flame, role, duty, variant) { LooksAt = looks, Target = target, Stance = stance };
+            motion.Levers = Levers;
             if (sits) motion.Sit(seat, astride, Back);
             if (work >= 0) motion.Loop(work);
             motion.Hold(thing, holds);
@@ -304,6 +308,7 @@ namespace ProtectTheKing
             motion.Step(Mathf.Min(waited, 0.1f), fallen, fall == Fall.Rising ? 0 : lying);
             if (fall == Fall.Rising) Mix(waited);
             if (coming > 0) Arriving(waited);
+            Mimic(away);
             if (away < 9 && role != Role.Enemy && Time.time > nextBreath) Breathe();
             waited = 0;
             settled = dead && fallen >= 1;

@@ -147,7 +147,9 @@ namespace ProtectTheKing
             for (int i = 1; i < lain.Length; i++) bones[i].localRotation = Quaternion.Slerp(lain[i], bones[i].localRotation, i == Bone.Head || i == Bone.Neck ? k * k : k);
         }
 
-        void OnDisable() { if (tumble == null) return; LetGo(); fall = Fall.Lying; settled = true; }
+        void OnDisable()
+        {
+            all.Remove(this); if (tumble == null) return; LetGo(); fall = Fall.Lying; settled = true; }
     }
 
     sealed partial class FigureMotion
