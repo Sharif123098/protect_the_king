@@ -258,7 +258,7 @@ namespace ProtectTheKing.EditorTools
                 case "board": cart.Board(with == "front"); break;
                 case "deck": var on = with.Split(','); cart.PlaceOnDeck(float.Parse(on[0], CultureInfo.InvariantCulture), float.Parse(on[1], CultureInfo.InvariantCulture)); break;
                 case "reins": cart.TakeReins(); break;
-                case "doze": Note(Dozes()); break; // behind which resting place would the king fall asleep, in a long and in a short night?
+                case "sleep": Note(SleepProbe.Do(with)); break; // sleep all: on which errands would he sleep? sleep long, sleep short: makes him sleepy now; sleep back
                 case "ladder": cart.TakeLadder(with == "up"); break;
                 case "aim": Note(AimProbe.Do(with)); break; // aim off,6: looks so many degrees beside the nearest enemy; aim hand,60: a thumb that turns; aim tell
                 case "gear": cart.Shift(int.Parse(with)); break;
@@ -417,16 +417,6 @@ namespace ProtectTheKing.EditorTools
         {
             var player = GameObject.FindWithTag("Player").transform;
             player.rotation = Quaternion.LookRotation(Walker.Flat(at - player.position));
-        }
-
-        static string Dozes()
-        {
-            var doze = typeof(Journey).GetMethod("Doze", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, null, Type.EmptyTypes, null);
-            bool was = Game.LongNight;
-            string words = "first errand " + Campaign.Opening;
-            foreach (bool all in new[] { true, false }) { Game.LongNight = all; words += (all ? ", long night: " : ", short night: ") + doze.Invoke(null, null); }
-            Game.LongNight = was;
-            return words;
         }
 
         static float what4; // seconds between two reports, 0 is the usual
