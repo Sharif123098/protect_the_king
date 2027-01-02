@@ -201,27 +201,7 @@ namespace ProtectTheKing
             speed = MenuKit.Speed(column, corner, new Vector2(0, at), new Vector2(leaves ? broad : wide, low), 20, Write);
             if (leaves) Beside("Quit", Crest.Door, Quit);
             at -= low + gap;
-            if (Phone.TestVersion) Visits(root);
             if (Game.BestScore > 0) MenuKit.Label("Best", column, corner, new Vector2(3, at + 2), new Vector2(wide, 26), 18, TextAnchor.MiddleLeft, MenuKit.Gold, "Best score  " + Game.BestScore, true);
-        }
-
-        /// Only in the test version: every place of the road is one touch away.
-        void Visits(Transform root)
-        {
-            Vector2 corner = new Vector2(1, 1);
-            var list = new GameObject("Visits", typeof(RectTransform)).GetComponent<RectTransform>();
-            list.SetParent(root, false);
-            list.anchorMin = list.anchorMax = list.pivot = corner;
-            list.anchoredPosition = new Vector2(-24, -92);
-            list.sizeDelta = new Vector2(500, 460);
-            for (int i = 0; i < Game.Places.Length; i++)
-            {
-                int which = i;
-                MenuKit.Button(Game.Places[i].name, list, corner, new Vector2(i % 2 == 0 ? -254 : 0, -(i / 2) * 62), new Vector2(244, 54), 20, () => Leave(() => Game.Visit(which)));
-            }
-            list.gameObject.SetActive(false);
-            MenuKit.Label("Version", root, corner, new Vector2(-340, -40), new Vector2(300, 24), 16, TextAnchor.MiddleRight, MenuKit.Dim, "Test version " + Application.version);
-            MenuKit.Button("Visit a place (test)", root, corner, new Vector2(-24, -24), new Vector2(300, 56), 20, () => list.gameObject.SetActive(!list.gameObject.activeSelf));
         }
 
         void Write()
