@@ -34,7 +34,7 @@ namespace ProtectTheKing
         public Vector3 Position => transform.position;
         /// Level direction in which he travels, also while he stands.
         public Vector3 Heading => heading;
-        public Vector3 Velocity => walker != null ? walker.Velocity : Vector3.zero;
+        public Vector3 Velocity => along >= 0 ? way * pace : walker != null ? walker.Velocity : Vector3.zero;
         /// One short line for the screen, such as "Waiting for his guards".
         public string Doing { get; private set; } = "";
 
@@ -189,8 +189,7 @@ namespace ProtectTheKing
                 nextThink = Time.time + 0.2f;
                 Think();
             }
-            aside = Mathf.Clamp(aside + (Driven && gear > 0 ? steers * 0.9f * Time.deltaTime : 0), -1.5f, 1.5f);
-            if (!Driven) aside = Mathf.MoveTowards(aside, 0, Time.deltaTime * 0.3f);
+            Roll(Time.deltaTime);
             if (onPath && HasPath) heading = Walker.Turn(heading, RoyalPath.Instance.Direction(PathIndex + 1), 1 - Mathf.Exp(-2 * Time.deltaTime));
         }
 
@@ -218,7 +217,7 @@ namespace ProtectTheKing
             float company = Company();
             bool afraid = Afraid();
             Glance(afraid);
-            if (Driven && Rides) { GoDriven(path, afraid); return; }
+            if (Driven && Rides) { GoDriven(afraid); return; }
             if (afraid) { if (Rides) CowerInCart(path); else Cower(path); return; }
             fleeing = false;
             Pose(Stance.Easy);
@@ -242,7 +241,8 @@ namespace ProtectTheKing
             float mood = careful ? 0.55f : (0.85f + 0.3f * Mathf.PerlinNoise(Time.time * 0.045f, 3.7f) + 0.16f * Mathf.PerlinNoise(Time.time * 0.21f, 8.1f)) * Guard.MarchPace;
             manner = Mathf.MoveTowards(manner, mood, 0.025f);
             walker.Face(Vector3.zero);
-            walker.GoTo(path[aim] + Aside(aim), Pace.Walk * Ground * manner * Mathf.Lerp(0.55f, 1, company) * Strung() * Boons.Tread);
+            float speed = Pace.Walk * Ground * manner * Mathf.Lerp(0.55f, 1, company) * Strung() * Boons.Tread;
+            if (Rides) Ride(speed); else walker.GoTo(path[aim], speed);
         }
 
         string drives;
@@ -251,7 +251,7 @@ namespace ProtectTheKing
         float Ground { get { float share = Pace.At(Position, heading); return Rides ? cart.Rolls(share) : share; } }
 
         /// The carriage goes as the commander drives it, whatever the king thinks of it.
-        void GoDriven(RoyalPath path, bool afraid)
+        void GoDriven(bool afraid)
         {
             fleeing = false;
             Pose(afraid ? Threat.Nearest(Position, Close, true) != null || Time.time < life.HurtAt + 3 ? Stance.Crouched : Stance.Wary : Stance.Easy);
@@ -261,9 +261,7 @@ namespace ProtectTheKing
             Halted = false;
             State = afraid ? KingState.Afraid : KingState.Walking;
             Doing = !cart.Driving ? cart.Steams ? "Full steam!" : "The horses run!" : gear == 2 ? "You drive at a trot" : "You drive";
-            int aim = Mathf.Min(PathIndex + Ahead, path.Count - 1);
-            walker.Face(Vector3.zero);
-            walker.GoTo(path[aim] + Aside(aim), (gear == 2 ? 4.4f : 2.1f) * Mathf.Lerp(1, Ground, 0.7f));
+            Ride((gear == 2 ? cart.Trot : 2.1f) * Mathf.Lerp(1, Ground, 0.15f)); // bad ground is felt, but the driver has the say
         }
 
         /// Ducks behind the boards. When something comes too near, the horse may bolt a stretch along the road; an engine does not.
@@ -278,8 +276,7 @@ namespace ProtectTheKing
             {
                 State = KingState.Afraid;
                 Doing = "The horse bolts!";
-                walker.Face(Vector3.zero);
-                walker.GoTo(path[PathIndex + 5], 5);
+                Ride(5);
                 return;
             }
             if (attacked) cart.Scare();
@@ -366,6 +363,7 @@ namespace ProtectTheKing
             State = state;
             Doing = doing;
             toEnd = false;
+            Ride(0);
             walker.Stop();
             walker.Face(Rides ? Vector3.zero : state == KingState.Afraid && Guard.Alarmed ? Guard.DangerPlace - Position : heading);
         }

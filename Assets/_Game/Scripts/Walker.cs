@@ -28,6 +28,16 @@ namespace ProtectTheKing
         public void Drift(Vector3 velocity) => drift = Flat(velocity);
         /// Moves him a step at once, as far as the ground allows.
         public void Nudge(Vector3 step) { if (!Ready) return; agent.Move(step); rest += step; }
+        /// Where he stands on the walkable ground, with every step that was given to him in this frame.
+        public Vector3 Place => Ready ? agent.nextPosition : transform.position;
+        /// Puts him down at another place if there is free ground within that many metres of it.
+        public bool Stand(Vector3 place, float within)
+        {
+            if (!NavMesh.SamplePosition(place, out var hit, within, agent.areaMask)) return false;
+            if (Ready) { agent.Warp(hit.position); sent = false; } else transform.position = hit.position;
+            rest = hit.position;
+            return true;
+        }
         /// Keeps his face where Face told him to while he walks slowly, as around an enemy.
         public bool Strafes { get; set; }
         /// Who gives way: the higher number does (0 to 99).

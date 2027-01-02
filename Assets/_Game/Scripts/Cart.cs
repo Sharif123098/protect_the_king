@@ -374,11 +374,11 @@ namespace ProtectTheKing
             float yaw = transform.eulerAngles.y, to = yaw;
             if (Carries && path != null && path.Count > 1 && speed > 0.3f)
             {
-                Vector3 way = Walker.Flat(path[king.PathIndex + 4] + king.Aside(king.PathIndex + 4) - hinge);
+                Vector3 way = Walker.Flat(king.Before(CartBody.HorseAhead + 0.6f) - hinge); // on the same curve as the carriage
                 if (way.sqrMagnitude > 1) to = Quaternion.LookRotation(way).eulerAngles.y;
             }
             else to = horseYaw;
-            horseYaw = Mathf.MoveTowardsAngle(horseYaw, to, dt * 13 * Mathf.Clamp(Mathf.Abs(speed), 0.2f, 3));
+            horseYaw = Mathf.LerpAngle(horseYaw, to, 1 - Mathf.Exp(-1.6f * Mathf.Clamp(Mathf.Abs(speed), 0.2f, 3) * dt));
             horseYaw = yaw + Mathf.Clamp(Mathf.DeltaAngle(yaw, horseYaw), -MostHitch, MostHitch);
             var turned = Quaternion.Euler(0, horseYaw, 0);
             shafts.rotation = turned * Quaternion.Euler(body.localEulerAngles.x + droop * 11, 0, 0);
@@ -390,7 +390,7 @@ namespace ProtectTheKing
                 Vector3 at = hinge + turned * new Vector3((i * 2 - 1) * CartBody.Apart, 0, CartBody.HorseAhead - CartBody.Hitch + ahead);
                 // The ground under the horses: carried on from the slope under the carriage, and from the path.
                 at.y = transform.position.y + Mathf.LerpUnclamped(ground[1], ground[0], (CartBody.HorseAhead - CartBody.Rear) / (CartBody.Front - CartBody.Rear));
-                if (path != null && Carries) at.y = Mathf.Lerp(at.y, path[king.PathIndex + 2].y, 0.6f);
+                if (path != null && Carries) at.y = Mathf.Lerp(at.y, king.Before(CartBody.HorseAhead).y, 0.6f);
                 if (!Elsewhere(i, at, turned)) horses[i].transform.SetPositionAndRotation(at, turned);
             }
         }
@@ -470,7 +470,7 @@ namespace ProtectTheKing
             bool near = !Seated && Carries && !Journey.Over && !Story.Plays && Time.time > leftAt + 0.6f && Mathf.Abs(there.y - transform.position.y) < 1.6f && Off(transform, there, CartBody.Side, CartBody.Tail, CartBody.Nose) < Reach && (Rescue.Instance == null || Rescue.Instance.Near == null);
             CanSit = near && !Stuck;
             CanPush = near && Stuck && !gripped && Holds(out _, out _, out _, out _);
-            wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt / pull.Lasts : dt / pull.Rest));
+            wind = Mathf.Clamp01(wind + (speed > 2.8f ? -dt * 0.4f / pull.Lasts : dt / pull.Rest));
             if (Time.timeScale == 0) return;
             bool pressed = Controls.Down(Act.Use);
             if (!Seated) { if (CanSit) { Prompt = Controls.Tell(Act.Use, "climb onto the carriage"); if (Prompts.Offer(Prompt) && pressed) SitDown(); } return; }
@@ -581,16 +581,20 @@ namespace ProtectTheKing
             if (Stuck) return;
             if (Controls.Down(Act.Faster)) Shift(1);
             if (Controls.Down(Act.Slower)) Shift(-1);
-            if (gear == 2 && wind <= 0) { gear = 1; CommandScreen.Say(Steams ? "The steam is used up. The boiler needs a while" : "The horses need a breather"); }
+            if (gear < 2) tiredSaid = false;
+            else if (wind <= 0 && !tiredSaid) { tiredSaid = true; CommandScreen.Say(Steams ? "The steam runs low. Let the boiler rest at a walk" : "The horses are tired. Let them rest at a walk"); }
             lean = Mathf.MoveTowards(lean, Controls.Move.x, dt * 3);
             king.Rein(gear, lean);
         }
+
+        bool tiredSaid;
+        /// How fast they trot: fresh ones quicker. They tire little by little and never drop into a walk by themselves.
+        internal float Trot => Mathf.Lerp(3.5f, 4.4f, Mathf.InverseLerp(0, 0.4f, wind));
 
         /// One gear up or down: 0 stand, 1 walk, 2 trot.
         public void Shift(int by)
         {
             int to = Mathf.Clamp(gear + by, 0, 2);
-            if (to == 2 && wind < 0.25f) { CommandScreen.Say(Steams ? "Not enough steam yet" : "The horses are tired"); return; }
             if (to == gear) return;
             gear = to;
             if (Steams || by < 0) Cry(by > 0 ? 1 : 0.4f, 0, by > 0); else Sounds.Play(Noise.Swing, horses[0].transform.position + Vector3.up * 2, 0.6f);
