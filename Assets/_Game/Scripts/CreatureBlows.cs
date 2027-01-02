@@ -158,7 +158,7 @@ namespace ProtectTheKing
                 var life = Life.All[i];
                 if (!life.Standing || !swing.sweeps && life != prey && life.Who != Who.Commander) continue;
                 Vector3 to = life.Position - Position;
-                if (Mathf.Abs(to.y) > 3) continue; // up in the cart too
+                if (Mathf.Abs(to.y) > 3 || OnTop(life)) continue; // up in the cart too, but not on its roof
                 to.y = 0;
                 float away = to.magnitude, ahead = Vector3.Dot(aimed, to), beside = Mathf.Abs(aimed.x * to.z - aimed.z * to.x);
                 bool walled = Walled(life);

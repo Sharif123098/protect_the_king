@@ -8,7 +8,7 @@ namespace ProtectTheKing
         /// His way: from the ground behind the steps to where the king sits, as places on the carriage.
         static readonly Vector3[] raid =
         {
-            new Vector3(0, 0, CartBody.Tail - 0.5f), new Vector3(0, 0.48f, CartBody.Tail + 0.12f), new Vector3(0, CartBody.Floor, -2.38f),
+            new Vector3(0.36f, 0, CartBody.Tail - 0.5f), new Vector3(0.38f, 0.48f, CartBody.Tail + 0.12f), new Vector3(0.4f, CartBody.Floor, -2.38f),
             new Vector3(0.4f, CartBody.Floor, -1.78f), new Vector3(0.42f, CartBody.Floor, -0.9f), new Vector3(0.2f, CartBody.Floor, -0.34f)
         };
         const float AtDoor = 3, AtKing = 5, Behind = 0.95f; // numbers of raid; how far the king walks behind him, in the same measure
@@ -201,7 +201,7 @@ namespace ProtectTheKing
         /// The back door has been broken open; it stands open for a while.
         internal bool Forced { get => forced && (shutAt = gripped ? Time.time + 4 : shutAt) > Time.time; set { forced = value; shutAt = Time.time + 6; } }
         /// The commander stands in the cabin or on the balcony behind it: nobody gets past him there.
-        internal bool Watched => Seated && !Driving && feet.y < CartBody.CabinHead;
+        internal bool Watched => Seated && !Driving && !OnRoof && feet.y < CartBody.CabinHead;
     }
 
     public sealed partial class Ambushes

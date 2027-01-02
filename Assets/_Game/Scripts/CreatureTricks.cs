@@ -8,7 +8,8 @@ namespace ProtectTheKing
         /// Perch: on the bough. Leap: in the air. Roof: on the carriage. Fall: thrown off. Pose: stands there like one of the men. March: walks among them. Hang: on a rope. Dash: after a torch. Loot: away with it. Beg, Dart, Wrench, Drag: see CreatureKidnap.cs.
         enum Stage { None, Perch, Leap, Roof, Fall, Pose, March, Hang, Dash, Loot, Beg, Dart, Wrench, Drag, Climb, Break, Inside, Threaten, Lead, Flung }
 
-        const float RoofTop = 3.36f, LeapTime = 0.62f; // where one stands on the carriage; seconds
+        const float LeapTime = 0.62f; // seconds
+        static float RoofTop => Cart.Instance.RoofHigh;
 
         Stage stage;
         float stageAt, clutch, stampAt, nextStamp, stillSince, soundAt, besideFor, gazedAt, nextLine;

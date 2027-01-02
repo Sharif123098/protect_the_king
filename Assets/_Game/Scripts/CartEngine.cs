@@ -120,7 +120,7 @@ namespace ProtectTheKing
         /// A place on the deck in the world, for his middle.
         Vector3 Stands(Vector2 at)
         {
-            if (!onEngine) return body.TransformPoint(new Vector3(at.x, CartBody.Floor + 1, at.y));
+            if (!onEngine) return body.TransformPoint(new Vector3(at.x, (OnRoof ? SaloonShape.Deck : CartBody.Floor) + 1, at.y));
             var local = CartBody.FromHinge(at, Hitched);
             return engine.Root.TransformPoint(new Vector3(local.x, CartBody.Floor + 1, local.y));
         }

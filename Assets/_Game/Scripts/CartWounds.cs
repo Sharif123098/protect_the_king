@@ -162,12 +162,13 @@ namespace ProtectTheKing
             var models = WareModels.Now;
             if (models == null || windows == null) return;
             pieces.Clear();
-            foreach (var w in windows) pieces.Add(new CombineInstance { mesh = models.panes[w.State], transform = w.Place });
+            var wide = Matrix4x4.Scale(new Vector3(Widens, 1, 1)); // the long carriage has its walls further out
+            foreach (var w in windows) pieces.Add(new CombineInstance { mesh = models.panes[w.State], transform = wide * w.Place });
             Join(panes, ref panesNow, "Panes");
             pieces.Clear();
             int steel = Purse.Worn(Shelf.Walls).Number == 2 ? 3 : 0;
             foreach (var s in spots)
-                if (s.Level > 0) pieces.Add(new CombineInstance { mesh = models.scars[s.Level - 1 + (s.Out.x != 0 ? steel : 0)], transform = Matrix4x4.TRS(s.At, Quaternion.FromToRotation(Vector3.right, s.Out) * Quaternion.Euler(s.Turn, 0, 0), new Vector3(1, s.Size, s.Size)) });
+                if (s.Level > 0) pieces.Add(new CombineInstance { mesh = models.scars[s.Level - 1 + (s.Out.x != 0 ? steel : 0)], transform = Matrix4x4.TRS(MarkAt(s), Quaternion.FromToRotation(Vector3.right, s.Out) * Quaternion.Euler(s.Turn, 0, 0), new Vector3(1, s.Size, s.Size)) });
             Join(scars, ref scarsNow, "Wounds");
         }
 
@@ -192,6 +193,7 @@ namespace ProtectTheKing
             burns = Kindle(lamp, 4);
             cabinLamp.color = lamp.color;
             Fit();
+            if (iron != null) iron.transform.localScale = new Vector3(Widens, 1, 1);
             if (scars != null) Redraw();
         }
 
@@ -202,6 +204,10 @@ namespace ProtectTheKing
             bool near = (eye - transform.position).sqrMagnitude < GlassSeen * GlassSeen;
             if (panes.gameObject.activeSelf != near) panes.gameObject.SetActive(near);
         }
+
+        float Widens => Saloon ? SaloonShape.Wider : 1;
+        /// Where a mark is drawn: on the walls as they are now, and on the boards of the flat roof.
+        Vector3 MarkAt(in Spot s) => !Saloon ? s.At : s.Out.y > 0 ? new Vector3(s.At.x, SaloonShape.Deck + 0.01f, s.At.z) : new Vector3(s.Out.x != 0 ? s.At.x + s.Out.x * (SaloonShape.Wider - 1) * CartBody.WallHalf : s.At.x, s.At.y, s.At.z);
 
         /// How far the lamp still burns evenly.
         float Falter => whole > 0.45f ? 1 : Mathf.PerlinNoise(Time.time * 5, 11) > 0.36f + 0.2f * (0.45f - whole) ? 1 : 0.35f;

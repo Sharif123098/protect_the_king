@@ -400,6 +400,7 @@ namespace ProtectTheKing
                 if (Kind == Kind.Rootfiend && life.Who == Who.King) worth += 1.4f;
                 if (Kind == Kind.Wraith && alone) worth += 0.5f;
                 if (life.Who == Who.Commander) worth += Kind == Kind.Wraith ? 0.8f : 0.3f;
+                if (OnTop(life)) worth -= 2.5f;
                 if (Kind == Kind.Zombie) worth -= away * 0.09f; // too slow to be choosy
                 worth += Craves(life, alone);
                 if (life == grudge && away < 22) worth += 1.3f;
@@ -428,6 +429,8 @@ namespace ProtectTheKing
 
         /// He sits in the closed carriage: they can only beat on its walls.
         static bool Walled(Life who) => who.Who == Who.King && Cart.Instance != null && Cart.Instance.Carries;
+        /// He stands on the roof: only what jumps, throws or shoots can touch him.
+        static bool OnTop(Life who) => who.Who == Who.Commander && Cart.Instance != null && Cart.Instance.OnRoof;
         static bool Aboard(Life who) => who.Who == Who.Commander && Cart.Instance != null && Cart.Instance.Seated;
 
         /// How far it still is to somebody. Who sits in the carriage is as near as its wall.

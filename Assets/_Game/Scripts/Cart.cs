@@ -401,7 +401,8 @@ namespace ProtectTheKing
 
         void Doors(float dt)
         {
-            bool within = Seated && !Driving && climbed >= 1;
+            bool within = Seated && !Driving && climbed >= 1 && !OnRoof;
+            SlideDoors(dt);
             Swing(backDoor, ref backOpen, Forced ? 1 : within ? CartBody.Opens(feet, true) : 0, -100, 0, dt);
             Swing(frontDoor, ref frontOpen, within ? CartBody.Opens(feet, false) : 0, 100, 1, dt);
         }
@@ -476,7 +477,7 @@ namespace ProtectTheKing
             if (!Seated) { if (CanSit) { Prompt = Controls.Tell(Act.Use, "climb onto the carriage"); if (Prompts.Offer(Prompt) && pressed) SitDown(); } return; }
             if (!Carries || Journey.Over) { StepOut(); return; }
             Refill();
-            if (climbed < 1) return;
+            if (climbed < 1 || Aloft(pressed)) return;
             bool front = feet.y > CartBody.FrontHinge.z, ahead = front && (!Steams || onEngine), behind = front && !ahead || feet.y < CartBody.BackHinge.z;
             if (Driving)
             {
@@ -485,6 +486,7 @@ namespace ProtectTheKing
                 if (pressed) LetGo();
             }
             else if (ahead) { Prompt = Controls.Tell(Act.Use, Steams ? "drive the engine" : "take the reins") + "    " + Controls.Tell(Act.Jump, "jump off"); if (pressed) TakeReins(); }
+            else if (behind && Saloon && !front) { Prompt = Controls.Tell(Act.Use, "climb onto the roof") + "    " + Controls.Tell(Act.Jump, "step down"); if (pressed) TakeLadder(true); }
             else if (behind) { Prompt = Controls.Tell(Act.Use, "step down"); if (pressed) StepOut(); }
             else if (Vector2.Distance(feet, new Vector2(CartBody.KingSeat.x, CartBody.KingSeat.z)) < 1.15f) { Prompt = Controls.Tell(Act.Use, "speak with the king"); if (pressed) Talk(); }
             if (Prompt != null && Seated && !Driving) Prompts.Offer(Prompt);
@@ -530,19 +532,20 @@ namespace ProtectTheKing
             GoAlong(deckYaw, ref turned);
             deckYaw = yaw;
             player.rotation = Quaternion.Euler(0, player.eulerAngles.y + turned, 0);
-            if (climbed >= 1 && !Driving)
+            if (climbed >= 1 && !Driving && rung < 0)
             {
                 var wish = Vector2.ClampMagnitude(Controls.Move + PlayerMovement.TestPush, 1);
                 Vector3 way = Quaternion.Euler(0, player.eulerAngles.y - yaw, 0) * new Vector3(wish.x, 0, wish.y) * (Controls.Held(Act.Run) ? 2.4f : 1.6f);
                 Vector2 before = feet;
-                feet = CartBody.Walk(feet, new Vector2(way.x, way.z) * dt, Steams ? Hitched : (float?)null);
+                Vector2 step = new Vector2(way.x, way.z) * dt;
+                feet = OnRoof ? CartBody.WalkAbove(feet, step) : CartBody.Walk(feet, step, Steams ? Hitched : (float?)null, Saloon);
                 pace = (feet - before).magnitude / dt;
             }
             movement.OnDeck(pace, dt);
             sat = Mathf.MoveTowards(sat, Driving ? 1 : 0, dt * 2.5f);
             float s = Mathf.SmoothStep(0, 1, sat);
             if (Steams && Driving && sat < 1) player.rotation = Quaternion.Slerp(player.rotation, Quaternion.Euler(0, horseYaw, 0), 1 - Mathf.Exp(-9 * dt)); // he leans out and looks along the boiler
-            Vector3 at = Vector3.Lerp(Stands(feet), Steams ? engine.Root.TransformPoint(engine.Post) : body.TransformPoint(CartBody.GuestSeat + Vector3.up * 0.06f), s);
+            Vector3 at = rung >= 0 ? OnLadder(dt) : Vector3.Lerp(Stands(feet), Steams ? engine.Root.TransformPoint(engine.Post) : body.TransformPoint(CartBody.GuestSeat + Vector3.up * 0.06f), s);
             if (climbed < 1)
             {
                 climbed = Mathf.Min(1, climbed + dt / Climb);
@@ -624,6 +627,7 @@ namespace ProtectTheKing
         void StepOut()
         {
             if (Driving) LetGo();
+            LeaveRoof();
             Seated = false;
             leftAt = Time.time;
             if (movement == null) return;
