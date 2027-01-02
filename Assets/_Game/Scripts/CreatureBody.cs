@@ -267,6 +267,11 @@ namespace ProtectTheKing
             if (move == CreatureMove.Emerge) Hide(false, Length(move));
         }
 
+        /// It gives in to the pain for so many seconds.
+        public void Suffer(Hurt what, float seconds) { if (!dead && !Falls && Rig is BeastRig rig) { rig.Suffer(what, seconds); settled = false; } }
+        /// The arm with the weapon hangs.
+        public bool Weak => Rig.reel.slackR > 0.3f;
+
         /// Breaks off what it is doing.
         public void Break() { if (!dead) { moveTime = -1; flare = 0; } }
         /// That leg (0 left, 1 right) limps from now on.
@@ -436,6 +441,8 @@ namespace ProtectTheKing
 
         /// The same for a blow.
         public void RehearseBlow(BodyPart part, Vector3 lever, Vector3 way, float hard, Weapon weapon) => Rig.reel.Take(part, lever, way, hard, weapon, true);
+
+        public void RehearseHurt(Hurt what, float seconds) => (Rig as BeastRig)?.Suffer(what, seconds);
 
         float noticed;
         int told;

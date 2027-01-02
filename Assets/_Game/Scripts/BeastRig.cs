@@ -354,6 +354,7 @@ namespace ProtectTheKing
             if (mix > 0) { p.To(before, Ease(0, 1, mix)); mix -= dt / (softly ? 0.5f : 0.17f); if (mix <= 0) softly = false; }
             shown = p;
             if (duck > 0) { p.hips.y *= 1 - 0.24f * duck; p.chestTurn.x += 13 * duck; p.head.x -= 12 * duck; }
+            if (hurt != Hurt.None) Pain(ref p, dt);
             reel.Step(dt);
             bool struck = reel.Busy;
             if (struck) GiveWay(ref p);

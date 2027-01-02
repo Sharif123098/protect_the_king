@@ -18,6 +18,7 @@ namespace ProtectTheKing
         float push, rising, holds;
         int failing;
         bool limp, faceDown, rehearsed;
+        Vector3 alsoAt, alsoWay; float also; // a second push of the same blow
 
         /// It falls or lies there, and nothing but its weight moves it.
         public bool Falls => fall == Fall.Losing || fall == Fall.Falling || fall == Fall.Lying;
@@ -48,6 +49,8 @@ namespace ProtectTheKing
                 size = frame.localScale.y, crown = 0.07f, palm = kind == Kind.Stalker ? 0.2f : 0.13f, trunk = kind == Kind.Stalker ? 0.13f : variant % 5 == 2 ? 0.17f : 0.11f
             });
             fall = Fall.Losing;
+            also = 0;
+            (Rig as BeastRig).Unhurt();
             going = speed; pushAt = place; pushWay = way; push = quick; failing = leg; holds = seconds;
             limp = dies;
             settled = false;
@@ -62,8 +65,12 @@ namespace ProtectTheKing
         {
             tumble.Begin(going, since, !limp, failing < 0 ? -1 : 2 + failing, holds);
             if (push > 0) tumble.Hit(pushAt, pushWay, push);
+            if (also > 0) tumble.Hit(alsoAt, alsoWay, also);
             fall = Fall.Falling;
         }
+
+        /// What its own speed adds while it loses its footing: a turn to one side, legs that run on. Right after Topple.
+        internal void Also(Vector3 place, Vector3 way, float quick) { if (fall == Fall.Losing) { alsoAt = place; alsoWay = way; also = quick; } }
 
         /// A blow at one that is falling or lies there.
         public void Push(Vector3 place, Vector3 way, float quick) { if (tumble != null && (fall == Fall.Falling || fall == Fall.Lying)) { tumble.Hit(place, way, quick); fall = Fall.Falling; } }

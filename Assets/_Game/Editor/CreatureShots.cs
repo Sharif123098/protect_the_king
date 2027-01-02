@@ -13,7 +13,7 @@ namespace ProtectTheKing.EditorTools
     {
         const int W = 260, H = 330, Columns = 7;
 
-        struct Shot { public int variant; public uint fate; public CreatureMove move; public float time, speed, hidden; public bool buried, moves; public float yaw; public Kind? kind; public Manner manner; public bool struck; public BodyPart part; public Vector3 way; public float hard; public Weapon weapon; public Kind Is => kind ?? Kind.Zombie; }
+        struct Shot { public int variant; public uint fate; public CreatureMove move; public float time, speed, hidden; public bool buried, moves; public float yaw; public Kind? kind; public Manner manner; public bool struck; public Hurt hurt; public BodyPart part; public Vector3 way; public float hard; public Weapon weapon; public Kind Is => kind ?? Kind.Zombie; }
 
         static Shot Walk(int variant, uint fate, float speed, float yaw) => new Shot { variant = variant, fate = fate, time = 1.7f + fate * 0.13f, speed = speed, yaw = yaw };
         static Shot Move(int variant, uint fate, CreatureMove move, float time, float yaw, bool buried = false) => new Shot { variant = variant, fate = fate, move = move, time = time, moves = true, yaw = yaw, buried = buried };
@@ -117,6 +117,15 @@ namespace ProtectTheKing.EditorTools
                 + "; " + Sheet("Temp/ptk_moves3.png", (Kind.Rootfiend, CreatureMove.Low, 2), (Kind.Rootfiend, CreatureMove.Hurl, 2.5f), (Kind.Rootfiend, CreatureMove.Doom, 3.6f), (Kind.Wraith, CreatureMove.Low, 1.6f), (Kind.Wraith, CreatureMove.Daze, 1.6f), (Kind.Stalker, CreatureMove.Great, 2.7f), (Kind.Stalker, CreatureMove.Doom, 3.1f), (Kind.Thief, CreatureMove.Doom, 3.1f));
         }
 
+        /// What each pain looks like, from before and from the side.
+        [BridgeCommand("creaturehurts")]
+        public static string Hurts()
+        {
+            var shots = new Shot[Columns * 3];
+            for (int i = 0; i < shots.Length; i++) shots[i] = new Shot { kind = i < Columns * 2 ? Kind.Thief : Kind.Zombie, variant = i % 7, fate = (uint)(i + 3), time = 1.2f, yaw = i / Columns == 1 ? 75 : 20, hurt = (Hurt)(1 + i % 7) };
+            return Render(shots, "Temp/ptk_hurts.png");
+        }
+
         /// All of them close, front and side.
         [BridgeCommand("creatureheads")]
         public static string Heads()
@@ -173,6 +182,7 @@ namespace ProtectTheKing.EditorTools
                         body.Rehearse(dt, now, shot.buried, 0);
                     }
                     if (shot.struck) body.RehearseBlow(shot.part, new Vector3(shot.part == BodyPart.ArmL ? -0.25f : shot.part == BodyPart.ArmR ? 0.25f : 0.08f, 0.3f, 0), shot.way.normalized, shot.hard, shot.weapon);
+                    if (shot.hurt != Hurt.None) { body.RehearseHurt(shot.hurt, 1.5f); for (float t = 0; t < 0.6f; t += dt) body.Rehearse(dt, now, false, 0); }
                     if (shot.moves)
                         for (float t = 0; t < shot.time; t += dt)
                         {

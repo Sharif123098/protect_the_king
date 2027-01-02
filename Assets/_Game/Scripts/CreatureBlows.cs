@@ -167,7 +167,7 @@ namespace ProtectTheKing
                 if (blow == CreatureMove.Low && life.Who == Who.Commander && Leaps(life)) continue; // over it
                 any = true;
                 if (blow == CreatureMove.Hold && life.Who == Who.Commander && Seize(life)) continue;
-                float damage = (swing.heavy ? Self.heavy : Self.damage) * (blow == CreatureMove.Hold && life.Who != Who.Commander ? 1.1f : swing.harm) * Ambushes.Fury * (IsChampion ? 1.15f : 1);
+                float damage = (swing.heavy ? Self.heavy : Self.damage) * (blow == CreatureMove.Hold && life.Who != Who.Commander ? 1.1f : swing.harm) * Ambushes.Fury * Strength * (IsChampion ? 1.15f : 1);
                 if (life.Who == Who.Commander && !Company(life)) damage *= Ambushes.Mercy;
                 bool horses = Harries(life);
                 if (walled) Cart.Instance.Struck(Position, horses ? 0.4f : swing.heavy ? 1 : 0.65f);

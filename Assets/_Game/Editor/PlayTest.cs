@@ -175,7 +175,7 @@ namespace ProtectTheKing.EditorTools
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); BirthProbe.Frame(); RideProbe.Frame(); Hands(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); BirthProbe.Frame(); HitProbe.Frame(Note); RideProbe.Frame(); Hands(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
             if (GlareProbe.Frame() is string steady) Note(steady);
             if (WaysWalk.Frame() is string led) Note(led);
             if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
@@ -325,6 +325,7 @@ namespace ProtectTheKing.EditorTools
                 case "torment": cart.Torment(); break; // as by claws among the horses, or at the engine
                 case "stick": Note("gets stuck: " + cart.Stick()); break;
                 case "solid": Note(SolidProbe.Do(with)); break; // solid throw ... solid tell: does a body that falls against a tree end up in it?
+                case "hit": Note(HitProbe.Do(with)); break; // hit LegR,run: see HitProbe; then shot struck
                 case "birth": Note(BirthProbe.Do(with)); break; // birth begin ... birth tell: where did enemies appear? birth camps: who sits ahead?
                 case "hull": Note(HullProbe.Do(with)); break; // hull begin ... hull tell: did anybody walk through the carriage or what pulls it?
                 case "bye": Story.Instance.Leave(); break; // from the castle, without waiting for the men: the king takes leave for the errand that was picked
@@ -556,7 +557,8 @@ namespace ProtectTheKing.EditorTools
                 Vector3 ahead = king.Heading, right = new Vector3(ahead.z, 0, -ahead.x), middle = king.Position + ahead * 1.2f + Vector3.up * 1.2f;
                 var enemy = from == "enemy" ? Threat.Nearest(king.Position, 50, true) : null;
                 if (enemy != null) middle = enemy.Position + Vector3.up;
-                Vector3 off = from == "front" ? ahead * 8 + right * 3 + Vector3.up * 1.2f : from == "side" ? right * 8 + Vector3.up * 1.2f : from == "above" ? -ahead * 7 + Vector3.up * 8 : from == "enemy" ? (king.Position - middle).normalized * 5 + Vector3.up * 1.2f : -ahead * 8 - right * 2 + Vector3.up * 1.6f;
+                if (from == "struck") middle = HitProbe.Place + Vector3.up * 0.2f;
+                Vector3 off = from == "struck" ? HitProbe.Side * 3 + Vector3.up * 0.7f : from == "front" ? ahead * 8 + right * 3 + Vector3.up * 1.2f : from == "side" ? right * 8 + Vector3.up * 1.2f : from == "above" ? -ahead * 7 + Vector3.up * 8 : from == "enemy" ? (king.Position - middle).normalized * 5 + Vector3.up * 1.2f : -ahead * 8 - right * 2 + Vector3.up * 1.6f;
                 main.transform.position = middle + off;
                 main.transform.LookAt(middle);
                 foreach (var t in hand) t.gameObject.SetActive(false);

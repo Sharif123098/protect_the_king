@@ -14,7 +14,7 @@ namespace ProtectTheKing.EditorTools
     static class FallFilm
     {
         const int W = 300, H = 200, Columns = 8;
-        struct Row { public Kind kind; public int variant; public float speed, quick, every; public BodyPart part; public Vector3 way; public bool dies; }
+        struct Row { public Kind kind; public int variant; public float speed, quick, every; public BodyPart part; public Vector3 way; public bool dies, trips; }
 
         [BridgeCommand("fallfilm")]
         public static string Do()
@@ -24,6 +24,11 @@ namespace ProtectTheKing.EditorTools
             return Film("Temp/ptk_falls1.png", R(Kind.Zombie, 3, BodyPart.LegR, back, 4, false), R(Kind.Zombie, 1.2f, BodyPart.Head, back, 6, true), R(Kind.Zombie, 3, BodyPart.Chest, back, 6, true, 0.16f, 1), R(Kind.Zombie, 0, BodyPart.ArmL, side, 5, true, 0.16f, 3), R(Kind.Zombie, 1, BodyPart.Belly, ahead, 3, true, 0.16f, 2), R(Kind.Zombie, 0.6f, BodyPart.Head, back, 5, true, 0.16f, 4))
                 + "\n" + Film("Temp/ptk_falls2.png", R(Kind.Thief, 4.3f, BodyPart.LegL, back, 4, false), R(Kind.Thief, 4.3f, BodyPart.Head, back, 6, true), R(Kind.Thief, 2, BodyPart.Chest, side, 6, true, 0.16f, 1), R(Kind.Stalker, 4.5f, BodyPart.LegR, back, 4, false), R(Kind.Stalker, 2, BodyPart.Head, back, 6, true, 0.18f), R(Kind.Stalker, 0, BodyPart.Chest, back, 5, true, 0.18f, 1));
         }
+
+        /// A robber who runs at somebody and is struck on one part after the other: each has to bring him down in its own way.
+        [BridgeCommand("tripfilm")]
+        public static string Trips() => Film("Temp/ptk_trips.png", System.Array.ConvertAll(new[] { BodyPart.LegL, BodyPart.LegR, BodyPart.Head, BodyPart.Belly, BodyPart.ArmL, BodyPart.ArmR },
+            part => new Row { kind = Kind.Thief, variant = (int)part, speed = 4, part = part, way = Vector3.back, quick = part == BodyPart.Head ? 4.4f : 3.4f, every = 0.13f, trips = true }));
 
         /// The way up, from the same falls.
         [BridgeCommand("risefilm")]
@@ -72,6 +77,7 @@ namespace ProtectTheKing.EditorTools
                     float from = go.transform.position.z;
                     int leg = row.part >= BodyPart.LegL ? row.part - BodyPart.LegL : -1;
                     body.RehearseFall(Vector3.forward * row.speed, body.Spot(row.part), row.way.normalized, row.quick, row.dies, leg, leg >= 0 ? 0.35f : row.part == BodyPart.Head ? 0.05f : 0.15f);
+                    if (row.trips) Creature.Trip(body, row.part, Vector3.forward * row.speed);
                     int shot = 0;
                     float lay = 0, rest = -1, deep = 0, rose = -1, all = 0;
                     bool rises = row.every < 0;

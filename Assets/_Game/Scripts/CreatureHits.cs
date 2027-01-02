@@ -82,6 +82,8 @@ namespace ProtectTheKing
                 if (stage != Stage.None || State == CreatureState.Hidden) return;
                 if (walker != null) walker.Shove(Walker.Flat(hit.way) * (hard * (Kind == Kind.Rootfiend ? 0.15f : Kind == Kind.Stalker ? 0.7f : 1.7f)));
                 if (IsChampion || Time.time < downUntil || State != CreatureState.Attacking || Kind == Kind.Rootfiend) return;
+                bool quick = Walker.Flat(going).magnitude > (Kind == Kind.Zombie ? 1.1f : 1.8f);
+                if (Feels && share > 0.14f && Random.value < 0.45f && (quick ? Tripped(share) : Hurts(share))) return;
                 if (Random.value < (Kind == Kind.Stalker ? share > 0.1f ? 0.12f : 0 : share > 0.3f ? 0.3f : share > 0.16f && part >= BodyPart.LegL ? 0.18f : 0)) Knock();
                 return;
             }
@@ -108,7 +110,8 @@ namespace ProtectTheKing
                 return;
             }
             // The leg it was running on is gone, but all the rest of it still goes on.
-            if (leg && runs && Topples) { Knock(); return; }
+            if (leg && runs && Topples && !Feels) { Knock(); return; }
+            if (Feels && (runs && Tripped(share) || Hurts(share))) return;
             // Off its feet: a ball from near by, the last stroke of a row, a leg that gives way.
             float chance = share < 0.14f ? 0 : (hard - 0.9f) * 0.6f + (part >= BodyPart.LegL ? 0.22f : 0) + (part == BodyPart.Head ? 0.12f : 0);
             if (Kind == Kind.Stalker || Kind == Kind.Rootfiend) chance = share > 0.24f ? 0.5f : share > 0.16f ? 0.12f : 0;
