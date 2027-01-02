@@ -27,6 +27,8 @@ namespace ProtectTheKing.EditorTools
             if (!on || cart == null || Time.deltaTime <= 0) return;
             watched += Time.deltaTime;
             foreach (var g in Guard.All) Look(cart, g.name, g.Position, g.Doing);
+            foreach (var s in Sentry.All) Look(cart, "sentry " + s.Title, s.Position, s.Down ? "down" : "");
+            foreach (var t in Townsman.All) Look(cart, "townsman " + t.Title, t.Position, "");
             foreach (var g in Guard.Fallen) Look(cart, g.name + " (fallen)", g.Middle, "");
             foreach (var c in Creature.All) if (c.Lives) Look(cart, c.Kind + " " + c.GetInstanceID(), c.Position, c.State + " " + c.Trick);
         }

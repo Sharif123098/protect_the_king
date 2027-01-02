@@ -71,7 +71,7 @@ namespace ProtectTheKing
             if (Plants(corner)) return;
             bool passes = round != 0 && King.Instance != null && King.Instance.Velocity.sqrMagnitude > 0.2f;
             if (passes) speed = Mathf.Max(speed, King.Instance.Velocity.magnitude + 1.5f); // whoever wants to get past a rolling carriage steps out, or he never does
-            if (passes != unyielding && insideSince == 0) { unyielding = passes; walker.Yield(!passes); } // the avoidance of the ground would hold him back behind it
+            if (passes != unyielding && !indoors) { unyielding = passes; walker.Yield(!passes); } // the avoidance of the ground would hold him back behind it
             speed *= ground;
             if (!urgent) speed = Mathf.Min(speed * stride, passes ? Mathf.Max(infront + 0.35f, King.Instance.Velocity.magnitude + 0.6f) : Doing == "Catching up" ? 99 : infront + 0.35f);
             float from = Mathf.Clamp(gait, 0.4f, Walker.Flat(walker.Velocity).magnitude + 0.8f); // whoever stands begins slowly
@@ -108,8 +108,8 @@ namespace ProtectTheKing
         {
             var cart = Cart.Instance;
             var king = King.Instance;
-            if (cart == null || king == null || !king.Rides || (Position - cart.transform.position).sqrMagnitude > 1600) { round = 0; return place; }
-            float fast = Vector3.Dot(king.Velocity, cart.transform.forward), room = rides ? 1.3f : 0.75f, half = CartBody.Side + room, rear = CartBody.Tail - room, front = CartBody.HorseAhead + 1.6f + room + Mathf.Clamp(fast, 0, 5) * 0.9f, length = front - rear, wide = half * 2, all = (length + wide) * 2;
+            if (cart == null || king == null || (Position - cart.transform.position).sqrMagnitude > 1600) { round = 0; return place; }
+            float fast = king.Rides ? Vector3.Dot(king.Velocity, cart.transform.forward) : 0, room = rides ? 1.3f : 0.75f, half = CartBody.Side + room, rear = CartBody.Tail - room, front = CartBody.HorseAhead + 1.6f + room + Mathf.Clamp(fast, 0, 5) * 0.9f, length = front - rear, wide = half * 2, all = (length + wide) * 2;
             Vector3 a = cart.transform.InverseTransformPoint(Position), b = cart.transform.InverseTransformPoint(place);
             if (b.z > CartBody.HorseAhead && b.z < front + 0.4f && Mathf.Abs(b.x) < half) // a place right under the noses of the trotting horses is meant a few steps before them
             {
@@ -189,33 +189,26 @@ namespace ProtectTheKing
         static bool CartBetween(Vector3 a, Vector3 b)
         {
             var cart = Cart.Instance;
-            return cart != null && King.Instance != null && King.Instance.Rides && Crosses(cart.transform.InverseTransformPoint(a), cart.transform.InverseTransformPoint(b), CartBody.Side, CartBody.Tail, CartBody.HorseAhead + 1.4f);
+            return cart != null && Crosses(cart.transform.InverseTransformPoint(a), cart.transform.InverseTransformPoint(b), CartBody.Side, CartBody.Tail, CartBody.HorseAhead + 1.4f);
         }
 
-        /// Every frame: whoever got into the carriage in spite of everything is put out at its side, at once when the game has just begun.
+        /// Every frame: whoever got into the carriage in spite of everything is put out, whether the king sits in it or not.
         void StayOut()
         {
-            var king = King.Instance;
-            var cart = Cart.Instance;
-            if (cart == null || king == null || !king.Rides || (Position - king.Position).sqrMagnitude > 70) { Outdoors(); return; }
-            Vector3 at = cart.transform.InverseTransformPoint(Position);
-            float half = at.z < CartBody.Nose + 0.3f ? CartBody.Side + 0.3f : 1.15f, aside = half - Mathf.Abs(at.x), back = at.z - CartBody.Tail + 0.3f;
-            if (aside <= 0 || back <= 0 || at.z > CartBody.HorseAhead + 1.7f) { Outdoors(); return; }
-            // The avoidance of the ground drags whoever is inside along with the rolling box: off with it, and out at once if a gentle push does not do.
-            if (insideSince == 0) { insideSince = Time.time; walker.Yield(false); }
-            bool caught = Time.timeSinceLevelLoad < 1.5f || Time.time - insideSince > 0.6f && Mathf.Min(aside, back) > 0.35f;
-            Vector3 way = back < aside ? new Vector3(0, 0, -back) : new Vector3((Mathf.Abs(at.x) < 0.1f ? number % 2 * 2 - 1 : Mathf.Sign(at.x)) * aside, 0, 0);
-            walker.Nudge(cart.transform.TransformDirection(caught ? way : Vector3.ClampMagnitude(way, 3.2f * Time.deltaTime)));
+            if (!Cart.PutOut(walker, number % 2 * 2 - 1, ref insideSince)) { Outdoors(); return; }
+            // The avoidance of the ground drags whoever is inside along with the rolling box: off with it.
+            if (!indoors) { indoors = true; walker.Yield(false); }
         }
 
+        bool indoors;
         float insideSince, roundFrom, roundAt;
         int turned;
         bool unyielding;
 
         void Outdoors()
         {
-            if (insideSince == 0) return;
-            insideSince = 0;
+            if (!indoors) return;
+            indoors = false;
             unyielding = false;
             walker.Yield(true);
         }
@@ -266,7 +259,7 @@ namespace ProtectTheKing
             if (player != null && !aboard && Mathf.Abs(player.position.y - 1 - here.y) < 1.6f) Away(here, player.position, rides ? 1.4f : 0.95f, 1.2f);
             if (king != null && !king.Rides) Away(here, king.Position, 1, 1.3f);
             crowd = Vector3.ClampMagnitude(crowd * (2.4f + squash * 3), (brisk ? 2.2f : 1.1f) + squash * 2.2f); // in peace nobody jumps aside, but nobody stands in another either
-            if (king != null && king.Rides && (here - king.Position).sqrMagnitude < 200)
+            if (Cart.Instance != null && (here - Cart.Instance.transform.position).sqrMagnitude < 200)
                 for (int i = rides ? -1 : 0; i <= (rides ? 1 : 0); i++)
                 {
                     Vector3 at = here + transform.forward * (i * 1.05f);

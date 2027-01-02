@@ -25,7 +25,7 @@ namespace ProtectTheKing
         CarriedLight torch;
         Threat foe;
         int at;
-        float nextThink, nextBlow, landsAt, greetAt, idleAt, waitUntil, downAt, foeAt, seed;
+        float insideSince, nextThink, nextBlow, landsAt, greetAt, idleAt, waitUntil, downAt, foeAt, seed;
         bool down, watched, still;
 
         public string Title => title;
@@ -125,6 +125,7 @@ namespace ProtectTheKing
         {
             float now = Time.time;
             if (landsAt > 0 && now >= landsAt) Land();
+            if (!down) Cart.PutOut(walker, at % 2 * 2 - 1, ref insideSince); // the carriage sets out across their rounds
             if (now < nextThink) return;
             nextThink = now + Beat;
             if (down) { if (!CastleLife.Raided && now > downAt + 14 + seed * 0.2f) life.Heal(life.Full * 0.6f); return; }

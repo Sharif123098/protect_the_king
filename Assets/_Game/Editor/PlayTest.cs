@@ -164,7 +164,7 @@ namespace ProtectTheKing.EditorTools
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); RideProbe.Frame(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
             if (GlareProbe.Frame() is string steady) Note(steady);
             if (WaysWalk.Frame() is string led) Note(led);
             if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
@@ -314,6 +314,12 @@ namespace ProtectTheKing.EditorTools
                 case "torment": cart.Torment(); break; // as by claws among the horses, or at the engine
                 case "stick": Note("gets stuck: " + cart.Stick()); break;
                 case "hull": Note(HullProbe.Do(with)); break; // hull begin ... hull tell: did anybody walk through the carriage or what pulls it?
+                case "trap": // a soldier and a guard of the castle stand in the middle of the cabin: are they put out?
+                    foreach (var who in new Component[] { Guard.All.FirstOrDefault(g => !g.Rides), Sentry.All.FirstOrDefault(x => !x.Down) })
+                        if (who != null) Note("trapped " + who.name + ": " + who.GetComponent<Walker>().Stand(cart.transform.TransformPoint(0.4f, 0, -0.2f), 1.5f));
+                    break;
+                case "ride": Note(RideProbe.Do(with)); break; // ride begin ... ride tell: how smoothly does the carriage drive?
+                case "slow": SlowMotion.Turn(); Note("slow motion " + SlowMotion.On); break; // as by its button
                 case "work": Note(cart.TellWork()); break; // who pushes, and how far his hands are from the wood
                 case "every": what4 = float.Parse(with, CultureInfo.InvariantCulture); break;
                 case "march": Note(MarchProbe.Do()); break; // from the second time on: how the men have walked since the last time
