@@ -85,7 +85,8 @@ namespace ProtectTheKing
             }
             if (Kind == Kind.Stalker || Kind != Kind.Rootfiend && (hiding == Hiding.Fog || hiding == Hiding.Trail || hiding == Hiding.Camp)) // a tree always has to wake up first
             {
-                // On its feet already.
+                // On its feet already. But its body still has to hear that it hides no longer, or it fights on its knees.
+                body.Hide(false, 0.45f);
                 body.Behave(Manner.None);
                 manner = Manner.None;
                 if (Kind == Kind.Wraith) { cameAt = Time.time; visit = Visit.Afar; floor = Position.y; drift = wish = Vector3.zero; Begin(Act.Close, 12); }
