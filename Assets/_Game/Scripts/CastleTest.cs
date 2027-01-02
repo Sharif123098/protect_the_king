@@ -29,6 +29,13 @@ namespace ProtectTheKing
                     return offers[0].who.Title + " asks for " + with;
                 case "works": // works,Hen: he does that job by himself, for as long as it takes
                     works = true; workAt = Time.time + 1.2f; workSince = Time.time; return Test("job," + with);
+                case "give": // give,Cook: he stands before him with a bucket, and hands it over when it is said again
+                    var cook = Townsman.Find(with);
+                    if (cook == null) return "no " + with;
+                    if (Burden.Now != null) { Burden.Give(cook.Figure, Held.Bucket); return "gives"; }
+                    Put(cook.Position, cook.transform.forward, 1.5f);
+                    Burden.Take(Cargo.Bucket);
+                    return "stands there";
                 case "water": return Townsman.TestWater();
                 case "load": Burden.Take((Cargo)System.Enum.Parse(typeof(Cargo), with)); if (Burden.Now != null && part.Length > 2) Burden.Now.Lift = part[2] == "up" ? 1 : 0; return "carries " + with;
                 case "join": // the king goes there and the commander beside him, who joins in when `works` is set

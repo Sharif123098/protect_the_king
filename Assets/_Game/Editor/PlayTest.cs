@@ -329,6 +329,7 @@ namespace ProtectTheKing.EditorTools
                 case "aims": if (with == "clear") Aims.Clear(); else Note(Aims.Report()); break; // whom they came for and whom they struck
                 case "spare": if (Ambushes.Kidnapper != null) Ambushes.Kidnapper.Threat.FromGuards = 0; break; // the men cannot stop the one who takes the king: to see how it goes on
                 case "out": var robber = Ambushes.Kidnapper; if (robber != null) robber.Threat.TakeHit(float.Parse(with, CultureInfo.InvariantCulture), robber.Position + Vector3.up * 1.2f, -cart.transform.forward, Weapon.Sword, true); Note("kidnapper now: " + (Ambushes.Kidnapper == null ? "none" : "still there") + ", king rides " + King.Instance.Rides); break; // the commander strikes the kidnapper
+                case "clock": Note("time runs x" + Time.timeScale.ToString("0.00", CultureInfo.InvariantCulture)); break;
                 case "crouch": Note(Creature.Crouchers()); break;
                 case "rob": Note("rob: " + Creature.Rob()); break; // one of the robbers goes for the king now
                 case "trap": // a soldier and a guard of the castle stand in the middle of the cabin: are they put out?
