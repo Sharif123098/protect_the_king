@@ -11,6 +11,7 @@ namespace ProtectTheKing
         readonly Transform[] rods = new Transform[2];
         MeshFilter body, hull;
         GameObject glass;
+        SaloonParts saloon;
         bool closed;
         Mesh usual; // of the carriage, with the bench of the coachman
         ParticleSystem sparks;
@@ -19,6 +20,10 @@ namespace ProtectTheKing
 
         /// It stands on the body of the carriage, see CartFittings.
         internal static Engine On(Transform body) => body.TryGetComponent<Engine>(out var one) ? one : body.gameObject.AddComponent<Engine>();
+        /// The long closed carriage runs behind it.
+        internal bool Saloon => There && closed;
+        /// Moves the doors and the hatch of that carriage. True when one of them begins to move.
+        internal bool Slide(bool tail, bool sides, bool hatch, float dt) => saloon != null && saloon.Slide(tail, sides, hatch, dt);
         /// It is there instead of the horses.
         internal bool There { get; private set; }
         internal Transform Root => root;
@@ -40,13 +45,15 @@ namespace ProtectTheKing
             closed = number == 2;
             hull.sharedMesh = closed ? EngineModels.Now.closed : EngineModels.Now.hull;
             glass.SetActive(closed);
-            body.sharedMesh = on ? EngineModels.Now.body : usual;
+            body.sharedMesh = closed ? EngineModels.Now.saloon : on ? EngineModels.Now.body : usual;
+            if (closed && saloon == null) saloon = new SaloonParts(transform, root, EngineModels.Now, Part);
             var pole = transform.Find("Shafts");
             if (pole != null) pole.GetComponent<MeshRenderer>().enabled = !on; // the room it takes stays
             var reins = transform.parent.GetComponentInChildren<Reins>(true);
             if (reins != null) reins.Show(!on);
             var paint = Paints.Lacquer(WareModels.Now.figure);
             foreach (var part in root.GetComponentsInChildren<MeshRenderer>(true)) if (part.gameObject != glass) part.sharedMaterial = paint;
+            if (saloon != null) saloon.Show(closed, paint);
         }
 
         void Make(EngineModels models)
@@ -79,7 +86,7 @@ namespace ProtectTheKing
             return part.transform;
         }
 
-        void OnDestroy() { if (root != null) Destroy(root.gameObject); }
+        void OnDestroy() { if (root != null) Destroy(root.gameObject); if (saloon != null) saloon.Clear(); }
 
         /// The lamp of the carriage hangs before the chimney now, and lights the road from there.
         internal void Carry(Light lamp, bool ahead)
@@ -108,7 +115,7 @@ namespace ProtectTheKing
             Turns = Mathf.Lerp(Turns, by * EngineShape.Big / dt, 1 - Mathf.Exp(-8 * dt));
             if (by != 0) Turn(turned + by);
             float now = Time.time;
-            if (closed && eye != null) { bool near = (eye.position - root.position).sqrMagnitude < GlassSeen * GlassSeen; if (glass.activeSelf != near) glass.SetActive(near); }
+            if (closed && eye != null) { bool near = (eye.position - root.position).sqrMagnitude < GlassSeen * GlassSeen; if (glass.activeSelf != near) glass.SetActive(near); saloon.Follow(near); }
             if (now < jetUntil && now > jetAt) { jetAt = now + 0.09f; int side = beat++ % 2 * 2 - 1; Vector3 cock = EngineShape.Cock; cock.x *= side; MistField.Smoke(root.TransformPoint(cock), root.TransformDirection(new Vector3(side * 2.2f, -0.2f, 0.5f)), 0.8f, 1.2f, 5.9f, 2.2f); }
             if (fire <= 0) return false;
             // The smoke never stops: one puff overlaps the next, and each beat throws up a thicker one. Fast ones are sooner gone, so that there are never many at once.

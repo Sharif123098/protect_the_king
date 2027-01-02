@@ -11,6 +11,8 @@ namespace ProtectTheKing
         [SerializeField] internal Mesh body, hull, great, small, rod;
         /// The closed one: its hull, and the glass of its cab. Everything that turns is the same.
         [SerializeField] internal Mesh closed, glass;
+        /// The long carriage behind the closed one, its windows, and what moves on it: the sliding doors, the lid of the hatch, the covered passage.
+        [SerializeField] internal Mesh saloon, windows, tail, sides, lid, bellows;
 
         static EngineModels one;
         static readonly Mesh[] wholes = new Mesh[2];

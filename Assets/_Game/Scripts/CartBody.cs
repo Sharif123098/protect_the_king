@@ -10,7 +10,7 @@ namespace ProtectTheKing
         public const float Side = 1.2f, Tail = -3.05f, Nose = 2.8f; // how far it reaches from its middle, wheels and steps included
         const float Wall = 0.96f, CabinBack = -1.25f, CabinFront = 1.2f, Sill = Floor + 0.92f, Lintel = Floor + 1.74f, Ceiling = Floor + 2.12f, DoorSide = 0.42f, DoorHalf = 0.34f;
         /// The cabin, for what is fixed to its walls later: iron, glass, and the marks of blows.
-        internal const float WallHalf = Wall, CabinRear = CabinBack, CabinHead = CabinFront, SillHigh = Sill, LintelHigh = Lintel, CeilingHigh = Ceiling;
+        internal const float DoorFrom = DoorSide - DoorHalf, DoorTo = DoorSide + DoorHalf, WallHalf = Wall, CabinRear = CabinBack, CabinHead = CabinFront, SillHigh = Sill, LintelHigh = Lintel, CeilingHigh = Ceiling;
 
         /// The king sits by the left window, the coachman on the left of the bench, the commander beside him when he drives.
         public static readonly Vector3 KingSeat = new Vector3(-0.52f, Bench, -0.42f), CoachSeat = new Vector3(-0.62f, Bench + 0.04f, 1.62f), GuestSeat = new Vector3(-0.1f, Bench + 0.04f, 1.62f);
@@ -38,10 +38,10 @@ namespace ProtectTheKing
         internal static Vector2 ToDeck(Vector2 at, float turned) { var to = Turn(at, turned); to.y += Hitch; return to; }
         static Vector2 Turn(Vector2 at, float by) { by *= Mathf.Deg2Rad; float s = Mathf.Sin(by), c = Mathf.Cos(by); return new Vector2(at.x * c + at.y * s, at.y * c - at.x * s); }
 
-        /// One step on the deck (x to the right, y ahead). Along the walls he slides. engine: how far the engine is turned, or nothing when horses pull.
-        public static Vector2 Walk(Vector2 from, Vector2 step, float? engine = null)
+        /// One step on the deck (x to the right, y ahead). Along the walls he slides. engine: how far the engine is turned, or nothing when horses pull. saloon: the long carriage behind the closed engine.
+        public static Vector2 Walk(Vector2 from, Vector2 step, float? engine = null, bool saloon = false)
         {
-            bool OnDeck(Vector2 at) => engine == null ? In(Deck, at, Deck.Length) : In(Deck, at, Within) || In(Porch, at, Porch.Length) || In(Cab, FromHinge(at, engine.Value), Cab.Length);
+            bool OnDeck(Vector2 at) => engine == null ? In(Deck, at, Deck.Length) : (saloon ? In(SaloonShape.Rooms, at, SaloonShape.Rooms.Length) : In(Deck, at, Within) || In(Porch, at, Porch.Length)) || In(Cab, FromHinge(at, engine.Value), Cab.Length);
             if (OnDeck(from + step)) return from + step;
             var x = new Vector2(from.x + step.x, from.y);
             var z = new Vector2(from.x, from.y + step.y);
@@ -52,6 +52,15 @@ namespace ProtectTheKing
             var led = new Vector2(Mathf.MoveTowards(from.x, way, Mathf.Abs(step.y)), from.y);
             if (Mathf.Abs(step.y) > Mathf.Abs(step.x) && Mathf.Abs(from.x - way) < 0.55f && OnDeck(led)) return led;
             return OnDeck(x) ? x : from;
+        }
+
+        /// The same on the roof of the long carriage.
+        internal static Vector2 WalkAbove(Vector2 from, Vector2 step)
+        {
+            var zones = SaloonShape.Above;
+            if (In(zones, from + step, zones.Length)) return from + step;
+            Vector2 x = new Vector2(from.x + step.x, from.y), z = new Vector2(from.x, from.y + step.y);
+            return In(zones, z, zones.Length) ? z : In(zones, x, zones.Length) ? x : from;
         }
 
         static bool In(Vector4[] zones, Vector2 at, int first) { for (int i = 0; i < first; i++) { var d = zones[i]; if (at.x >= d.x && at.x <= d.y && at.y >= d.z && at.y <= d.w) return true; } return false; }
@@ -66,15 +75,7 @@ namespace ProtectTheKing
         public static Mesh Body(string name, bool fine, bool engine = false)
         {
             var s = new Shape(fine) { Group = 1 };
-            // Frame, axles and springs.
-            foreach (float x in new[] { -0.6f, 0.6f }) s.Box(V(x, Floor - 0.16f, -0.05f), V(0.12f, 0.16f, 5.1f), Ink.Umber);
-            foreach (float z in new[] { Front, Rear })
-            {
-                float y = z > 0 ? FrontWheel : RearWheel;
-                s.Rod(V(-Half - 0.06f, y, z), V(Half + 0.06f, y, z), 0.055f, 0.055f, Ink.Iron, 7);
-                s.Box(V(0, (y + Floor - 0.2f) * 0.5f + 0.02f, z), V(1.4f, Mathf.Max(0.05f, Floor - 0.24f - y), 0.16f), Ink.Umber);
-                foreach (float x in new[] { -0.72f, 0.72f }) for (int i = 0; i < 3; i++) s.Box(V(x, y + 0.08f + i * 0.035f, z), V(0.09f, 0.03f, 0.95f - i * 0.22f), Ink.Iron, null, i * 0.05f);
-            }
+            Chassis(s);
             // The floor: planks along the whole length.
             for (int i = 0; i < 7; i++) s.Box(V(-0.84f + i * 0.28f, Floor - 0.04f, -0.05f), V(0.272f, 0.07f, 5.2f), Ink.Wood, null, i % 2 * 0.06f - 0.05f);
 
@@ -85,6 +86,19 @@ namespace ProtectTheKing
             if (engine) Gangway(s); else CoachBench(s);
             Lamps(s);
             return s.Finish(name, null);
+        }
+
+        /// Frame, axles and springs.
+        internal static void Chassis(Shape s)
+        {
+            foreach (float x in new[] { -0.6f, 0.6f }) s.Box(V(x, Floor - 0.16f, -0.05f), V(0.12f, 0.16f, 5.1f), Ink.Umber);
+            foreach (float z in new[] { Front, Rear })
+            {
+                float y = z > 0 ? FrontWheel : RearWheel;
+                s.Rod(V(-Half - 0.06f, y, z), V(Half + 0.06f, y, z), 0.055f, 0.055f, Ink.Iron, 7);
+                s.Box(V(0, (y + Floor - 0.2f) * 0.5f + 0.02f, z), V(1.4f, Mathf.Max(0.05f, Floor - 0.24f - y), 0.16f), Ink.Umber);
+                foreach (float x in new[] { -0.72f, 0.72f }) for (int i = 0; i < 3; i++) s.Box(V(x, y + 0.08f + i * 0.035f, z), V(0.09f, 0.03f, 0.95f - i * 0.22f), Ink.Iron, null, i * 0.05f);
+            }
         }
 
         static void Cabin(Shape s)
@@ -152,7 +166,22 @@ namespace ProtectTheKing
 
         static void Inside(Shape s)
         {
-            // The king's armchair, with its back to the rear wall.
+            Armchair(s);
+            // A carpet, a small table with a map at the front window, a chest of powder and a quiver on the right.
+            s.Group = 5;
+            s.Box(V(0.28f, Floor + 0.006f, -0.1f), V(0.86f, 0.014f, 1.9f), Ink.Crimson, null, -0.08f); s.Box(V(0.28f, Floor + 0.012f, -0.1f), V(0.68f, 0.014f, 1.72f), Ink.DeepBlue, null, 0.02f);
+            s.Box(V(-0.5f, Floor + 0.66f, 1.03f), V(0.76f, 0.05f, 0.28f), Ink.Wood); foreach (float leg in new[] { -0.82f, -0.18f }) s.Box(V(leg, Floor + 0.33f, 1.06f), V(0.05f, 0.64f, 0.05f), Ink.Umber);
+            s.Box(V(-0.5f, Floor + 0.69f, 1.02f), V(0.42f, 0.008f, 0.22f), Ink.Pale, Quaternion.Euler(0, 6, 0)); s.Rod(V(-0.78f, Floor + 0.69f, 1.02f), V(-0.78f, Floor + 0.85f, 1.02f), 0.03f, 0.024f, Ink.Gold, 7); s.Ball(V(-0.78f, Floor + 0.9f, 1.02f), V(0.018f, 0.045f, 0.018f), Ink.EmberGlow, -90, 6, 4, 0.3f);
+            s.Box(V(0.83f, Floor + 0.15f, -0.75f), V(0.24f, 0.3f, 0.5f), Ink.Leather); s.Box(V(0.83f, Floor + 0.32f, -0.75f), V(0.25f, 0.06f, 0.52f), Ink.Leather, null, 0.08f, 0.9f);
+            foreach (float at in new[] { -0.9f, -0.6f }) s.Box(V(0.83f, Floor + 0.17f, at), V(0.26f, 0.37f, 0.04f), Ink.Iron);
+            for (int i = 0; i < (s.Fine ? 7 : 3); i++) { float a = i * 2.4f; var foot = V(0.84f + Mathf.Sin(a) * 0.04f, Floor + 0.03f, -0.3f + Mathf.Cos(a) * 0.045f); s.Rod(foot, foot + V(0.01f, 0.68f, 0.03f), 0.007f, 0.007f, Ink.Wood, 4); s.Box(foot + V(0.01f, 0.62f, 0.028f), V(0.03f, 0.1f, 0.004f), i % 2 == 0 ? Ink.Pale : Ink.Crimson, Quaternion.Euler(-5, i * 40, 0)); }
+            s.Rod(V(0.84f, Floor, -0.3f), V(0.84f, Floor + 0.4f, -0.3f), 0.075f, 0.085f, Ink.Leather, 8);
+            Lantern(s, V(CabinLamp.x, Ceiling, CabinLamp.z));
+        }
+
+        /// The king's armchair, with its back to the rear wall.
+        internal static void Armchair(Shape s)
+        {
             s.Group = 4;
             float x = KingSeat.x, z = KingSeat.z;
             s.Box(V(x, Floor + 0.2f, z), V(0.74f, 0.4f, 0.68f), Ink.Umber, null, -0.05f);
@@ -165,16 +194,6 @@ namespace ProtectTheKing
                 s.Rod(V(x + side * 0.35f, Bench - 0.1f, z + 0.28f), V(x + side * 0.35f, Bench + 0.18f, z + 0.28f), 0.03f, 0.03f, Ink.Gold, 6);
                 s.Ball(V(x + side * 0.33f, Bench + 0.84f, z - 0.41f), V(0.045f, 0.055f, 0.045f), Ink.Gold, -90, 7, 4);
             }
-            // A carpet, a small table with a map at the front window, a chest of powder and a quiver on the right.
-            s.Group = 5;
-            s.Box(V(0.28f, Floor + 0.006f, -0.1f), V(0.86f, 0.014f, 1.9f), Ink.Crimson, null, -0.08f); s.Box(V(0.28f, Floor + 0.012f, -0.1f), V(0.68f, 0.014f, 1.72f), Ink.DeepBlue, null, 0.02f);
-            s.Box(V(-0.5f, Floor + 0.66f, 1.03f), V(0.76f, 0.05f, 0.28f), Ink.Wood); foreach (float leg in new[] { -0.82f, -0.18f }) s.Box(V(leg, Floor + 0.33f, 1.06f), V(0.05f, 0.64f, 0.05f), Ink.Umber);
-            s.Box(V(-0.5f, Floor + 0.69f, 1.02f), V(0.42f, 0.008f, 0.22f), Ink.Pale, Quaternion.Euler(0, 6, 0)); s.Rod(V(-0.78f, Floor + 0.69f, 1.02f), V(-0.78f, Floor + 0.85f, 1.02f), 0.03f, 0.024f, Ink.Gold, 7); s.Ball(V(-0.78f, Floor + 0.9f, 1.02f), V(0.018f, 0.045f, 0.018f), Ink.EmberGlow, -90, 6, 4, 0.3f);
-            s.Box(V(0.83f, Floor + 0.15f, -0.75f), V(0.24f, 0.3f, 0.5f), Ink.Leather); s.Box(V(0.83f, Floor + 0.32f, -0.75f), V(0.25f, 0.06f, 0.52f), Ink.Leather, null, 0.08f, 0.9f);
-            foreach (float at in new[] { -0.9f, -0.6f }) s.Box(V(0.83f, Floor + 0.17f, at), V(0.26f, 0.37f, 0.04f), Ink.Iron);
-            for (int i = 0; i < (s.Fine ? 7 : 3); i++) { float a = i * 2.4f; var foot = V(0.84f + Mathf.Sin(a) * 0.04f, Floor + 0.03f, -0.3f + Mathf.Cos(a) * 0.045f); s.Rod(foot, foot + V(0.01f, 0.68f, 0.03f), 0.007f, 0.007f, Ink.Wood, 4); s.Box(foot + V(0.01f, 0.62f, 0.028f), V(0.03f, 0.1f, 0.004f), i % 2 == 0 ? Ink.Pale : Ink.Crimson, Quaternion.Euler(-5, i * 40, 0)); }
-            s.Rod(V(0.84f, Floor, -0.3f), V(0.84f, Floor + 0.4f, -0.3f), 0.075f, 0.085f, Ink.Leather, 8);
-            Lantern(s, V(CabinLamp.x, Ceiling, CabinLamp.z));
         }
 
         static void Balcony(Shape s)
@@ -242,7 +261,7 @@ namespace ProtectTheKing
             }
         }
 
-        static void Lantern(Shape s, Vector3 hook)
+        internal static void Lantern(Shape s, Vector3 hook)
         {
             s.At(hook);
             s.Loft(6, Ink.Iron, new[] { new Ring(-0.09f, 0.075f, 0.075f, 0.075f, 0, -0.1f), new Ring(-0.078f, 0.068f), new Ring(-0.03f, 0.014f), new Ring(0, 0.004f) });
@@ -252,7 +271,7 @@ namespace ProtectTheKing
             s.AtFeet();
         }
 
-        static void Crown(Shape s, Vector3 at, int side)
+        internal static void Crown(Shape s, Vector3 at, int side)
         {
             Vector3 P(float z, float y) => at + V(side * 0.004f, y, z);
             s.Facet(V(side, 0, 0), Ink.Gold, 0.05f, P(-0.15f, -0.08f), P(0.15f, -0.08f), P(0.15f, 0), P(-0.15f, 0));

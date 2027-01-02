@@ -68,6 +68,12 @@ namespace ProtectTheKing.EditorTools
             all.hull = Add(EngineShape.Hull("Engine Hull"));
             all.closed = Add(EngineShape.ClosedHull("Engine Closed Hull"));
             all.glass = Add(EngineShape.Glass("Engine Glass"));
+            all.saloon = Add(SaloonShape.Body("Saloon"));
+            all.windows = Add(SaloonShape.Glass("Saloon Glass"));
+            all.tail = Add(SaloonShape.TailDoor("Saloon Tail Door"));
+            all.sides = Add(SaloonShape.SideDoors("Saloon Side Doors"));
+            all.lid = Add(SaloonShape.LidMesh("Saloon Hatch"));
+            all.bellows = Add(SaloonShape.Bellows("Saloon Passage"));
             all.great = Add(EngineShape.Wheels("Engine Driving Wheels", true));
             all.small = Add(EngineShape.Wheels("Engine Small Wheels", false));
             all.rod = Add(EngineShape.Rod("Engine Rod"));
@@ -126,14 +132,18 @@ namespace ProtectTheKing.EditorTools
 
         /// The steam engine before the carriage, from all sides and from every place where one can stand on it, with the wheels always a little further. Run "wares" first.
         [BridgeCommand("engineshots")]
-        static string Engines() => Engines(1, "Temp/ptk_engine.png");
+        static string Engines() => Engines(1, "Temp/ptk_engine.png", engines);
         /// The same for the closed one.
         [BridgeCommand("closedshots")]
-        static string Closed() => Engines(2, "Temp/ptk_closed.png");
+        static string Closed() => Engines(2, "Temp/ptk_closed.png", engines);
 
-        static string Engines(int number, string file) => FigureShots.Render(file, engines.Length, 34, (i, put, eye, palette) =>
+        /// The long carriage behind it: from outside, its three rooms, the ladder, and what one sees from the roof.
+        [BridgeCommand("saloonshots")]
+        static string Saloon() => Engines(2, "Temp/ptk_saloon.png", rooms);
+
+        static string Engines(int number, string file, (Vector3 from, Vector3 to, float hitch)[] views) => FigureShots.Render(file, views.Length, 34, (i, put, eye, palette) =>
         {
-            var (from, to, hitch) = engines[i];
+            var (from, to, hitch) = views[i];
             var cart = put("Cart").AddComponent<Cart>();
             cart.Build(palette, 0);
             var man = put("Coachman").AddComponent<Figure>();
@@ -142,11 +152,17 @@ namespace ProtectTheKing.EditorTools
             cart.Seat(man);
             cart.Rehearse(hitch, i * 0.23f, number);
             for (float t = 0; t < 1; t += 0.05f) man.Rehearse(0.05f);
-            eye.fieldOfView = from.y > 2.2f && from.magnitude < 5 ? 68 : 40;
+            eye.fieldOfView = from.y > 2.2f && from.magnitude < 5 || views == rooms && i > 3 ? 68 : 40;
             eye.transform.position = from;
             eye.transform.LookAt(to);
             return null;
         });
+        static readonly (Vector3 from, Vector3 to, float hitch)[] rooms =
+        {
+            (new Vector3(6, 3, -9), new Vector3(0, 1.9f, 0), 0), (new Vector3(-10, 3.4f, 1), new Vector3(0, 2, 1), 0), (new Vector3(0.5f, 1.8f, -6), new Vector3(0.3f, 2, 0), 0), (new Vector3(8, 6, 7), new Vector3(0, 2, 1), 18),
+            (new Vector3(-0.4f, 2.6f, -2.4f), new Vector3(0.9f, 1.9f, -1.9f), 0), (new Vector3(0.42f, 2.6f, -1.1f), new Vector3(-0.3f, 1.7f, 1), 0), (new Vector3(0.1f, 2.6f, 0.85f), new Vector3(0.3f, 1.8f, -1.2f), 0), (new Vector3(0.4f, 2.6f, 1.4f), new Vector3(0, 2, 3.3f), 0),
+            (new Vector3(0, 4.85f, -2), new Vector3(0, 4, 3), 0), (new Vector3(0, 4.85f, 2), new Vector3(0, 4.2f, 8), 0), (new Vector3(0, 4.85f, 1), new Vector3(0.4f, 3.2f, -2.2f), 0), (new Vector3(0.56f, 2.6f, -2.1f), new Vector3(0.8f, 4, -2.05f), 0)
+        };
         static readonly Vector3 middle = new Vector3(0, 1.5f, 2.6f);
         static readonly (Vector3 from, Vector3 to, float hitch)[] engines =
         {

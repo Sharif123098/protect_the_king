@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace ProtectTheKing
@@ -8,7 +7,8 @@ namespace ProtectTheKing
     {
         /// Whoever drives it stays inside and looks through the right front window, over the boiler and past the chimney.
         internal static readonly Vector3 Inside = V(0.45f, Deck + 1, 1.62f);
-        const float Back = 1.02f, Front = 2.12f, Wall = 0.8f, Belt = 1.86f, Top = 2.74f; // the cab: its walls, and its windows from belt to top
+        internal const float Back = 1.02f;
+        const float Front = 2.12f, Wall = 0.8f, Belt = 1.86f, Top = 2.74f; // the cab: its walls, and its windows from belt to top
 
         internal static Mesh ClosedHull(string name)
         {
@@ -180,37 +180,20 @@ namespace ProtectTheKing
 
         // ---- Glass
 
-        /// All panes in one mesh, drawn with the glass of the carriage, seen from both sides: hardly there, with a stroke of light across each.
+        /// All panes of the cab in one mesh.
         internal static Mesh Glass(string name)
         {
-            var spots = new List<Vector3>(); var tints = new List<Color32>(); var tris = new List<int>();
-            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color colour)
-            {
-                int f = spots.Count;
-                spots.AddRange(new[] { a, b, c, d }); for (int i = 0; i < 4; i++) tints.Add(colour);
-                tris.AddRange(new[] { f, f + 1, f + 2, f, f + 2, f + 3 });
-            }
-            void Pane(Vector3 low, Vector3 along, float high, bool faint = false)
-            {
-                Vector3 up = V(0, high, 0);
-                Color glass = new Color(0.3f, 0.45f, 0.54f, faint ? 0.03f : 0.1f), shine = new Color(0.58f, 0.72f, 0.82f, faint ? 0.03f : 0.09f);
-                Quad(low, low + along, low + along + up, low + up, glass);
-                Quad(low + along * 0.16f, low + along * 0.3f, low + along * 0.62f + up, low + along * 0.48f + up, shine);
-                Quad(low + along * 0.36f, low + along * 0.4f, low + along * 0.72f + up, low + along * 0.68f + up, shine);
-            }
+            var sheet = new GlassSheet();
             float middle = (Back + Front) / 2, half = middle - Back - 0.05f, high = Top - Belt - 0.03f;
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * Wall;
-                Pane(V(x, Belt + 0.03f, Back + 0.035f), V(0, 0, half), high);
-                Pane(V(x, Belt + 0.03f, middle + 0.018f), V(0, 0, half), high);
-                Pane(V(side * 0.025f, 2.045f, Front), V(side * 0.74f, 0, 0), Top - 2.05f, true); // he looks through these: as clear as can be
-                Pane(V(side * 0.425f, Belt + 0.03f, Back), V(side * 0.35f, 0, 0), high);
+                sheet.Pane(V(x, Belt + 0.03f, Back + 0.035f), V(0, 0, half), high);
+                sheet.Pane(V(x, Belt + 0.03f, middle + 0.018f), V(0, 0, half), high);
+                sheet.Pane(V(side * 0.025f, 2.045f, Front), V(side * 0.74f, 0, 0), Top - 2.05f, true); // he looks through these: as clear as can be
+                sheet.Pane(V(side * 0.425f, Belt + 0.03f, Back), V(side * 0.35f, 0, 0), high);
             }
-            var mesh = new Mesh { name = name };
-            mesh.SetVertices(spots); mesh.SetColors(tints); mesh.SetTriangles(tris, 0);
-            mesh.RecalculateBounds();
-            return mesh;
+            return sheet.Done(name);
         }
     }
 }
