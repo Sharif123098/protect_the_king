@@ -6,7 +6,7 @@ namespace ProtectTheKing
     /// What blows do to it: which part they strike, how it is thrown, how it falls, and what the commander feels and earns.
     public sealed partial class Creature
     {
-        const float Unguarded = 3, Skull = 1.8f; // how much more a blow does to one that suspects nothing, and to its head
+        const float Unguarded = 2.2f, Skull = 1.8f, Brain = 2.6f; // how much more a blow does to one that suspects nothing, to its head, and a shot that goes right into the skull
 
         static readonly int[] worths = { 7, 14, 18, 12, 4 };
         static readonly string[] names = { "Robber", "Stalker", "Rootfiend", "Wraith", "Walking dead" };
@@ -54,8 +54,8 @@ namespace ProtectTheKing
             part = body.PartAt(ref hitPlace, blow.way, blow.weapon != Weapon.Sword, out _);
             caught = Threat.Hidden && State == CreatureState.Hidden && wary < 1;
             if (!blow.mine) return caught ? 1.6f : 1;
-            if (part == BodyPart.Head && Clean(blow) && !IsChampion) return (Threat.Health + 1) / Mathf.Max(0.1f, blow.damage);
-            float more = part == BodyPart.Head ? IsChampion ? 2.6f : Skull : part >= BodyPart.ArmL ? 0.85f : 1;
+            // Nothing but a shot into the skull fells a fresh one at once, and only the smaller kinds: otherwise nobody would need an escort.
+            float more = part == BodyPart.Head ? IsChampion || Clean(blow) ? Brain : Skull : part >= BodyPart.ArmL ? 0.85f : 1;
             if (caught) more *= Unguarded;
             else if (Exposed) more = part == heart ? 3 : 2;
             else if (Time.time < openUntil) more *= 1.6f; // he has made it open himself

@@ -17,14 +17,11 @@ namespace ProtectTheKing
         /// Metres per second that the blow gives to the place it strikes.
         float Kick => Hard * sways[(int)Kind] * (part == BodyPart.Head ? 4.4f : part >= BodyPart.ArmL ? 3.6f : 3) * (hit.weapon == Weapon.Gun ? 1.15f : hit.weapon == Weapon.Bow ? 0.85f : 1);
 
-        /// A blow or a shot that really goes into the skull, not one that only passes near it.
+        /// A shot that really goes into the skull, not one that only passes near it.
         bool Clean(in Blow blow)
         {
-            if (blow.weapon == Weapon.Bow && blow.damage < 18) return false; // a bow that was hardly drawn
-            Vector3 head = body.Spot(BodyPart.Head), from = blow.place, way = blow.way;
-            bool blade = blow.weapon == Weapon.Sword;
-            if (blade) { if (Ambushes.Eye == null) return false; from = Ambushes.Eye.position; way = Ambushes.Eye.forward; }
-            return Vector3.Cross(head - from, way).magnitude < (blade ? 0.26f : 0.18f) * Mathf.Max(1, body.Tall);
+            if (blow.weapon == Weapon.Sword || blow.weapon == Weapon.Bow && blow.damage < 18) return false; // a blade, or a bow that was hardly drawn
+            return Vector3.Cross(body.Spot(BodyPart.Head) - blow.place, blow.way).magnitude < 0.18f * Mathf.Max(1, body.Tall);
         }
 
         /// Nothing holds it up any more. speed: how fast it goes just now.

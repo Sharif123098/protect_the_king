@@ -26,11 +26,11 @@ namespace ProtectTheKing
 
         static readonly Nature[] all =
         {
-            new Nature("Robber", 90, 0.4f, 1.8f, 0.36f, 13, 7, 1.5f, 4.2f, 1.9f, 14, 22, 2, 1.25f),
-            new Nature("Stalker", 330, 0.55f, 2.6f, 0.6f, 12, 5, 1.8f, 4.8f, 2.7f, 34, 50, 5, 1.2f),
-            new Nature("Rootfiend", 620, 0.8f, 3.2f, 1.1f, 5, 2.6f, 1.3f, 2.2f, 3, 38, 66, 5, 0.75f),
-            new Nature("Wraith", 260, 0.4f, 2.2f, 0.4f, 5, 4, 1.4f, 2.7f, 2.4f, 20, 30, -4, 1),
-            new Nature("Zombie", 85, 0.4f, 1.8f, 0.35f, 6, 3.6f, 0.95f, 1.5f, 1.8f, 18, 30, 2, 0.8f)
+            new Nature("Robber", 150, 0.4f, 1.8f, 0.36f, 13, 7, 1.5f, 4.2f, 1.9f, 14, 22, 2, 1.25f),
+            new Nature("Stalker", 480, 0.55f, 2.6f, 0.6f, 12, 5, 1.8f, 4.8f, 2.7f, 34, 50, 5, 1.2f),
+            new Nature("Rootfiend", 860, 0.8f, 3.2f, 1.1f, 5, 2.6f, 1.3f, 2.2f, 3, 38, 66, 5, 0.75f),
+            new Nature("Wraith", 380, 0.4f, 2.2f, 0.4f, 5, 4, 1.4f, 2.7f, 2.4f, 20, 30, -4, 1),
+            new Nature("Zombie", 145, 0.4f, 1.8f, 0.35f, 6, 3.6f, 0.95f, 1.5f, 1.8f, 18, 30, 2, 0.8f)
         };
         public static ref readonly Nature Of(Kind kind) => ref all[(int)kind];
     }

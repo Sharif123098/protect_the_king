@@ -593,13 +593,13 @@ namespace ProtectTheKing
             var path = RoyalPath.Instance;
             if (dark.Count > 0) Brighten(now);
             if (king == null || path == null || path.Count < 2) return;
-            // Later on the way they are stronger, and against a full escort more so than against its remains.
-            float escort = Mathf.InverseLerp(6, 25, Guard.All.Count);
+            // Later on the way they are stronger. Against the remains of an escort they are a little milder, but never harder against more or better men than the first fifteen: whoever pays for an army shall feel it.
+            float escort = Mathf.InverseLerp(5, 15, Guard.All.Count);
             float trouble = Campaign.Travels ? Trouble(king.Progress) : AtHome;
-            Fury = Mathf.Lerp(0.7f, 1.04f, trouble) * Mathf.Lerp(0.95f, 1.5f, escort) * Boons.Wrath;
-            Mercy = 0.9f / Mathf.Lerp(0.95f, 1.5f, escort);
+            Fury = Mathf.Lerp(0.8f, 1.1f, trouble) * Mathf.Lerp(1, 1.4f, escort) * Boons.Wrath;
+            Mercy = 0.95f / Mathf.Lerp(1, 1.4f, escort);
             Toughness = Mathf.Lerp(0.85f, 1.2f, trouble) * Boons.Wrath;
-            Thickness = 1 / Mathf.Lerp(1, 1.75f, escort);
+            Thickness = 1 / Mathf.Lerp(1, 1.35f, escort);
             if (king.PathIndex != kingWas) { kingWas = king.PathIndex; movedAt = now; }
 
             if (Journey.Over)
