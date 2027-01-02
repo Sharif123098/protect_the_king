@@ -8,7 +8,7 @@ namespace ProtectTheKing
     /// Coins come from errands that are done (Journey.Win) and from ads that he chooses to watch.
     public static class Purse
     {
-        public const int PerFilm = 50, PotionPrice = 25, PotionsPerFilm = 2, MostPay = 25, LeastPay = 10, PerMan = 3; // coins. PerMan: what is taken off for every man who was left behind
+        public const int PerFilm = 75, PotionPrice = 25, PotionsPerFilm = 2, MostPay = 25, LeastPay = 10, PerMan = 3; // coins. PerMan: what is taken off for every man who was left behind
         const int MostPotions = 99;
         /// What everybody finds in his belt, the first time that there are potions of all kinds: two to heal, and one of each kind that shows best what potions are good for.
         static readonly int[] first = { 2, 1, 1, 0, 0, 0, 0, 0 };
