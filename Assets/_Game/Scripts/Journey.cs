@@ -47,14 +47,14 @@ namespace ProtectTheKing
         static int Doze()
         {
             int count = RoyalPath.Instance != null ? RoyalPath.Instance.Count : 0;
-            if (Game.LongNight && !Campaign.Opening || count == 0) return 0;
+            if (Game.LongNight || count == 0) return 0; // whoever wants the whole night rides every metre of it
             int stage = StageOf(count), many = count / stage, now = Resting / stage;
             for (int ride = Campaign.Opening ? 1 : UnityEngine.Random.Range(1, 4); ride < 4; ride++) if (Sleeps(now + ride, ride, many) > 1) return now + ride;
             return 0;
         }
 
         /// How many stages he sleeps through at a resting place, after so many that he was awake. He always wakes some time before the end.
-        /// On the very first errand he sleeps from the first resting place to the last, whatever the menu says: a new player shall see how a story ends before he is tired.
+        /// In a short night he sleeps on the very first errand from the first resting place to the last: a new player shall see how a story ends before he is tired.
         static int Sleeps(int at, int rode, int many) => Campaign.Opening ? many - 1 - at : Mathf.Min(Mathf.RoundToInt(rode * (many / (float)Ridden - 1)), many - 2 - at);
 
         // A game that was saved when the roads were shorter: the same part of the way counts, not the same point.
@@ -264,6 +264,7 @@ namespace ProtectTheKing
         /// In a short night the king falls asleep behind one of the resting places, and wakes some miles further on.
         void Doze(King king)
         {
+            if (Game.LongNight) skip = 0; // an older saved game may still want it
             if (dozes || skip <= 0 || !king.Rides || Time.time < restedAt + 14 || !Adventures.Calm || Saga.Owed || Choice.Open || Adventures.Busy) return;
             int stage = StageOf(RoyalPath.Instance.Count);
             if (Resting < skip * stage) return;
