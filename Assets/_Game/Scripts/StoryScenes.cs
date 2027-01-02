@@ -17,9 +17,22 @@ namespace ProtectTheKing
         {
             string who = Who(line);
             var speaks = Townsman.Find(who);
-            if (speaks != null && Random.value < 0.6f) speaks.Play(Gesture.Talk);
-            else if (who == "King" && Random.value < 0.4f) king.Figure.Play(Gesture.Nod);
-            yield return Say(who, line.Substring(line.IndexOf(':') + 1).Trim());
+            string words = line.Substring(line.IndexOf(':') + 1).Trim();
+            Figure mouth = speaks != null ? speaks.Figure : who == "King" ? king.Figure : null, ears = who == "King" ? Hears() : king.Figure;
+            float lasts = 1 + words.Length * 0.062f;
+            if (mouth != null) mouth.Tell(words, lasts);
+            if (ears != null && ears != mouth && lasts > 2.4f && Random.value < 0.6f) StartCoroutine(Nods(ears, lasts * Random.Range(0.45f, 0.75f)));
+            yield return Say(who, words);
+        }
+
+        /// Whom the king talks to.
+        Figure Hears() => host != null && (host.Position - king.Position).sqrMagnitude < 16 ? host.Figure : queen != null && (queen.Position - king.Position).sqrMagnitude < 16 ? queen.Figure : null;
+
+        /// Who listens nods when he has understood.
+        IEnumerator Nods(Figure who, float after)
+        {
+            yield return Wait(after);
+            if (Plays && who != null) who.Play(Gesture.Nod);
         }
 
         /// A picture of him who speaks, from beside the other one. Now and then both of them, so that one sees where they are.
@@ -55,7 +68,7 @@ namespace ProtectTheKing
             {
                 if (one == "#gift")
                 {
-                    Shot(middle + off * 1.9f + Vector3.up * 1.45f, middle + off * 1.5f + Vector3.up * 1.4f, middle + Vector3.up * 1.2f, middle + Vector3.up * 1.15f, 5, 40, 32);
+                    Shot(middle + off * 2.3f + Vector3.up * 1.5f, middle + off * 1.9f + Vector3.up * 1.5f, middle + Vector3.up * 1.4f, middle + Vector3.up * 1.38f, 5, 42, 36);
                     king.Put(Ground(queen.Position + line * HandOver.Near), -line); // within each other's reach; the picture changes at the same moment
                     queen.Figure.Hold(errand.Gift);
                     yield return Wait(0.5f);
@@ -77,6 +90,10 @@ namespace ProtectTheKing
                     yield return Speak(one);
                 }
             }
+            king.Put(Ground(queen.Position + line * HandOver.Near), -line); // back to her; the picture changes at the same moment
+            Vector3 hands = (king.Position + queen.Position) * 0.5f;
+            Shot(hands + off * 2.3f + Vector3.up * 1.5f, hands + off * 1.9f + Vector3.up * 1.45f, hands + Vector3.up * 1.4f, hands + Vector3.up * 1.4f, 3, 42, 36);
+            yield return HandOver.Clasp(king.Figure, queen.Figure, 2.4f);
             cuts = 0;
             queen.Figure.Play(Gesture.Bow);
             king.Figure.LookAhead();
@@ -118,7 +135,7 @@ namespace ProtectTheKing
                     case "#take": yield return TakeOut(errand.Gift, meets, toHost); break;
                     case "#give":
                         if (host != null) king.Put(Ground(host.Position - Walker.Flat(host.Position - king.Position).normalized * HandOver.Near), host.Position - king.Position);
-                        Shot(between + off * 2.1f + Vector3.up * 1.45f, between + off * 1.7f + Vector3.up * 1.4f, between + Vector3.up * 1.2f, between + Vector3.up * 1.15f, 4, 42, 34);
+                        Shot(between + off * 2.3f + Vector3.up * 1.5f, between + off * 1.9f + Vector3.up * 1.5f, between + Vector3.up * 1.4f, between + Vector3.up * 1.38f, 4, 44, 38);
                         if (host != null) { host.Face(king.Position - host.Position); yield return HandOver.Pass(king.Figure, host.Figure, errand.Gift); }
                         king.Figure.Hold(Held.None);
                         yield return Wait(0.7f);

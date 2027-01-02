@@ -43,6 +43,49 @@ namespace ProtectTheKing
             Runs = false;
         }
 
+        /// Two who are fond of each other take each other's hands. A hand that holds something stays out of it. They must stand as near as for a hand-over.
+        internal static IEnumerator Clasp(Figure a, Figure b, float seconds)
+        {
+            for (float t = 0; t < seconds; t += Time.deltaTime)
+            {
+                Vector3 line = Walker.Flat(b.transform.position - a.transform.position).normalized, side = new Vector3(line.z, 0, -line.x);
+                Vector3 meets = Meeting(a, b) + Vector3.up * (0.012f * Mathf.Sin(t * 1.9f) - 0.05f);
+                // To the right of the one is to the left of the other. She lays her hands on his.
+                Take(a, true, b, meets + side * 0.1f, line);
+                Take(a, false, b, meets - side * 0.1f, line);
+                a.LookAt(b.Eyes);
+                b.LookAt(a.Eyes);
+                yield return null;
+            }
+        }
+
+        static void Take(Figure a, bool right, Figure b, Vector3 place, Vector3 line)
+        {
+            if (right && a.Carries || !right && b.Carries) return;
+            a.Join(right, place - line * 0.03f - Vector3.up * 0.02f);
+            b.Join(!right, place + line * 0.03f + Vector3.up * 0.02f);
+        }
+
+        /// One who kneels gives the sick to drink: a hand under the head, and the mouth of the bottle really at the lips.
+        internal static IEnumerator Drink(Figure giver, Sickbed bed, float seconds)
+        {
+            Runs = true;
+            giver.Play(Gesture.Feed);
+            bool drinks = false;
+            float off = 0;
+            for (float t = 0; t < seconds; t += Time.deltaTime)
+            {
+                if (!drinks && t > 0.9f) { drinks = true; bed.Show(Sickbed.State.Drinks); }
+                Vector3 lips = bed.Lips, near = Walker.Flat(giver.transform.position - lips).normalized;
+                giver.LookAt(lips);
+                if (t > 0.5f && t < seconds - 0.8f) giver.Join(false, bed.Nape + near * 0.05f);
+                if (t > 1.1f && t < seconds - 1) { giver.Join(true, lips + near * 0.08f + Vector3.up * 0.06f); off = (giver.Hand(true) - lips).magnitude; }
+                yield return null;
+            }
+            Gap = off;
+            Runs = false;
+        }
+
         /// Between them, at the height of the lower chest of the smaller one.
         static Vector3 Meeting(Figure a, Figure b) => Vector3.Lerp(a.transform.position, b.transform.position, 0.5f) + Vector3.up * (Mathf.Min(a.Eyes.y - a.transform.position.y, b.Eyes.y - b.transform.position.y) * 0.74f);
 
@@ -59,6 +102,9 @@ namespace ProtectTheKing
 
     public sealed partial class Figure
     {
+        /// His right hand is not free.
+        internal bool Carries => holds != Held.None;
+
         Vector3 cameAt;
         Quaternion cameTurn;
         float coming; // 1 to 0: what he was given just now still turns into his grip

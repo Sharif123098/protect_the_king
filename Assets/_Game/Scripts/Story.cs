@@ -107,10 +107,10 @@ namespace ProtectTheKing
             Shot(middle + off * 8.5f + Vector3.up * 3.6f + line * 2, middle + off * 5.5f + Vector3.up * 2.2f, middle + high, middle + high, 6.5f, 50, 44);
             yield return Wait(6);
             Shot(middle + off * 1.9f + line * 1.4f + high, middle + off * 1.7f + line * 1.2f + high, herFace, herFace, 7, 36, 32);
-            yield return Say("Queen", "The rider was sure of it. Little Elin will not live to see the morning.");
+            yield return Speak("Queen: The rider was sure of it. Little Elin will not live to see the morning.");
             Shot(middle + off * 1.9f - line * 1.5f + high, middle + off * 1.7f - line * 1.3f + high, hisFace, hisFace, 8, 36, 32);
-            yield return Say("King", "Her mother went out on the ice for me when I was a boy. I will not send a servant.");
-            Shot(middle + off * 1.9f + Vector3.up * 1.45f, middle + off * 1.45f + Vector3.up * 1.4f, middle + Vector3.up * 1.2f, middle + Vector3.up * 1.15f, 8, 40, 30);
+            yield return Speak("King: Her mother went out on the ice for me when I was a boy. I will not send a servant.");
+            Shot(middle + off * 2.3f + Vector3.up * 1.5f, middle + off * 1.9f + Vector3.up * 1.5f, middle + Vector3.up * 1.4f, middle + Vector3.up * 1.38f, 8, 42, 36);
             queen.Figure.Hold(Held.Bottle);
             king.Put(Ground(queen.Position + line * HandOver.Near), -line); // within each other's reach; the picture changes at the same moment
             yield return Wait(0.5f);
@@ -122,7 +122,7 @@ namespace ProtectTheKing
             king.Face(captain - king.Position);
             Vector3 toHim = Walker.Flat(captain - king.Position).normalized;
             Shot(king.Position + toHim * 2.3f + high, king.Position + toHim * 2.1f + high, hisFace, hisFace, 6, 38, 34);
-            yield return Say("King", "Captain! Your men, your road, my word. Bring me to her.");
+            yield return Speak("King: Captain! Your men, your road, my word. Bring me to her.");
             queen.Figure.Play(Gesture.Bow);
             Vector3 door = Ground(Cart.Outside(cart.transform.position - Walker.Flat(cart.transform.position - queen.Position).normalized * 1.5f, 0.7f));
             king.Figure.LookAhead();
@@ -192,7 +192,7 @@ namespace ProtectTheKing
             Sounds.Play(Noise.Chime, 0.4f);
             king.Face(off * 0.8f + ahead * 0.6f); // he turns to the light with it
             Shot(steps + off * 2.1f + ahead * 0.35f + high, steps + off * 1.6f + ahead * 0.25f + high, steps + Vector3.up * 1.4f, steps + Vector3.up * 1.45f, 5, 38, 34);
-            yield return Say("King", "It is still warm. Hold on, little one.");
+            yield return Speak("King: It is still warm. Hold on, little one.");
 
             // At the bed they have given up hope.
             Vector3 comes = Ground(bed.Kneel + bedside * 2.4f), along = new Vector3(bedside.z, 0, -bedside.x), view = Free(bed.Head, along, 4);
@@ -201,14 +201,14 @@ namespace ProtectTheKing
             if (mother != null) mother.Figure.Play(Gesture.Weep);
             yield return Say("Mother", "Sire... she has not opened her eyes since noon.");
             king.GoTo(bed.Kneel, 1.2f);
-            yield return Say("Healer", "I have nothing left that could help her.");
+            yield return Speak("Healer: I have nothing left that could help her.");
             yield return Until(() => king.ThereNow, 3);
             king.Put(bed.Kneel, bed.Head - bed.Kneel);
             king.Figure.LookAt(bed.Head);
-            king.Figure.Play(Gesture.Feed);
-            Shot(bed.Head + view * 1.9f + bedside * 0.7f + Vector3.up * 0.75f, bed.Head + view * 1.4f + bedside * 0.6f + Vector3.up * 0.6f, bed.Head + bedside * 0.25f + Vector3.up * 0.15f, bed.Head + bedside * 0.1f, 8, 40, 32);
+            StartCoroutine(HandOver.Drink(king.Figure, bed, Figure.Length(Gesture.Feed)));
+            Vector3 cup = bed.Head + bedside * 0.3f + Vector3.up * 0.25f; // from the other side of the bed: his arms are not in the way
+            Shot(bed.Head + view * 2f - bedside * 0.75f + Vector3.up * 0.8f, bed.Head + view * 1.5f - bedside * 0.6f + Vector3.up * 0.65f, cup, cup - Vector3.up * 0.08f, 8, 46, 38);
             yield return Wait(0.9f);
-            bed.Show(Sickbed.State.Drinks);
             yield return Say("King", "Drink, child. One... two... three.");
             yield return Wait(Mathf.Max(0.2f, Figure.Length(Gesture.Feed) - 4.5f));
             king.Figure.Hold(Held.None);
@@ -234,8 +234,8 @@ namespace ProtectTheKing
             off = Free(between, new Vector3(line.z, 0, -line.x), 4);
             float back = Mathf.Max(2.6f, (king.Position - elder.Position).magnitude * 0.9f);
             Shot(between + off * back + high, between + off * (back - 0.3f) + high, between + high, between + high, 12, 46, 42);
-            yield return Say("Elder", "Sire, a stranger was here at dusk. He asked by which road you would ride home.");
-            yield return Say("King", "Did he? Then we leave before he expects it.");
+            yield return Speak("Elder: Sire, a stranger was here at dusk. He asked by which road you would ride home.");
+            yield return Speak("King: Did he? Then we leave before he expects it.");
         }
 
         void Reward()
@@ -302,7 +302,7 @@ namespace ProtectTheKing
         {
             queen.Acting = true;
             Vector3 line = Walker.Flat(king.Position - queen.Position).normalized;
-            Vector3 meets = Ground(queen.Position + line * 1.35f);
+            Vector3 meets = Ground(queen.Position + line * HandOver.Near);
             king.GoTo(meets, 1.3f);
             queen.Face(line);
             king.Figure.LookAt(queen.Position + Vector3.up * 1.56f);
@@ -318,7 +318,7 @@ namespace ProtectTheKing
                 else if (i > 0) Close(lines[i], queen);
                 yield return Speak(lines[i]);
             }
-            yield return Wait(1);
+            yield return HandOver.Clasp(king.Figure, queen.Figure, 2.6f);
         }
 
         void EndReturn()
@@ -406,6 +406,8 @@ namespace ProtectTheKing
         {
             words.text = "<color=#EBB85C>" + who + ":</color>  " + line;
             var speaks = who == "King" ? king.Figure : Townsman.Find(who)?.Figure;
+            float talks = 1 + line.Length * 0.062f;
+            if (speaks != null) speaks.Speaks(talks); else if (who == "Elin") Sickbed.Instance.Speaks(talks);
             if (speaks != null && who == "King" && Random.value < 0.5f) Sounds.Play(Noise.ManTalk, speaks.transform.position + Vector3.up * 1.6f, 0.5f);
             yield return Wait(1.5f + line.Length * 0.062f);
             words.text = "";

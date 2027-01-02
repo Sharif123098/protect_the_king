@@ -26,6 +26,24 @@ namespace ProtectTheKing
         /// Her head.
         public Vector3 Head => bones != null && bones.Length > Bone.Head ? bones[Bone.Head].TransformPoint(0, 0.1f, 0.05f) : transform.TransformPoint(-0.75f, High + 0.12f, Before);
 
+        /// Her lips, and the back of her head.
+        internal Vector3 Lips => Face(0.046f, 0.095f);
+        internal Vector3 Nape => Face(0.06f, -0.09f);
+        Vector3 Face(float up, float out_) => bones != null && bones.Length > Bone.Head ? bones[Bone.Head].TransformPoint(0, up, out_) : Head;
+
+        float speaksUntil, mouth;
+        internal void Speaks(float seconds) => speaksUntil = Time.time + seconds;
+
+        /// She drinks, and later she speaks.
+        void Mouth(float now)
+        {
+            int form = skin.sharedMesh.GetBlendShapeIndex("Mouth");
+            if (form < 0) return;
+            float opens = Now == State.Drinks && now > shownAt + 0.4f && now < shownAt + 2.8f ? 0.45f + 0.15f * Mathf.Sin(now * 6) : now < speaksUntil ? Mathf.Abs(Mathf.Sin(now * 12.5f)) * (0.3f + 0.6f * Mathf.PerlinNoise(now * 3, 4)) : 0;
+            mouth = Mathf.Lerp(mouth, opens, 0.5f);
+            skin.SetBlendShapeWeight(form, mouth * 100);
+        }
+
         Transform[] bones;
         float lift, sit, wave, waveAt, lookAt, lookYaw, yaw, clock, bright;
         float shownAt;
@@ -78,6 +96,7 @@ namespace ProtectTheKing
             if (wave > 0) { wave -= dt; lookYaw = -62; }
             yaw = Mathf.Lerp(yaw, lookYaw, 1 - Mathf.Exp(-3.5f * dt));
             Pose();
+            Mouth(now);
         }
 
         /// One step without the game running, for pictures.

@@ -141,6 +141,7 @@ namespace ProtectTheKing
             quietUntil = hideAt + Random.Range(5f, 13f);
             urgent = urgency;
             LastAt = now;
+            if (known) Figure.SpeaksAt(place, 0.6f + words.Length * 0.055f);
             Speaker = who;
             Last = words;
             if (known) Sounds.Play(who != null && urgency > 0.8f ? Noise.ManShout : Noise.ManTalk, place + Vector3.up * 1.6f, urgency > 0.8f ? 1.3f : 0.55f);
