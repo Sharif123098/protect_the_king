@@ -253,12 +253,11 @@ namespace ProtectTheKing
             // The same way of the thumb turns equally far on every screen; quick strokes turn a little further.
             float quick = moved.magnitude / Mathf.Max(0.004f, Time.unscaledDeltaTime) / 1000;
             float turn = Phone.Feeling * 0.125f * (1 + Mathf.Min(0.5f, quick * 0.25f));
-            if (Commander.Instance != null && Commander.Instance.Aimed != null) turn *= 0.62f; // finer near an enemy
             if (aims) turn *= 0.6f;
             Controls.PadLook += moved * turn;
         }
 
-        /// Thumbs are less exact than a mouse: a stroke turns him to the enemy before him, and an aim is drawn gently to its goal.
+        /// Thumbs are less exact than a mouse: a stroke turns him to the enemy right before him. The gentle hand on every aim is AimHelp.
         void Assist()
         {
             var commander = Commander.Instance;
@@ -268,13 +267,11 @@ namespace ProtectTheKing
             if (aimed == null || eye == null) return;
             Vector3 to = aimed.Position + Vector3.up * 1.1f - eye.transform.position;
             float near = to.magnitude;
-            bool blade = weapon == Weapon.Sword;
-            if (blade ? near > 4 || Time.time > assistUntil : !strike.Pressed && !aims) return;
+            if (weapon != Weapon.Sword || near > 4 || Time.time > assistUntil) return;
             Vector3 local = eye.transform.InverseTransformDirection(to);
-            float aside = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, up = Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
-            float most = (blade ? 110 : 16) * Phone.Help * Time.deltaTime;
-            if (Mathf.Abs(aside) > (blade ? 40 : 9)) return;
-            Controls.PadLook += new Vector2(Mathf.Clamp(aside, -most, most), blade ? 0 : Mathf.Clamp(up, -most, most) * 0.6f) * 0.5f;
+            float aside = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, most = 110 * Phone.Help * Time.deltaTime;
+            if (Mathf.Abs(aside) > 40) return;
+            Controls.PadLook += new Vector2(Mathf.Clamp(aside, -most, most) * 0.5f, 0);
         }
 
         // ---- What is shown

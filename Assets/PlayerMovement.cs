@@ -134,9 +134,10 @@ public class PlayerMovement : MonoBehaviour
 
     void Look(float dt)
     {
-        look = Mathf.Clamp(look - Controls.Look.y * lookSpeed, -LookUp, LookDown);
+        Vector2 turn = AimHelp.Steady(Controls.Look * lookSpeed, playerCamera.transform, dt);
+        look = Mathf.Clamp(look - turn.y, -LookUp, LookDown);
         float roll = swing * Mathf.Sin(Steps * Mathf.PI) * 0.22f;
         playerCamera.transform.localRotation = Quaternion.Euler(look, 0, roll) * Feel.Turn();
-        transform.rotation *= Quaternion.Euler(0, Controls.Look.x * lookSpeed, 0);
+        transform.rotation *= Quaternion.Euler(0, turn.x, 0);
     }
 }
