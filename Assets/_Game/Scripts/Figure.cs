@@ -303,6 +303,7 @@ namespace ProtectTheKing
             posed = Time.frameCount;
             motion.Step(Mathf.Min(waited, 0.1f), fallen, fall == Fall.Rising ? 0 : lying);
             if (fall == Fall.Rising) Mix(waited);
+            if (coming > 0) Arriving(waited);
             if (away < 9 && role != Role.Enemy && Time.time > nextBreath) Breathe();
             waited = 0;
             settled = dead && fallen >= 1;

@@ -307,7 +307,7 @@ namespace ProtectTheKing
             aimAt = 0;
             mine.who.GoTo(to + Walker.Flat(place - to).normalized * 1.6f, 1.6f); // he comes along and waits there
             while (!There(to, second) || !Press(give)) yield return false;
-            Burden.Take(Cargo.None);
+            Burden.Take(Cargo.None); // he puts it down at its place
             Sounds.Play(what == Cargo.Bucket ? Noise.Release : Noise.WoodHit, to, 0.7f);
             mine.who.Face(player.position - mine.who.Position);
             mine.who.Play(what == Cargo.Sack ? Gesture.Clap : Gesture.Nod);
@@ -327,8 +327,7 @@ namespace ProtectTheKing
             string name = "Bring the letter to the " + to.Title.ToLower();
             while (!There(to.Position, name, 3) || !Press("hand over the letter")) yield return false;
             to.Face(player.position - to.Position);
-            to.Play(Gesture.Take);
-            Burden.Take(Cargo.None);
+            Burden.Give(to.Figure, Held.None);
             Sounds.Play(Noise.Rustle, to.Position + Vector3.up, 0.5f);
             Speech.Say(to.Called, to.Position + Vector3.up * 1.6f, Any("From him? After all these years... Thank you, Captain.", "Ah. So it is true. No, no answer. Not yet.", "He writes that I should buy candles. For this he sends the captain!", "It is a poem. A bad one. Do not tell anybody.", "My sister is alive! She is alive, Captain!"), 0.8f);
             float until = Time.time + 2;

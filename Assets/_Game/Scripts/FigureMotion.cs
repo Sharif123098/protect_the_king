@@ -175,7 +175,7 @@ namespace ProtectTheKing
             shown = p;
             Reeling(ref p, dt);
             if (toil != Labour.None || toilK > 0 || stowed > 0) Toiling(ref p, dt);
-            if (revel != Revel.None || revelK > 0 || joinL > 0 || joinR > 0) Reveling(ref p, dt);
+            if (revel != Revel.None || revelK > 0 || joinL > 0 || joinR > 0 || Time.frameCount - Mathf.Max(askedL, askedR) < 3) Reveling(ref p, dt);
 
             Feet(dt, p);
             Gaze(dt, p);

@@ -56,14 +56,10 @@ namespace ProtectTheKing
                 if (one == "#gift")
                 {
                     Shot(middle + off * 1.9f + Vector3.up * 1.45f, middle + off * 1.5f + Vector3.up * 1.4f, middle + Vector3.up * 1.2f, middle + Vector3.up * 1.15f, 5, 40, 32);
+                    king.Put(Ground(queen.Position + line * HandOver.Near), -line); // within each other's reach; the picture changes at the same moment
                     queen.Figure.Hold(errand.Gift);
-                    yield return Wait(0.4f);
-                    queen.Figure.Play(Gesture.Give);
-                    yield return Wait(Figure.ImpactTime(Gesture.Give));
-                    king.Figure.Play(Gesture.Give);
-                    yield return Wait(Figure.ImpactTime(Gesture.Give));
-                    queen.Figure.Hold(Held.None);
-                    king.Figure.Hold(errand.Gift);
+                    yield return Wait(0.5f);
+                    yield return HandOver.Pass(queen.Figure, king.Figure, errand.Gift);
                     Sounds.Play(Noise.Chime, 0.35f);
                     yield return Wait(0.5f);
                 }
@@ -121,12 +117,11 @@ namespace ProtectTheKing
                 {
                     case "#take": yield return TakeOut(errand.Gift, meets, toHost); break;
                     case "#give":
-                        king.Figure.Play(Gesture.Give);
+                        if (host != null) king.Put(Ground(host.Position - Walker.Flat(host.Position - king.Position).normalized * HandOver.Near), host.Position - king.Position);
                         Shot(between + off * 2.1f + Vector3.up * 1.45f, between + off * 1.7f + Vector3.up * 1.4f, between + Vector3.up * 1.2f, between + Vector3.up * 1.15f, 4, 42, 34);
-                        yield return Wait(Figure.ImpactTime(Gesture.Give));
+                        if (host != null) { host.Face(king.Position - host.Position); yield return HandOver.Pass(king.Figure, host.Figure, errand.Gift); }
                         king.Figure.Hold(Held.None);
-                        if (host != null) { host.Play(Gesture.Give); host.Hold(errand.Gift); }
-                        yield return Wait(1.1f);
+                        yield return Wait(0.7f);
                         break;
                     case "#look": yield return LookThere(4, 2.4f); break;
                     case "#deed":

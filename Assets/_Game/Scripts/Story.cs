@@ -112,13 +112,9 @@ namespace ProtectTheKing
             yield return Say("King", "Her mother went out on the ice for me when I was a boy. I will not send a servant.");
             Shot(middle + off * 1.9f + Vector3.up * 1.45f, middle + off * 1.45f + Vector3.up * 1.4f, middle + Vector3.up * 1.2f, middle + Vector3.up * 1.15f, 8, 40, 30);
             queen.Figure.Hold(Held.Bottle);
+            king.Put(Ground(queen.Position + line * HandOver.Near), -line); // within each other's reach; the picture changes at the same moment
             yield return Wait(0.5f);
-            queen.Figure.Play(Gesture.Give);
-            yield return Wait(Figure.ImpactTime(Gesture.Give));
-            king.Figure.Play(Gesture.Give);
-            yield return Wait(Figure.ImpactTime(Gesture.Give));
-            queen.Figure.Hold(Held.None);
-            king.Figure.Hold(Held.Bottle);
+            yield return HandOver.Pass(queen.Figure, king.Figure, Held.Bottle);
             Sounds.Play(Noise.Chime, 0.35f);
             yield return Say("Queen", "Three drops on the tongue, before dawn. It is all there is, and all I could brew.");
             Vector3 captain = player.position + Vector3.up * 0.7f;

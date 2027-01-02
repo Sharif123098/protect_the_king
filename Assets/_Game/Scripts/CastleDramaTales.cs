@@ -248,7 +248,7 @@ namespace ProtectTheKing
                 {
                     if (Lead(seat, "Throw the water into the fire", 4.2f) && Use("throw the water")) { Carry(Cargo.None); burns -= 0.2f; Splash(seat); taken = now; goalAt = 0; if (Sword.Instance != null) Sword.Instance.Kick(new Vector3(-0.8f, 0, 0)); }
                 }
-                else if (hands.Count > 0 && Lead(hands[0].At, full ? "Take the bucket" : "The next bucket comes", 2.6f) && full && Use("take the bucket")) { full = false; ready = now + 2.8f; hands[0].Hold(Held.None); hands[0].Play(Gesture.Give); Carry(Cargo.Bucket); goalAt = 0; }
+                else if (hands.Count > 0 && Lead(hands[0].At, full ? "Take the bucket" : "The next bucket comes", 2.6f) && full && Use("take the bucket")) { full = false; ready = now + 2.8f; Burden.From(hands[0].figure, Cargo.Bucket); carries = true; goalAt = 0; }
                 if (burns > 1.25f || now > began + 130) { lost = burns > 0.6f; break; }
                 yield return null;
             }

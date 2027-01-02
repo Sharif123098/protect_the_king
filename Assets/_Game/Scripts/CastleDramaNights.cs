@@ -525,8 +525,8 @@ namespace ProtectTheKing
                 if (now > until) { Carry(Cargo.None); CommandScreen.Say("Somebody else has brought the water. It is a boy, they say. He is loud."); yield break; }
                 yield return null;
             }
-            Carry(Cargo.None);
-            maid.Play(Gesture.Take);
+            Burden.Give(maid.figure, Held.Bucket);
+            carries = false;
             Cry_(maid, how == 2 ? "Warm it! Tear the linen! And you, stay with the father, before he falls over." : "Good. Now wait here. And keep the father away from the door!");
             yield return Rest(how == 2 ? 6 : 3);
             if (father != null)

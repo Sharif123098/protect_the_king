@@ -5,7 +5,7 @@ namespace ProtectTheKing
 {
     /// Something the commander carries or works with, before his eye, with his own hands on it. His sword is put away meanwhile, and comes back at once when there is danger.
     [DefaultExecutionOrder(90)] // after the sword arm, whose sway it follows
-    sealed class Burden : MonoBehaviour
+    sealed partial class Burden : MonoBehaviour
     {
         struct Grip { public Vector3 at, along, back; public bool on; }
 
@@ -203,7 +203,7 @@ namespace ProtectTheKing
             shown = Mathf.MoveTowards(shown, hidden ? 0 : 1, dt * 3.4f);
             bool seen = shown > 0;
             if (parts.Length > 0 && parts[0].enabled != seen) foreach (var part in parts) if (part != null) part.enabled = seen;
-            if (seen) Settle(dt);
+            if (!Handing(dt) || enabled) if (seen) Settle(dt);
         }
 
         void Settle(float dt)
