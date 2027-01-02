@@ -9,7 +9,7 @@ namespace ProtectTheKing
         static readonly Vector3[] raid =
         {
             new Vector3(0, 0, CartBody.Tail - 0.5f), new Vector3(0, 0.48f, CartBody.Tail + 0.12f), new Vector3(0, CartBody.Floor, -2.38f),
-            new Vector3(0.4f, CartBody.Floor, -1.78f), new Vector3(0.42f, CartBody.Floor, -0.9f), new Vector3(0.1f, CartBody.Floor, -0.36f)
+            new Vector3(0.4f, CartBody.Floor, -1.78f), new Vector3(0.42f, CartBody.Floor, -0.9f), new Vector3(0.2f, CartBody.Floor, -0.34f)
         };
         const float AtDoor = 3, AtKing = 5, Behind = 0.95f; // numbers of raid; how far the king walks behind him, in the same measure
 

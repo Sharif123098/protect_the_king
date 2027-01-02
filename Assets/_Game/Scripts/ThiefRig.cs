@@ -588,7 +588,7 @@ namespace ProtectTheKing
                     // The weapon raised before the other one's face, the free hand at his collar.
                     float shakes = 0.012f * Mathf.Sin(t * 9) + 0.02f * Mathf.Sin(t * 2.3f);
                     p.hipTurn.x += 7 * k; p.chestTurn += V(13, 15, 0) * k; p.hips.z += 0.05f * k;
-                    p.armR.To(new Limb(0.2f, 0.2f + shakes, 0.34f, 1, 0.1f, -0.4f, -58, -28), k); p.armL.To(new Limb(-0.05f, 0.02f, 0.5f + shakes, -1, -0.4f, 0, -18, 20), k);
+                    p.armR.To(new Limb(0.19f, -0.04f + shakes, 0.3f, 1, 0.1f, -0.4f, -40, -28), k); p.armL.To(new Limb(-0.06f, -0.16f, 0.4f + shakes, -1, -0.4f, 0, -10, 20), k);
                     break;
                 default:
                     p.gaze *= 1 - 0.3f * k;
