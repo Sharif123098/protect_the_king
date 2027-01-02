@@ -8,7 +8,7 @@ namespace ProtectTheKing
         float turnedAt = -9;
 
         /// A guard's blow that is too weak to break off what it is doing. The stronger the man, the more often it feels him.
-        bool Shrugs() => !hit.mine && Random.value < Mathf.Lerp(0.8f, 0.15f, Mathf.InverseLerp(0.1f, 0.4f, hit.damage / Mathf.Max(1, full)));
+        bool Shrugs() => !hit.mine && Random.value < (Kind == Kind.Thief ? 0.5f : 1) * Mathf.Lerp(0.8f, 0.15f, Mathf.InverseLerp(0.1f, 0.4f, hit.damage / Mathf.Max(1, full)));
 
         /// Turns on the man who has struck it, unless it is in the middle of a blow or knows only one goal.
         internal void TurnOn(Life man)

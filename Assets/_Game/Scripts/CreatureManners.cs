@@ -155,7 +155,7 @@ namespace ProtectTheKing
         {
             // It does not play with them for ever, and is not lured away from him.
             float bold = Mathf.Clamp01((now - metAt - 8) / 18);
-            if (!bound && !raids && bold > 0 && prey != null && prey.Who == Who.Guard && Walker.Flat(king.Position - Position).sqrMagnitude > 24 * 24) { quarry = king.GetComponent<Life>(); aim = Quarry.King; prey = null; }
+            if (!bound && !raids && Kind != Kind.Thief && bold > 0 && prey != null && prey.Who == Who.Guard && Walker.Flat(king.Position - Position).sqrMagnitude > 24 * 24) { quarry = king.GetComponent<Life>(); aim = Quarry.King; prey = null; }
             if (act == Act.Scatter)
             {
                 walker.GoTo(goal, Rush * 0.8f, 0.8f);
@@ -240,6 +240,12 @@ namespace ProtectTheKing
         bool MayCharge(King king)
         {
             int busy = 0;
+            // Robbers go at their men in twos, all over the place: it is a fight and not a queue.
+            if (Kind == Kind.Thief && !bound && prey != null)
+            {
+                foreach (var other in All) if (other != this && other.State == CreatureState.Attacking && other.prey == prey && (other.act == Act.Ready || other.act == Act.Charge || other.act == Act.Strike)) busy++;
+                return busy < (prey.Who == Who.Commander && king.Progress < 0.3f ? 1 : 2);
+            }
             foreach (var other in All)
                 if (other != this && other.State == CreatureState.Attacking && (other.Kind == Kind.Thief || other.Kind == Kind.Stalker) && (other.act == Act.Ready || other.act == Act.Charge || other.act == Act.Strike)) busy++;
             return busy < (king.Progress > 0.6f || bound ? 3 : 2);

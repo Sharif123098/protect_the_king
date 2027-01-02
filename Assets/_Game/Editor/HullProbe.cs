@@ -30,7 +30,7 @@ namespace ProtectTheKing.EditorTools
             foreach (var s in Sentry.All) Look(cart, "sentry " + s.Title, s.Position, s.Down ? "down" : "");
             foreach (var t in Townsman.All) Look(cart, "townsman " + t.Title, t.Position, "");
             foreach (var g in Guard.Fallen) Look(cart, g.name + " (fallen)", g.Middle, "");
-            foreach (var c in Creature.All) if (c.Lives) Look(cart, c.Kind + " " + c.GetInstanceID(), c.Position, c.State + " " + c.Trick);
+            foreach (var c in Creature.All) if (c.Lives && !c.OffGround) Look(cart, c.Kind + " " + c.GetInstanceID(), c.Position, c.State + " " + c.Trick);
         }
 
         static void Look(Cart cart, string name, Vector3 at, string doing)

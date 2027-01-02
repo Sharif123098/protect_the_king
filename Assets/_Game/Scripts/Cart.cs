@@ -402,7 +402,7 @@ namespace ProtectTheKing
         void Doors(float dt)
         {
             bool within = Seated && !Driving && climbed >= 1;
-            Swing(backDoor, ref backOpen, within ? CartBody.Opens(feet, true) : 0, -100, 0, dt);
+            Swing(backDoor, ref backOpen, Forced ? 1 : within ? CartBody.Opens(feet, true) : 0, -100, 0, dt);
             Swing(frontDoor, ref frontOpen, within ? CartBody.Opens(feet, false) : 0, 100, 1, dt);
         }
 

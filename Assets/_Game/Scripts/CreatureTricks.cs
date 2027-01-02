@@ -6,7 +6,7 @@ namespace ProtectTheKing
     public sealed partial class Creature
     {
         /// Perch: on the bough. Leap: in the air. Roof: on the carriage. Fall: thrown off. Pose: stands there like one of the men. March: walks among them. Hang: on a rope. Dash: after a torch. Loot: away with it. Beg, Dart, Wrench, Drag: see CreatureKidnap.cs.
-        enum Stage { None, Perch, Leap, Roof, Fall, Pose, March, Hang, Dash, Loot, Beg, Dart, Wrench, Drag }
+        enum Stage { None, Perch, Leap, Roof, Fall, Pose, March, Hang, Dash, Loot, Beg, Dart, Wrench, Drag, Climb, Break, Inside, Threaten, Lead, Flung }
 
         const float RoofTop = 3.36f, LeapTime = 0.62f; // where one stands on the carriage; seconds
 
@@ -65,6 +65,8 @@ namespace ProtectTheKing
                 case Stage.Dart: Darts(king, now); break;
                 case Stage.Wrench: Wrenches(king, now); break;
                 case Stage.Drag: Drags(king, now); break;
+                case Stage.Climb: case Stage.Break: case Stage.Inside: case Stage.Threaten: if (!Ambushes.MayTake(king)) Abandon(); break;
+                case Stage.Lead: if (!Ambushes.KingTaken) Abandon(); break;
             }
         }
 
@@ -77,6 +79,8 @@ namespace ProtectTheKing
                 case Stage.Roof: Clings(now, dt); break;
                 case Stage.Fall: Plunges(dt); break;
                 case Stage.Hang: Swings(now); break;
+                case Stage.Drag: if (Ambushes.KingTaken) King.Instance.Gripped(Position - transform.forward * 0.42f - transform.right * 0.2f); break;
+                case Stage.Climb: case Stage.Break: case Stage.Inside: case Stage.Threaten: case Stage.Lead: case Stage.Flung: Robs(now, dt); break;
             }
         }
 
@@ -412,7 +416,8 @@ namespace ProtectTheKing
                     return true;
                 case Stage.Leap: hull = null; Drop(Walker.Flat(hit.way) * 2); return true;
                 case Stage.Roof: Jar(loss); return true;
-                case Stage.Fall: return true;
+                case Stage.Fall: case Stage.Flung: return true;
+                case Stage.Climb: case Stage.Break: case Stage.Inside: case Stage.Threaten: case Stage.Lead: if (mortal || hit.mine || pain > full * 0.4f) Fling(); return true;
                 case Stage.Beg: case Stage.Dart: case Stage.Wrench: case Stage.Drag: return Robbed();
                 case Stage.Pose:
                 case Stage.March:
@@ -433,6 +438,7 @@ namespace ProtectTheKing
             switch (stage)
             {
                 case Stage.Roof: Throw(false); break;
+                case Stage.Climb: case Stage.Break: case Stage.Inside: case Stage.Threaten: case Stage.Lead: Abandon(); Flee(); break;
                 case Stage.Dart: case Stage.Wrench: case Stage.Drag: LetKing(); stage = Stage.None; Flee(); break;
                 case Stage.Loot: GiveBack(false); Flee(); break;
                 case Stage.Dash: stage = Stage.None; Flee(); break;
@@ -456,6 +462,7 @@ namespace ProtectTheKing
                 case Stage.Hang: CutRope(); Drop(Walker.Flat(hit.way)); break;
                 case Stage.Loot: GiveBack(true); break;
                 case Stage.Fall: break;
+                case Stage.Climb: case Stage.Break: case Stage.Inside: case Stage.Threaten: case Stage.Lead: case Stage.Flung: Abandon(); break;
                 default: stage = Stage.None; break;
             }
             LetWheel();

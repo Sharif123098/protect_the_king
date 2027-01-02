@@ -203,6 +203,7 @@ namespace ProtectTheKing
             if (hit.mine && grudge == null && Commander.Instance != null) grudge = Commander.Instance.GetComponent<Life>();
             Resent(from);
             if (stage == Stage.None) Reveal();
+            if (warded) { Ward(); return; }
             React(loss);
             Cry(wounds);
             if (stage != Stage.None) { if (Shaken(loss)) return; Reveal(); }

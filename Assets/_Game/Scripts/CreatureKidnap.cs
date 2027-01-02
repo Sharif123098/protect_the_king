@@ -65,7 +65,7 @@ namespace ProtectTheKing
         bool Snatches(King king, float now)
         {
             if (snatchAt > now + 60) snatchAt = 0; // of another world
-            if (now < snatchAt || now < metAt + 5 || band.size < 2 || raids || IsChampion || Ambushes.Kidnapper != null || !Ambushes.MayTake(king) || Threat.Health < full * 0.45f) return false;
+            if (now < snatchAt || now < metAt + 11 || band.size < 2 || raids || IsChampion || Ambushes.Kidnapper != null || !Ambushes.MayTake(king) || Threat.Health < full * 0.45f || king.Rides && Cart.Instance.Watched || Engaged() < 2) return false;
             // One who gets near enough while others keep the guards busy.
             if (Walker.Flat(king.Position - Position).sqrMagnitude > 21 * 21) return false;
             snatchAt = now + 1.2f;
@@ -76,6 +76,14 @@ namespace ProtectTheKing
             landsAt = feignAt = 0;
             body.LookAt(king.Position + Vector3.up * 1.5f);
             return true;
+        }
+
+        /// How many of the others have a guard or the commander before them just now.
+        int Engaged()
+        {
+            int many = 0;
+            foreach (var other in All) if (other != this && other.band == band && other.State == CreatureState.Attacking && other.stage == Stage.None && other.prey != null && other.prey.Who != Who.King && Walker.Flat(other.prey.Position - other.Position).sqrMagnitude < 49) many++;
+            return many;
         }
 
         /// To the door behind the carriage, or straight to him.
@@ -89,34 +97,37 @@ namespace ProtectTheKing
             Threat.FromGuards = Ambushes.Thickness * 0.35f; // he dodges them and does not fight, and at the king's side they dare not strike freely: it is the commander who stops him
             walker.Face(Vector3.zero);
             walker.GoTo(door + king.Velocity * 0.4f, Rush * 1.05f, rides ? 0.3f : 0.9f);
-            bool there = to.sqrMagnitude < (rides ? 3.2f : 2.2f) || rides && now > stageAt + 5 && Cart.Gap(Position) < 1.3f; // a shield stands before the door: then through the window at the side
+            bool there = to.sqrMagnitude < (rides ? 3.2f : 2.2f);
             if (!there || rides && cart.Speed > 3) return;
+            if (rides) { Board(); return; }
             Enter(Stage.Wrench);
             pain = 0;
-            stampAt = now + (rides ? Random.Range(2.8f, 4) : 1.3f);
-            soundAt = now + 0.5f;
-            if (rides) gripsWheel = cart.Grab(); // another one has the horses by the bridle
-            body.Behave(Manner.Wrench);
+            stampAt = now + Random.Range(2.4f, 3.2f);
+            body.Behave(Manner.Threaten);
             band.silent = 0;
-            Shouts(grabbing, 0.95f);
-            CommandScreen.Say(rides ? "A robber is at the door of the carriage! Strike him, before he has it open!" : "A robber grabs the king! Strike him!");
+            Shouts(threatening, 0.95f);
+            CommandScreen.Say("A robber holds his blade at the king's throat! Strike him!");
         }
 
+        /// On foot: he stands before him with his weapon raised, and takes him by the wrist.
         void Wrenches(King king, float now)
         {
-            bool rides = king.Rides;
-            Vector3 to = Walker.Flat((rides ? Cart.Instance.transform.position : king.Position) - Position);
+            Vector3 to = Walker.Flat(king.Position - Position);
             walker.Stop();
             walker.Face(to);
             body.LookAt(king.Position + Vector3.up * 1.5f);
-            if (!Ambushes.MayTake(king) || !rides && to.sqrMagnitude > 9) { LetKing(); LetWheel(); stage = Stage.None; body.Behave(Manner.None); return; }
-            if (rides && now > soundAt) { soundAt = now + Random.Range(0.7f, 1.2f); Cart.Instance.Struck(Position, 0.8f); }
+            king.Fears(body.Head);
+            if (!Ambushes.MayTake(king) || to.sqrMagnitude > 9) { LetKing(); stage = Stage.None; body.Behave(Manner.None); return; }
             if (now < stampAt) return;
-            // He has him.
-            LetWheel();
-            Vector3 beside = Position + Walker.Flat(to).normalized * 0.2f + transform.right * 0.7f;
+            Vector3 beside = Position + to.normalized * 0.2f + transform.right * 0.7f;
             if (!OnGround(beside, 1.5f, out var place)) place = Position;
             Ambushes.Instance.Seize(king, place);
+            Away(king, now);
+        }
+
+        /// He has him, and both stand on the ground: into the dark with him.
+        void Away(King king, float now)
+        {
             Enter(Stage.Drag);
             towed = Position;
             pain = farthest = 0;

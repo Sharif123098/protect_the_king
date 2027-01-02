@@ -26,11 +26,13 @@ namespace ProtectTheKing
         public static void Clear() { left = Strayed = 0; System.Array.Clear(Drawn, 0, 5); System.Array.Clear(Blows, 0, 5); System.Array.Clear(Hits, 0, 5); System.Array.Clear(Harm, 0, 5); }
 
         // How each kind likes King, Commander, Torch, Guard, Horses. It takes the card it likes best out of three, so the share of all together stays the same.
-        static readonly float[,] likes = { { 1.6f, 0.3f, 0.2f, 0.4f, 0.2f }, { 0.5f, 1.5f, 0.4f, 1.2f, 0 }, { 1.4f, 0, 0, 0.4f, 1 }, { 0.6f, 0.9f, 2, 0, 0 }, { 1, 0, 0, 0.7f, 0 } };
+        static readonly float[,] likes = { { 0, 0, 0, 0, 0 }, { 0.5f, 1.5f, 0.4f, 1.2f, 0 }, { 1.4f, 0, 0, 0.4f, 1 }, { 0.6f, 0.9f, 2, 0, 0 }, { 1, 0, 0, 0.7f, 0 } };
 
         internal static Quarry Next(Kind kind)
         {
             if (Only != null) return Only.Value;
+            // Robbers come to fight: they know that nobody gets at a king past his men. Who takes him is decided later, see Snatches.
+            if (kind == Kind.Thief) { float dice = Random.value; return dice < 0.55f ? Quarry.Guard : dice < 0.9f ? Quarry.Commander : Quarry.Torch; }
             if (left == 0)
             {
                 for (int i = 0; i < Cards; i++) pack[i] = i < 12 ? Quarry.King : i < 15 ? Quarry.Commander : i < 17 ? Quarry.Torch : i < 19 ? Quarry.Guard : Quarry.Horses;
@@ -154,7 +156,7 @@ namespace ProtectTheKing
         float Wide => widths[(int)body.Kind] * (IsChampion ? 1.4f : 1);
 
         /// Up in a tree, or on a roof it is in nobody's way.
-        bool Aloft => stage == Stage.Perch || stage == Stage.Leap || stage == Stage.Roof || stage == Stage.Fall || stage == Stage.Hang || body.Buried && State == CreatureState.Hidden;
+        bool Aloft => stage == Stage.Perch || stage == Stage.Leap || stage == Stage.Roof || stage == Stage.Fall || stage == Stage.Hang || OnBoard || body.Buried && State == CreatureState.Hidden;
 
         /// Five times a second: nobody stands in another one or in a man. It makes room gently, and gives way to bigger ones.
         void Spread()

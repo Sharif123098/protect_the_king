@@ -18,8 +18,32 @@ namespace ProtectTheKing
         bool caught, maimed; // caught: it suspected nothing
         float downUntil, spun; // spun: degrees per second that its body still turns
 
+        bool warded; // the blow that lands right now meets his own weapon
+
         /// How much more or less a blow does, before it does it.
         float Weigh(Blow blow)
+        {
+            float more = Weighs(blow);
+            warded = !blow.mine && Wards(blow);
+            if (warded) more *= 0.12f;
+            // On the carriage nobody dies: he is thrown out first, see Fling.
+            if (OnBoard && blow.damage * more >= Threat.Health - 1) { mortal = true; more = Mathf.Max(0, Threat.Health - 1) / Mathf.Max(0.1f, blow.damage); }
+            return more;
+        }
+
+        /// A man with a weapon in his hand does not simply let himself be struck by the guards: what he sees coming he often turns aside.
+        bool Wards(Blow blow) =>
+            Kind == Kind.Thief && State == CreatureState.Attacking && stage == Stage.None && blow.weapon == Weapon.Sword && landsAt <= 0 && Time.time > downUntil && Time.time > busyUntil && Vector3.Dot(transform.forward, blow.way) < -0.35f && Random.value < 0.34f;
+
+        /// His weapon rings, his arm is thrown aside, and he stands.
+        void Ward()
+        {
+            warded = false;
+            body.Give(BodyPart.ArmR, hitPlace, hit.way, 0.8f, hit.weapon, false);
+            Sounds.Play(Noise.SteelHit, hitPlace, 0.8f);
+        }
+
+        float Weighs(Blow blow)
         {
             hit = blow;
             hitAt = Time.time;

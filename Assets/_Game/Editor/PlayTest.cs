@@ -125,6 +125,17 @@ namespace ProtectTheKing.EditorTools
             try { Go(); } catch (Exception e) { Note("TEST FAILED " + e); Finish(); }
         }
 
+        static float nextHand;
+        static int handShots;
+        /// Something changes hands: a picture of it four times a second, and how near the hands were.
+        static void Hands()
+        {
+            if (HandOver.Gap >= 0) { Note("HAND " + (HandOver.Gap * 100).ToString("0") + " cm from the thing when it changed hands, the king looks along " + King.Instance.transform.eulerAngles.y.ToString("0")); HandOver.Gap = -1; }
+            if (!HandOver.Runs || Time.unscaledTime < nextHand) return;
+            nextHand = Time.unscaledTime + 0.25f;
+            ScreenCapture.CaptureScreenshot("Temp/ptk_hand_" + (handShots++ % 20).ToString("00") + ".png");
+        }
+
         static void Begin()
         {
             Application.runInBackground = true;
@@ -164,7 +175,7 @@ namespace ProtectTheKing.EditorTools
             frames++; sum += ms; slowest = Mathf.Max(slowest, ms);
             if (ms > 100) Note("HITCH " + ms.ToString("0") + " ms, script " + (Time.realtimeSinceStartup - Time.unscaledTime).ToString("0.000") + ", window in front " + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ", memory " + System.GC.CollectionCount(0));
             if (legsOn) legsHigh = Mathf.Max(legsHigh, Camera.main.transform.position.y);
-            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); RideProbe.Frame(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
+            if (King.Instance != null) { Fights(); EscortProbe.Frame(); MarchJitter.Frame(); HullProbe.Frame(); RideProbe.Frame(); Hands(); if (FightProbe.Frame() is string fought) { Note(fought); if (FightSeries.Over) { Finish(); return; } } }
             if (GlareProbe.Frame() is string steady) Note(steady);
             if (WaysWalk.Frame() is string led) Note(led);
             if (RealmWalk.Frame() is string walked) { if (walked == "picture") Shoot("me"); else Note(walked); }
@@ -314,6 +325,10 @@ namespace ProtectTheKing.EditorTools
                 case "torment": cart.Torment(); break; // as by claws among the horses, or at the engine
                 case "stick": Note("gets stuck: " + cart.Stick()); break;
                 case "hull": Note(HullProbe.Do(with)); break; // hull begin ... hull tell: did anybody walk through the carriage or what pulls it?
+                case "bye": Story.Instance.Leave(); break; // from the castle, without waiting for the men: the king takes leave for the errand that was picked
+                case "aims": if (with == "clear") Aims.Clear(); else Note(Aims.Report()); break; // whom they came for and whom they struck
+                case "spare": if (Ambushes.Kidnapper != null) Ambushes.Kidnapper.Threat.FromGuards = 0; break; // the men cannot stop the one who takes the king: to see how it goes on
+                case "rob": Note("rob: " + Creature.Rob()); break; // one of the robbers goes for the king now
                 case "trap": // a soldier and a guard of the castle stand in the middle of the cabin: are they put out?
                     foreach (var who in new Component[] { Guard.All.FirstOrDefault(g => !g.Rides), Sentry.All.FirstOrDefault(x => !x.Down) })
                         if (who != null) Note("trapped " + who.name + ": " + who.GetComponent<Walker>().Stand(cart.transform.TransformPoint(0.4f, 0, -0.2f), 1.5f));
@@ -439,6 +454,13 @@ namespace ProtectTheKing.EditorTools
             if (from == "up" || from == "high") // straight up, or half way
             {
                 main.transform.rotation = Quaternion.Euler(from == "up" ? -84 : -42, way.eulerAngles.y, 0);
+                foreach (var t in hand) t.gameObject.SetActive(false);
+            }
+            else if (from == "raid" || from == "cabin") // behind the door of the carriage, and in its front corner looking back at the king
+            {
+                var hull = Cart.Instance.Hull;
+                main.transform.position = hull.TransformPoint(from == "raid" ? new Vector3(1.5f, 2.6f, -6.6f) : new Vector3(0.62f, 2.72f, 1.05f));
+                main.transform.LookAt(hull.TransformPoint(from == "raid" ? new Vector3(0, 1.7f, -1.5f) : new Vector3(-0.3f, 1.9f, -0.7f)));
                 foreach (var t in hand) t.gameObject.SetActive(false);
             }
             else if (from.StartsWith("gate,")) { GateLife.Instance.View(from, main.transform); foreach (var t in hand) t.gameObject.SetActive(false); } // gate,x,height,z,yaw,pitch as seen from the gatehouse
